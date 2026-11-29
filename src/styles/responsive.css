@@ -184,7 +184,12 @@ html.is-android .player-mini-fill {
   transform: scaleX(0);
   transform-origin: left center;
   background: var(--accent);
+  box-shadow: 0 0 5px rgba(var(--accent-rgb), 0.85), 0 0 11px rgba(var(--accent-rgb), 0.4);
   will-change: transform;
+}
+
+html.is-android .player-mini-track {
+  box-shadow: 0 0 8px rgba(var(--accent-rgb), 0.16);
 }
 
 html.is-android .player-center,

@@ -52,6 +52,29 @@ export function NowPlaying() {
   const [videoStatus, setVideoStatus] = useState<'idle' | 'loading' | 'ready' | 'unavailable'>('idle');
   const videoRef = useRef<HTMLVideoElement>(null);
   const swipeRef = useRef<{ x: number; y: number; at: number } | null>(null);
+  const [mounted, setMounted] = useState(open);
+
+  // Keep the overlay mounted briefly after close so it can slide back down
+  // with the same animation it opened with.
+  useEffect(() => {
+    if (open) {
+      setMounted(true);
+      return;
+    }
+    const timer = window.setTimeout(() => setMounted(false), 260);
+    return () => window.clearTimeout(timer);
+  }, [open]);
+
+  // Any other activity (bottom nav, an artist link, search) minimises the
+  // full player again instead of leaving it over the new screen.
+  useEffect(() => {
+    if (!open || !isAndroidShell) return;
+    return useNavStore.subscribe((state, previous) => {
+      if (state.entries !== previous.entries || state.index !== previous.index) {
+        useUiStore.getState().setNowPlayingOpen(false);
+      }
+    });
+  }, [open]);
 
   useEffect(() => {
     setVideoMode(videoClips);
@@ -157,13 +180,13 @@ export function NowPlaying() {
     else player.previous();
   };
 
-  if (!open || !current) return null;
+  if (!mounted || !current) return null;
   const downloaded = downloads.some((item) => item.track.id === current.id && item.status === 'done');
   const artworkSrc = largerAndroidArtwork(current.thumbnail);
 
   return (
     <div
-      className="now-playing"
+      className={`now-playing ${open ? '' : 'is-closing'}`}
       role="dialog"
       aria-modal="true"
       aria-label="Now playing"

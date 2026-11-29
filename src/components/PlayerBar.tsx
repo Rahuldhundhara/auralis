@@ -202,16 +202,20 @@ export function PlayerTrackInfo({ track, compact = false }: { track: Track; comp
           {track.artists?.length
             ? track.artists.map((artist, index) => (
                 <span key={`${artist.name}-${index}`}>
-                  <button
-                    type="button"
-                    className="text-link"
-                    onClick={() => {
-                      if (artist.id) navigate({ page: 'artist', id: artist.id });
-                      else navigate({ page: 'search', q: artist.name });
-                    }}
-                  >
-                    {artist.name}
-                  </button>
+                  {isAndroidShell ? (
+                    <span className="player-artist-name">{artist.name}</span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="text-link"
+                      onClick={() => {
+                        if (artist.id) navigate({ page: 'artist', id: artist.id });
+                        else navigate({ page: 'search', q: artist.name });
+                      }}
+                    >
+                      {artist.name}
+                    </button>
+                  )}
                   {index < track.artists.length - 1 ? ', ' : ''}
                 </span>
               ))

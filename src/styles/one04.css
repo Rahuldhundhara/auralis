@@ -20,6 +20,26 @@ html.is-android .mobile-nav-item.mobile-nav-create:active .mobile-nav-icon {
 }
 
 /* --------------------------------------------------------------------------
+   Android touch: no blue tap box / focus ring anywhere in the app
+   -------------------------------------------------------------------------- */
+
+html.is-android,
+html.is-android * {
+  -webkit-tap-highlight-color: transparent !important;
+}
+
+html.is-android :focus,
+html.is-android :focus-visible {
+  outline: none !important;
+}
+
+html.is-android .text-link:hover,
+html.is-android .player-artist-name {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* --------------------------------------------------------------------------
    Android performance: skip offscreen layout/paint and drop costly blurs
    -------------------------------------------------------------------------- */
 
@@ -495,6 +515,20 @@ html.is-android .search-page:focus-within .search-logo-bg {
    scrolling (lyrics/queue) still belongs to the browser. */
 html.is-android .now-playing {
   touch-action: pan-y;
+}
+
+/* Closing uses the same slide as opening, so a tap on another activity eases
+   the full player back down into the mini player instead of vanishing. */
+html.is-android .now-playing.is-closing {
+  animation: now-out 240ms var(--ease) forwards;
+  pointer-events: none;
+}
+
+@keyframes now-out {
+  to {
+    opacity: 0;
+    transform: translateY(18px);
+  }
 }
 
 /* Android phones: lyrics take over the whole pane instead of scrolling the

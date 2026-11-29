@@ -90,6 +90,7 @@ Highlights:
 - **Smarter recommendations** — a station starts from the song you chose; your picked artists, likes and recent plays only fill gaps, so it stays in the same vibe.
 - **Clean Home** — personal shelves, artist stations and a **+** button in the bottom nav that creates a playlist instantly. Playlist cards reveal real song titles.
 - **Clean player** — lyrics open from the microphone button; no extra Lyrics/Details tabs, and settings hide desktop-only actions.
+- **Clean touch UI** — no blue tap box or focus ring; tapping anywhere on the mini player opens the full player, artist names there are plain text, and the player slides back down on any other activity.
 - **Synced lyrics** — the current line is centred, follows playback and stops following as soon as you scroll.
 - **Swipe tracks** — swipe left/right in the player for next/previous, like flipping through photos.
 - **Smooth audio** — direct output by default, no EQ chain unless enabled, one audio element with no background competition, a wake lock for screen-off playback and no per-frame volume automation.

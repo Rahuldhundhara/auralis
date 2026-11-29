@@ -102,6 +102,10 @@ polish pass that shipped in the published artifacts.
 - Android Settings is now a vertical category list. Each category opens a
   dedicated nested screen with its own options and a back button; the hardware
   back key returns to the category list first.
+- **Integrations and About are hidden on Android.** The list shows General,
+  Appearance, Playback & EQ, Lyrics, Downloads and Account only.
+- The Downloads screen no longer shows the desktop **Network / proxy URL**
+  card; it keeps storage and download quality.
 - Every existing preference, saved value and desktop layout is preserved.
 
 ### Home
@@ -196,6 +200,15 @@ polish pass that shipped in the published artifacts.
   card with an ellipsis instead of painting over the neighbouring card.
 - **Recommended Artist Stations now sit below "Made for you"** instead of
   pushing the personalised shelf below the fold.
+- No more blue tap box or focus ring anywhere on Android: the tap highlight is
+  transparent and focus outlines are suppressed.
+- The mini player is one target: tapping the artwork, title, artist line or any
+  empty part opens the full player. Artist names are plain text there, not
+  links, so they can no longer jump to an artist profile by accident.
+- The full player uses the same slide-down animation when it closes — pressing
+  back, the down arrow or any other navigation eases it away instead of
+  disappearing instantly.
+- The mini player progress line has a soft accent glow.
 
 ## Measured playback startup
 
@@ -246,6 +259,12 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
   while playing and released on pause.
 - Home order verified on the final build: Hero → Jump back in → Made for you →
   Recommended Artist Stations → Your artists.
+- Touch/focus: `-webkit-tap-highlight-color` is transparent and computed focus
+  outline is `none`; tapping a mini-player artist name opens Now Playing and
+  stays on the current page; navigating away applies `is-closing` for 240 ms
+  before the overlay unmounts; the mini progress fill reports an accent glow.
+- Android Settings category list contains only the six allowed entries and the
+  Downloads screen has no Network/Proxy URL card.
 - Signed release APK/AAB rebuilt from the final sources: `versionCode=10004`,
   `versionName=1.0.4`, `package=com.auralis.music`, certificate unchanged.
 - Real screenshots are in [docs/screenshots](screenshots).
@@ -268,8 +287,8 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `Auralis-1.0.4-android.apk` | 105303527 | `233458510F80EAA96DC7F81597F70967A38FCB36D1D2DD853DD1C9C0F5DCA5D5` |
-| `Auralis-1.0.4-android.aab` | 104881481 | `68213EDF5B8CA7311416CD765A1C53BAB9D013B13E8E9584291185B116F3AA11` |
+| `Auralis-1.0.4-android.apk` | 105303683 | `A73C9204319695B75F7AE23FF081D53E2823423ACA1E3AEA530C0D81A190EB48` |
+| `Auralis-1.0.4-android.aab` | 104881657 | `028362AC4708358FDF061D3ACB469A1AACC73681F7200D821973F519A0EF4D85` |
 
 The APK is signed with the existing Auralis release key
 (certificate SHA-256 `5ce12bd4bc70bca6e7f1bf455b597ddebd1da7499c079dde354b02765264b875`)
@@ -295,3 +314,6 @@ and `aapt` reports `versionCode=10004`, `versionName=1.0.4`,
 14. [Artist songs with images](screenshots/1.0.4-15-artist-songs.png)
 15. [Radio queue after a search](screenshots/1.0.4-16-radio-queue.png)
 16. [Made for you followed by artist stations](screenshots/1.0.4-17-home-order.png)
+17. [Android settings categories](screenshots/1.0.4-18-settings-android.png)
+18. [Downloads without the network card](screenshots/1.0.4-19-downloads-settings.png)
+19. [Mini player with progress glow](screenshots/1.0.4-20-mini-player-glow.png)

@@ -53,6 +53,12 @@ const TABS: Array<{ id: SettingsTab; label: string; icon: ReactNode }> = [
   { id: 'about', label: 'About', icon: <ShieldCheck size={17} /> },
 ];
 
+// Android hides the desktop-only Integrations and About screens entirely.
+const HIDDEN_ANDROID_TABS: SettingsTab[] = ['integrations', 'about'];
+const VISIBLE_TABS = isAndroidShell
+  ? TABS.filter((entry) => !HIDDEN_ANDROID_TABS.includes(entry.id))
+  : TABS;
+
 const LANGUAGES = [
   ['en', 'English'],
   ['hi', 'हिन्दी (Hindi)'],
@@ -840,16 +846,6 @@ function DownloadsTab() {
         </div>
       </SettingsCard>
 
-      <SettingsCard title="Network" description="A proxy is used by yt-dlp for streaming and downloads." icon={<Link2 size={19} />}>
-        <SettingRow label="Proxy URL" description="Example: http://127.0.0.1:7890 or socks5://127.0.0.1:1080" stacked>
-          <TextSetting
-            value={settings.proxy}
-            placeholder="Leave empty for a direct connection"
-            onSave={(value) => void update({ proxy: value })}
-          />
-        </SettingRow>
-        <p className="settings-footnote">Changes apply to the next track you play or download.</p>
-      </SettingsCard>
     </>
   );
 }
@@ -1304,7 +1300,7 @@ const TAB_DESCRIPTIONS: Record<SettingsTab, string> = {
   appearance: 'Theme, accent colour and sidebar layout.',
   playback: 'Streaming quality, volume, speed and the ten-band equalizer.',
   lyrics: 'Provider order, translations and lyric keys.',
-  downloads: 'Offline storage, quality and network proxy.',
+  downloads: 'Offline storage and download quality.',
   integrations: 'Last.fm, Discord and your YouTube Music session.',
   account: 'Your connected account and local library.',
   about: 'Versions, bundled tools and open-source credits.',
@@ -1320,7 +1316,7 @@ function tabDescription(tab: SettingsTab): string {
 }
 
 export function SettingsPage({ tab: initialTab }: { tab?: SettingsTab }) {
-  const tab: SettingsTab = TABS.some((entry) => entry.id === initialTab) ? (initialTab as SettingsTab) : 'general';
+  const tab: SettingsTab = VISIBLE_TABS.some((entry) => entry.id === initialTab) ? (initialTab as SettingsTab) : 'general';
   const navigate = useNavStore((state) => state.navigate);
   const [selected, setSelected] = useState<SettingsTab>(tab);
   const [showIndex, setShowIndex] = useState(!initialTab);
@@ -1352,7 +1348,7 @@ export function SettingsPage({ tab: initialTab }: { tab?: SettingsTab }) {
     };
   }, [initialTab, navigate, showIndex]);
 
-  const current = TABS.find((entry) => entry.id === selected) || TABS[0];
+  const current = VISIBLE_TABS.find((entry) => entry.id === selected) || VISIBLE_TABS[0];
 
   if (isAndroidShell && showIndex) {
     return (
@@ -1367,7 +1363,7 @@ export function SettingsPage({ tab: initialTab }: { tab?: SettingsTab }) {
           </div>
         </header>
         <nav className="settings-category-list" aria-label="Settings categories">
-          {TABS.map((entry) => (
+          {VISIBLE_TABS.map((entry) => (
             <button
               type="button"
               key={entry.id}
