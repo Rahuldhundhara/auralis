@@ -258,6 +258,7 @@ function activateAudioElement(element: HTMLAudioElement) {
     sourceNode.connect(preampNode);
   }
   audio = element;
+  audio.preload = 'auto';
   attachAudioListeners();
 }
 
@@ -271,9 +272,10 @@ function forgetWarmed(trackId: string) {
 }
 
 /**
- * Resolve a track and let the WebView buffer its opening seconds in a muted,
- * silent element. When the listener taps that song we hand this element to the
- * player instead of creating a new network request.
+ * Resolve a track and let the WebView read its metadata in a muted, silent
+ * element. Only the header is fetched: downloading the whole next song here
+ * competes with the song that is currently playing and can starve its buffer
+ * on a slow connection, which is audible as crackle.
  */
 async function warmTrack(track: Track): Promise<void> {
   if (track.localPath || warmedAudio.has(track.id)) return;
@@ -287,7 +289,7 @@ async function warmTrack(track: Track): Promise<void> {
     if (usePlayerStore.getState().current?.id === track.id) return;
     const element = new Audio();
     element.src = stream.url;
-    element.preload = 'auto';
+    element.preload = 'metadata';
     element.muted = true;
     element.volume = 0;
     element.setAttribute('playsinline', 'true');
@@ -298,10 +300,9 @@ async function warmTrack(track: Track): Promise<void> {
         done = true;
         resolve();
       };
-      element.addEventListener('loadeddata', finish, { once: true });
-      element.addEventListener('canplay', finish, { once: true });
+      element.addEventListener('loadedmetadata', finish, { once: true });
       element.addEventListener('error', finish, { once: true });
-      window.setTimeout(finish, 3500);
+      window.setTimeout(finish, 2500);
     });
     warmedAudio.set(track.id, { element, url: stream.url, format: stream.format });
     while (warmedAudio.size > MAX_WARMED) {
@@ -758,6 +759,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         trace.resolvedAt = performance.now();
         trace.format = warmed.format;
         setPlaybackTrace(trace);
+        el.preload = 'auto';
         if (sourceNode) audioContext?.resume().catch(() => {});
         el.playbackRate = settings.playbackRate || 1;
         const warmVolume = settings.muted ? 0 : settings.volume;
@@ -834,6 +836,21 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     return get().shuffle ? shuffleArray(tracks) : tracks;
   };
 
+  /**
+   * Keep the station anchored to the song the listener chose. YouTube's related
+   * list is used first; the onboarding taste pool is only a fallback when the
+   * related page is short, so a search result never turns into a different
+   * genre after one track.
+   */
+  const fillRadioCandidates = async (seedTrack: Track | undefined, candidates: Track[], existing: Set<string>) => {
+    const related = rankRadioCandidates(candidates, seedTrack, existing).slice(0, 16);
+    if (related.length >= 8) return related;
+    const pool = await tastePool().catch(() => []);
+    if (!pool.length) return related;
+    const used = new Set([...existing, ...related.map((track) => track.id)]);
+    return [...related, ...rankRadioCandidates(pool, seedTrack, used)].slice(0, 16);
+  };
+
   const appendRadioPage = async (
     seed: string,
     continuation?: string,
@@ -843,7 +860,6 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     let nextToken = continuation;
     try {
       const seedTrack = get().queue.find((track) => track.id === seed) || get().current;
-      const pool = await tastePool().catch(() => []);
       for (let attempt = 0; attempt < 2; attempt += 1) {
         const result = await window.auralis.yt.next(
           { videoId: seed, playlistId: `RDAMVM${seed}` },
@@ -851,10 +867,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         );
         if (get().radioSeed !== seed) return 'stale';
         const existing = new Set(get().queue.map((track) => track.id));
-        // YouTube's related list drifts after a few songs. Re-rank it against
-        // the listener's picked artists, likes and recent plays, and mix in a
-        // small pool of songs from those artists to keep the same vibe.
-        const extra = rankRadioCandidates([...result.tracks, ...pool], seedTrack, existing).slice(0, 16);
+        // YouTube's related list drifts after a few songs. Re-rank it around
+        // the original seed, and only add the taste pool as filler when the
+        // related page does not have enough usable songs.
+        const extra = await fillRadioCandidates(seedTrack, result.tracks, existing);
         extra.forEach((track) => existing.add(track.id));
         nextToken = result.continuation;
         if (!extra.length) {
@@ -1041,8 +1057,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         });
         if (get().radioSeed !== track.id) return;
         const existing = new Set(get().queue.map((item) => item.id));
-        const pool = await tastePool().catch(() => []);
-        const extra = rankRadioCandidates([...result.tracks, ...pool], track, existing).slice(0, 16);
+        const extra = await fillRadioCandidates(track, result.tracks, existing);
         extra.forEach((item) => existing.add(item.id));
         const merged = [...get().queue, ...radioTracksForQueue(extra)];
         const bounded = boundedQueue(merged, get().index);

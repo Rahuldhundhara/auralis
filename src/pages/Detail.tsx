@@ -134,8 +134,25 @@ export function DetailPage({
 
   const primaryTracks = useMemo(() => {
     if (!data) return [];
+    // Some album/artist pages return rows where the card title is present but
+    // the nested track lost its title (or the artist link). Repair that here so
+    // a release never opens with a list of blank song names.
+    const normalize = (item: Card): Track | undefined => {
+      const track = item.track;
+      if (!track?.id) return undefined;
+      const title = (track.title || item.title || '').trim();
+      if (!title) return undefined;
+      const artists = (track.artists || []).filter((artist) => artist?.name);
+      const fallbackArtists = (item.artists || []).filter((artist) => artist?.name);
+      return {
+        ...track,
+        title,
+        artists: artists.length ? artists : fallbackArtists,
+        thumbnail: track.thumbnail || item.thumbnail,
+      };
+    };
     const fromShelf = primaryShelf
-      ? primaryShelf.items.map((item) => item.track).filter((track): track is Track => Boolean(track?.id))
+      ? primaryShelf.items.map(normalize).filter((track): track is Track => Boolean(track))
       : [];
     if (fromShelf.length) return fromShelf;
     if (kind === 'album' || kind === 'playlist' || kind === 'podcast') return tracksFromPage(data);
@@ -585,7 +602,7 @@ export function DetailPage({
           <div className="shelf-list-card detail-track-list">
             <TrackList
               tracks={tracks}
-              showArt={kind === 'playlist' || kind === 'podcast'}
+              showArt
               showAlbum={kind === 'playlist'}
               showIndex
               context={{

@@ -13,6 +13,7 @@ import android.graphics.BitmapFactory;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
+import android.os.PowerManager;
 import android.support.v4.media.MediaMetadataCompat;
 import android.support.v4.media.session.MediaSessionCompat;
 import android.support.v4.media.session.PlaybackStateCompat;
@@ -73,6 +74,7 @@ public class PlaybackService extends Service {
     private String sessionSignature = "";
     private volatile boolean foregroundStarted;
     private volatile Call artworkCall;
+    private PowerManager.WakeLock wakeLock;
     private final ExecutorService artworkExecutor = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "auralis-artwork");
         thread.setDaemon(true);
@@ -139,6 +141,19 @@ public class PlaybackService extends Service {
     public void onCreate() {
         super.onCreate();
         active = true;
+        // Audio lives in the WebView, so Android does not automatically hold a
+        // wake lock for it. Without one the CPU can enter deep sleep with the
+        // screen off and the media decoder underruns, which is audible as the
+        // intermittent crackle some phones reported mid-song.
+        try {
+            PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
+            if (power != null) {
+                wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Auralis:Playback");
+                wakeLock.setReferenceCounted(false);
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "wake lock creation failed", error);
+        }
         createChannel();
         try {
             session = new MediaSessionCompat(this, "Auralis");
@@ -235,6 +250,7 @@ public class PlaybackService extends Service {
             durationMs = Math.max(0L, intent.getLongExtra(EXTRA_DURATION, durationMs));
             liked = intent.getBooleanExtra(EXTRA_LIKED, liked);
             buffering = intent.getBooleanExtra(EXTRA_BUFFERING, false);
+            updateWakeLock();
             String nextArtwork = value(intent.getStringExtra(EXTRA_ARTWORK), "");
             if (!nextArtwork.equals(artworkUrl)) {
                 artworkUrl = nextArtwork;
@@ -251,6 +267,13 @@ public class PlaybackService extends Service {
 
     @Override
     public void onDestroy() {
+        try {
+            PowerManager.WakeLock lock = wakeLock;
+            if (lock != null && lock.isHeld()) lock.release();
+            wakeLock = null;
+        } catch (Throwable error) {
+            Log.w(TAG, "wake lock release failed", error);
+        }
         try {
             Call call = artworkCall;
             if (call != null) call.cancel();
@@ -285,6 +308,22 @@ public class PlaybackService extends Service {
     @Override
     public IBinder onBind(Intent intent) {
         return null;
+    }
+
+    private void updateWakeLock() {
+        PowerManager.WakeLock lock = wakeLock;
+        if (lock == null) return;
+        try {
+            if (playing) {
+                // A bounded acquire keeps a wedged renderer from draining the
+                // battery forever; the next state update refreshes it.
+                if (!lock.isHeld()) lock.acquire(30 * 60 * 1000L);
+            } else if (lock.isHeld()) {
+                lock.release();
+            }
+        } catch (Throwable error) {
+            Log.w(TAG, "wake lock update failed", error);
+        }
     }
 
     private void updateSession() {

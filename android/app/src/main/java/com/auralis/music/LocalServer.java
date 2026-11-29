@@ -260,9 +260,11 @@ public final class LocalServer extends NanoHTTPD {
 
     /**
      * YouTube's CDN rejects open-ended ranges such as "bytes=0-" for some
-     * player responses while accepting bounded 1 MB chunks. WebView media
-     * elements use open-ended ranges, so bound them here. The browser simply
-     * asks for the next chunk when it needs more audio.
+     * player responses while accepting bounded chunks. WebView media elements
+     * use open-ended ranges, so bound them here. The chunk is deliberately
+     * large (8 MB): a normal song fits in one or two chunks, so the decoder
+     * never has to cross a range boundary in the middle of playback, which was
+     * audible as a small click/crackle on some phones.
      */
     private static String clampRange(String range) {
         if (range == null) return range;
@@ -273,7 +275,7 @@ public final class LocalServer extends NanoHTTPD {
         if (dash < 0 || dash != spec.length() - 1) return text;
         try {
             long start = Long.parseLong(spec.substring(0, dash).trim());
-            if (start >= 0) return "bytes=" + start + "-" + (start + 1024 * 1024 - 1);
+            if (start >= 0) return "bytes=" + start + "-" + (start + 8L * 1024 * 1024 - 1);
         } catch (NumberFormatException ignored) {
         }
         return text;

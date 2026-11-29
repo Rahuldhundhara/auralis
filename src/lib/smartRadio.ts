@@ -47,20 +47,47 @@ function writePool(tracks: Track[], signature: string) {
   }
 }
 
+function artistKey(name?: string): string {
+  return (name || '').trim().toLowerCase();
+}
+
+function artistNames(track: Track | undefined): string[] {
+  return (track?.artists || []).map((artist) => artistKey(artist?.name)).filter(Boolean);
+}
+
+function titleWords(title?: string): string[] {
+  return (title || '')
+    .toLowerCase()
+    .split(/\W+/)
+    .filter((word) => word.length > 3 && !STOP_WORDS.has(word));
+}
+
 /** Signals that define the listener's current vibe. */
 function signals() {
   const state = useAppStore.getState();
   const profile = currentTasteProfile();
   const names = new Set<string>();
-  for (const artist of profile.artists) names.add(artist.name.toLowerCase());
-  for (const artist of state.library.savedArtists) names.add(artist.title.toLowerCase());
+  for (const artist of profile.artists) {
+    const key = artistKey(artist.name);
+    if (key) names.add(key);
+  }
+  for (const artist of state.library.savedArtists) {
+    const key = artistKey(artist.title);
+    if (key) names.add(key);
+  }
   for (const track of state.library.liked) {
-    for (const artist of track.artists || []) names.add(artist.name.toLowerCase());
+    for (const artist of track.artists || []) {
+      const key = artistKey(artist.name);
+      if (key) names.add(key);
+    }
   }
   const recent = state.library.recent.slice(0, 25);
   const recentArtists = new Set<string>();
   for (const track of recent) {
-    for (const artist of track.artists || []) recentArtists.add(artist.name.toLowerCase());
+    for (const artist of track.artists || []) {
+      const key = artistKey(artist.name);
+      if (key) recentArtists.add(key);
+    }
   }
   return {
     names,
@@ -101,48 +128,67 @@ export async function tastePool(): Promise<Track[]> {
 }
 
 /**
- * Re-rank YouTube's related songs against the listener's taste. Related pages
- * drift into unrelated genres after a few tracks; this keeps the station on
- * the same artists/vibe without throwing away discovery entirely.
+ * Re-rank YouTube's related songs against the song the listener actually
+ * chose. The seed artist/album always wins over the onboarding taste profile,
+ * because a station started from a search result must sound like that result.
+ * Taste and likes are only used to fill gaps, never to hijack the queue.
  */
 export function rankRadioCandidates(candidates: Track[], seed: Track | undefined, seenIds: Set<string>): Track[] {
   const state = signals();
   const poolIds = new Set(readPool(state.artistIds.join('|')).map((track) => track.id));
-  const seedArtists = new Set((seed?.artists || []).map((artist) => artist.name.toLowerCase()));
-  const seedWords = new Set(
-    (seed?.title || '')
-      .toLowerCase()
-      .split(/\W+/)
-      .filter((word) => word.length > 3 && !STOP_WORDS.has(word)),
-  );
+  const seedArtists = new Set(artistNames(seed));
+  const seedAlbum = artistKey(seed?.album?.name);
+  const seedWords = new Set(titleWords(seed?.title));
 
-  const scored: { track: Track; score: number; order: number }[] = [];
+  const scored: {
+    track: Track;
+    score: number;
+    order: number;
+    sameSeedArtist: boolean;
+  }[] = [];
+
   candidates.forEach((track, order) => {
     if (!track?.id || seenIds.has(track.id)) return;
-    const artists = (track.artists || []).map((artist) => artist.name.toLowerCase());
+    const artists = artistNames(track);
+    const sameSeedArtist = artists.some((name) => seedArtists.has(name));
+    const sameAlbum = Boolean(seedAlbum) && artistKey(track.album?.name) === seedAlbum;
+    const sameTaste = artists.some((name) => state.names.has(name));
+    const titleHit = titleWords(track.title).some((word) => seedWords.has(word));
     let score = 0;
-    if (seed && track.id === seed.id) score -= 100;
-    if (artists.some((name) => seedArtists.has(name))) score += 9;
-    if (artists.some((name) => state.names.has(name))) score += 7;
-    if (artists.some((name) => state.recentArtists.has(name))) score += 3;
-    if (state.likedIds.has(track.id)) score += 5;
-    if (poolIds.has(track.id)) score += 5;
-    if (state.recentIds.has(track.id)) score -= 8;
-    if (
-      (track.title || '')
-        .toLowerCase()
-        .split(/\W+/)
-        .some((word) => word.length > 3 && seedWords.has(word))
-    ) {
-      score += 2;
-    }
-    scored.push({ track, score, order });
+    if (sameSeedArtist) score += 40;
+    if (sameAlbum) score += 24;
+    if (titleHit) score += 6;
+    if (sameTaste) score += 8;
+    if (state.likedIds.has(track.id)) score += 4;
+    if (poolIds.has(track.id)) score += 3;
+    if (state.recentIds.has(track.id)) score -= 14;
+    if (seed && track.id === seed.id) score -= 1000;
+    scored.push({ track, score, order, sameSeedArtist });
   });
 
-  // When we have a clear taste anchor, drop songs with no signal at all —
-  // this is what stops a station from drifting into unrelated genres.
-  const anchored = scored.some((entry) => entry.score >= 7);
-  const kept = anchored ? scored.filter((entry) => entry.score > 0) : scored;
-  kept.sort((a, b) => b.score - a.score || a.order - b.order);
-  return kept.map((entry) => entry.track);
+  // If the related list has no seed artist at all, trust YouTube's own order
+  // (it is usually the closest match) instead of replacing it with the taste
+  // pool. We only drop songs that were just played.
+  if (!seedArtists.size) {
+    return scored
+      .filter((entry) => !state.recentIds.has(entry.track.id) || entry.score > 0)
+      .sort((a, b) => a.order - b.order)
+      .map((entry) => entry.track);
+  }
+
+  const seedMatches = scored.filter((entry) => entry.sameSeedArtist);
+  const related = scored.filter((entry) => !entry.sameSeedArtist && entry.score > 0);
+  const neutral = scored.filter((entry) => !entry.sameSeedArtist && entry.score <= 0);
+
+  // Same-artist songs first, then the rest of YouTube's related order. When we
+  // already have enough anchored songs, neutral (unrecognised) candidates are
+  // dropped instead of drifting into another genre.
+  const anchoredCount = seedMatches.length + related.length;
+  const tail = anchoredCount >= 8 ? [] : neutral;
+  return [...seedMatches, ...related, ...tail]
+    .sort((a, b) => {
+      if (a.sameSeedArtist !== b.sameSeedArtist) return a.sameSeedArtist ? -1 : 1;
+      return a.order - b.order;
+    })
+    .map((entry) => entry.track);
 }

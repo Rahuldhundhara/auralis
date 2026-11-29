@@ -40,9 +40,18 @@ export function tracksFromPage(page: BrowsePage | undefined): Track[] {
   for (const shelf of page.shelves) {
     for (const item of shelf.items) {
       const track = item.track;
-      if (!track || seen.has(track.id)) continue;
+      if (!track?.id || seen.has(track.id)) continue;
+      const title = (track.title || item.title || '').trim();
+      if (!title) continue;
       seen.add(track.id);
-      output.push(track);
+      const artists = (track.artists || []).filter((artist) => artist?.name);
+      const fallbackArtists = (item.artists || []).filter((artist) => artist?.name);
+      output.push({
+        ...track,
+        title,
+        artists: artists.length ? artists : fallbackArtists,
+        thumbnail: track.thumbnail || item.thumbnail,
+      });
     }
   }
   return output;
