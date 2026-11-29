@@ -18,6 +18,10 @@ document per user. Everything below runs on the free **Spark** plan — no card,
 End-to-end verification on this project: signup → Firestore `users/<uid>` document written → email/password login →
 cleanup — all passed. Phone verification and SMS MFA are not used.
 
+Email/password signup sends a Firebase verification link; the app waits on a verification screen until the link is
+opened. The YouTube Music sign-in flow has been removed entirely — the Google account picture/name shown in the top
+bar and sidebar come from Firebase. The Playing Queue is opened from Home's **Queue** button.
+
 ### Desktop Google sign-in uses your existing browser login
 
 On desktop, clicking **Google** does **not** open a second sign-in window inside Electron. The app opens a small local

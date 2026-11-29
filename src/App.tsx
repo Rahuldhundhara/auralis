@@ -36,7 +36,7 @@ import { LocalPlaylistPage } from './pages/LocalPlaylist';
 import { SettingsPage } from './pages/Settings';
 import { FirebaseLoginPage } from './pages/FirebaseLogin';
 import { SignupPage } from './pages/Signup';
-import { YouTubePage } from './pages/YouTube';
+import { VerifyEmailPage } from './pages/VerifyEmail';
 import { useAuthStore } from './stores/auth';
 
 /* ------------------------------------------------------------------ */
@@ -115,14 +115,10 @@ function RouteView({ route }: { route: Route }) {
       return <DetailPage kind="browse" id={route.id} params={route.params} title={route.title} />;
     case 'library':
       return <LibraryPage tab={route.tab} />;
-    case 'youtube':
-      return <YouTubePage tab={route.tab} />;
     case 'liked':
       return <LikedPage />;
     case 'recent':
       return <RecentPage />;
-    case 'history':
-      return <YouTubePage tab="history" />;
     case 'downloads':
       return <DownloadsPage />;
     case 'local':
@@ -157,6 +153,7 @@ export default function App() {
   const startApplied = useRef(false);
   const [splashDone, setSplashDone] = useState(false);
   const authUser = useAuthStore((state) => state.user);
+  const authVerified = useAuthStore((state) => state.emailVerified);
   const authReady = useAuthStore((state) => state.ready);
   const authMode = useAuthStore((state) => state.mode);
   const initAuth = useAuthStore((state) => state.init);
@@ -165,7 +162,8 @@ export default function App() {
   // optional and lives in Settings, so playback features keep working.
   const showAuthSplash = !showApp || !authReady;
   const showAuthGate = showApp && authReady && !authUser;
-  const showShell = showApp && authReady && Boolean(authUser);
+  const showVerify = showApp && authReady && Boolean(authUser) && !authVerified;
+  const showShell = showApp && authReady && Boolean(authUser) && authVerified;
   const showOnboarding =
     showShell && (onboardingOpen || (!onboardingComplete && !appInfo?.skipLogin));
   const key = routeKey(route);
@@ -195,7 +193,6 @@ export default function App() {
       else if (path === '/downloads') nav.navigate({ page: 'downloads' });
       else if (path === '/liked') nav.navigate({ page: 'liked' });
       else if (path === '/recent') nav.navigate({ page: 'recent' });
-      else if (path === '/youtube') nav.navigate({ page: 'youtube' });
       else if (path === '/settings') nav.navigate({ page: 'settings' });
     });
 
@@ -287,11 +284,13 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      {!showApp || showAuthGate ? <TitleBar /> : null}
+      {!showApp || showAuthGate || showVerify ? <TitleBar /> : null}
       {showAuthSplash ? (
         <Splash caption={showApp ? 'Checking your session…' : undefined} />
       ) : showAuthGate ? (
         authMode === 'login' ? <FirebaseLoginPage /> : <SignupPage />
+      ) : showVerify ? (
+        <VerifyEmailPage />
       ) : (
         <div className="app-body">
           <Sidebar />

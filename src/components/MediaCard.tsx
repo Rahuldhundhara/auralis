@@ -158,7 +158,7 @@ export function Shelf({
       <header className="shelf-head">
         <div className="shelf-titles">
           <h2>{shelf.title || 'More to explore'}</h2>
-          {shelf.subtitle ? <p>{shelf.subtitle}</p> : null}
+  
         </div>
         <div className="shelf-actions">
           {shelf.endpoint ? (

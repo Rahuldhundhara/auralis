@@ -37,7 +37,6 @@ const TABS: MobileTab[] = [
       route.page === 'library' ||
       route.page === 'liked' ||
       route.page === 'recent' ||
-      route.page === 'history' ||
       route.page === 'downloads' ||
       route.page === 'local',
   },

@@ -81,10 +81,6 @@ function SearchLanding() {
         <p>Songs, albums, artists, playlists and podcasts from YouTube Music.</p>
         <SearchField autoFocus large />
         <div className="search-landing-actions">
-          <button type="button" className="search-tool-pill" onClick={() => openDialog({ type: 'recognition' })}>
-            <AudioLines size={16} />
-            Identify a song
-          </button>
           {canUseVoice ? (
             <span className="search-tool-hint">
               <Mic size={14} /> Tap the mic to search by voice

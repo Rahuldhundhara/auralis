@@ -4,6 +4,7 @@ import {
   createUserWithEmailAndPassword,
   getRedirectResult,
   onAuthStateChanged,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithCredential,
   signInWithEmailAndPassword,
@@ -29,6 +30,8 @@ type AuthMode = 'login' | 'signup';
 
 interface AuthState {
   user: FirebaseProfile | null;
+  /** Email/password users must verify their real inbox before entering the app. */
+  emailVerified: boolean;
   /** True once Firebase has reported the initial auth state (or failed). */
   ready: boolean;
   busy: boolean;
@@ -38,6 +41,8 @@ interface AuthState {
   signUp: (name: string, email: string, password: string, confirm: string) => Promise<boolean>;
   signIn: (email: string, password: string) => Promise<boolean>;
   signInGoogle: () => Promise<boolean>;
+  verifyEmail: () => Promise<boolean>;
+  resendVerification: () => Promise<boolean>;
   resetPassword: (email: string) => Promise<boolean>;
   logout: () => Promise<void>;
 }
@@ -110,6 +115,7 @@ async function ensureProfile(user: User): Promise<void> {
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
+  emailVerified: false,
   ready: false,
   busy: false,
   mode: 'login',
@@ -123,7 +129,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const unsubscribe = onAuthStateChanged(
       auth,
       (next) => {
-        set({ user: next ? profile(next) : null, ready: true, busy: false });
+        set({
+          user: next ? profile(next) : null,
+          emailVerified: next ? next.emailVerified : false,
+          ready: true,
+          busy: false,
+        });
         if (next) void ensureProfile(next).catch(() => undefined);
       },
       () => {
@@ -142,7 +153,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const offToken = window.auralis?.events?.onGoogleToken?.((token: string) => {
       void signInWithCredential(authInstance, GoogleAuthProvider.credential(token))
         .then((credential) => {
-          set({ user: profile(credential.user), busy: false });
+          set({
+            user: profile(credential.user),
+            emailVerified: credential.user.emailVerified,
+            busy: false,
+          });
           toast(`Welcome back, ${profile(credential.user).displayName}.`, 'success');
         })
         .catch((error) => {
@@ -157,7 +172,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     };
   },
 
-  setMode: (mode) => set({ mode }),
+  setMode: (mode) => set({ mode, emailVerified: false }),
 
   signUp: async (name, email, password, confirm) => {
     if (!auth || !db) {
@@ -193,8 +208,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         uid: credential.user.uid,
         createdAt: serverTimestamp(),
       });
-      set({ user: profile(credential.user), busy: false });
-      toast('Account created. Welcome to Auralis!', 'success');
+      // Send a verification link so a real mailbox is required to continue.
+      await sendEmailVerification(credential.user);
+      set({ user: profile(credential.user), emailVerified: false, busy: false });
+      toast(`Verification email sent to ${cleanEmail}. Check your inbox.`, 'success');
       return true;
     } catch (error) {
       set({ busy: false });
@@ -221,8 +238,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ busy: true });
     try {
       const credential = await signInWithEmailAndPassword(auth, cleanEmail, password);
-      set({ user: profile(credential.user), busy: false });
-      toast(`Welcome back, ${profile(credential.user).displayName}.`, 'success');
+      set({ user: profile(credential.user), emailVerified: credential.user.emailVerified, busy: false });
+      if (!credential.user.emailVerified) toast('Please verify your email before continuing.', 'info');
+      else toast(`Welcome back, ${profile(credential.user).displayName}.`, 'success');
       return true;
     } catch (error) {
       set({ busy: false });
@@ -275,6 +293,38 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
+  verifyEmail: async () => {
+    if (!auth?.currentUser) return false;
+    set({ busy: true });
+    try {
+      await auth.currentUser.reload();
+      const verified = Boolean(auth.currentUser.emailVerified);
+      set({ emailVerified: verified, busy: false });
+      if (verified) toast('Email verified. Welcome to Auralis!', 'success');
+      else toast('Not verified yet. Open the link in your email and try again.', 'info');
+      return verified;
+    } catch (error) {
+      set({ busy: false });
+      toast(friendlyError(error), 'error');
+      return false;
+    }
+  },
+
+  resendVerification: async () => {
+    if (!auth?.currentUser) return false;
+    set({ busy: true });
+    try {
+      await sendEmailVerification(auth.currentUser);
+      set({ busy: false });
+      toast('Verification email sent again.', 'success');
+      return true;
+    } catch (error) {
+      set({ busy: false });
+      toast(friendlyError(error), 'error');
+      return false;
+    }
+  },
+
   resetPassword: async (email) => {
     if (!auth) {
       notConfigured();
@@ -303,7 +353,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ busy: true });
     try {
       await signOut(auth);
-      set({ user: null, busy: false, mode: 'login' });
+      set({ user: null, emailVerified: false, busy: false, mode: 'login' });
       toast('Signed out.', 'info');
     } catch (error) {
       set({ busy: false });

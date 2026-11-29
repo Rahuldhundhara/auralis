@@ -263,15 +263,6 @@ export function showTrackMenu(track: Track, event: { clientX: number; clientY: n
       onClick: () => void toggleLikeTrack(track),
     },
     { label: 'Add to playlist', icon: ListMusic, onClick: () => ui.openDialog({ type: 'add-to-playlist', track }) },
-    ...(app.session.hasCookies
-      ? [
-          {
-            label: 'Add to YouTube Music playlist',
-            icon: ListPlus,
-            onClick: () => ui.openDialog({ type: 'yt-playlist', track }),
-          },
-        ]
-      : []),
     {
       label: downloaded ? 'Show downloaded file' : 'Download',
       icon: downloaded ? FolderCheck : Download,
@@ -342,21 +333,6 @@ export function showTrackMenu(track: Track, event: { clientX: number; clientY: n
             danger: true,
             onClick: () => {
               void app.removeFromPlaylist(context.localPlaylistId!, track.id).then(() => toast('Removed from playlist.'));
-            },
-          },
-        ]
-      : []),
-    ...(context.playlistId && track.setVideoId && app.session.hasCookies
-      ? [
-          {
-            label: 'Remove from YouTube playlist',
-            icon: Trash2,
-            danger: true,
-            onClick: () => {
-              void window.auralis.yt
-                .removeFromYTPlaylist(context.playlistId!, track.id, track.setVideoId!)
-                .then(() => toast('Removed from the YouTube playlist.', 'success'))
-                .catch((error) => toast(`Could not remove the track: ${error?.message || error}`, 'error'));
             },
           },
         ]

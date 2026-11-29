@@ -1,0 +1,58 @@
+/* Subtle interface polish. Colours/theme tokens are untouched. */
+
+.library-page .library-stats {
+  gap: 10px;
+}
+
+.library-stat {
+  transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+}
+
+.library-stat:hover {
+  transform: translateY(-2px);
+  border-color: rgba(var(--accent-rgb), 0.4);
+  background: rgba(var(--accent-rgb), 0.08);
+}
+
+.library-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  backdrop-filter: blur(16px);
+}
+
+.library-tab {
+  transition: color 0.16s ease, background 0.16s ease;
+}
+
+.media-card,
+.quick-card,
+.local-card {
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.media-card:hover,
+.quick-card:hover,
+.local-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
+}
+
+.vibe-actions button,
+.auth-card button {
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.vibe-actions button:hover,
+.auth-card button:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+}
+
+.sidebar-account-avatar,
+.account-avatar {
+  object-fit: cover;
+  border-radius: 50%;
+}

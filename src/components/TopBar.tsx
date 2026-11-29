@@ -1,11 +1,9 @@
-import { AudioLines, ChevronLeft, ChevronRight, ListMusic, UserRound } from 'lucide-react';
-import { useAppStore } from '../stores/app';
+import { ChevronLeft, ChevronRight, UserRound } from 'lucide-react';
+import { useAuthStore } from '../stores/auth';
 import { useNavStore } from '../stores/nav';
-import { usePlayerStore } from '../stores/player';
-import { useUiStore } from '../stores/ui';
 import { initials } from '../lib/format';
 import { isAndroidShell } from '../lib/platform';
-import { Artwork, IconButton } from './primitives';
+import { IconButton } from './primitives';
 import { AndroidSearchLauncher, SearchField } from './SearchField';
 import { WindowControls } from './WindowControls';
 
@@ -22,11 +20,7 @@ export function TopBar() {
   // The dedicated Search page owns its search field (hero on the landing view,
   // inline field on results). Showing the launcher there would duplicate it.
   const hideMobileSearch = isAndroidShell && route.page === 'search';
-  const session = useAppStore((state) => state.session);
-  const openDialog = useUiStore((state) => state.openDialog);
-  const queueOpen = useUiStore((state) => state.queueOpen);
-  const setQueueOpen = useUiStore((state) => state.setQueueOpen);
-  const queueCount = usePlayerStore((state) => state.queue.length);
+  const user = useAuthStore((state) => state.user);
 
   return (
     <header className="top-bar">
@@ -51,47 +45,22 @@ export function TopBar() {
         {hideMobileSearch ? null : isAndroidShell ? (
           <AndroidSearchLauncher />
         ) : (
-          <SearchField onIdentify={() => openDialog({ type: 'recognition' })} />
+          <SearchField />
         )}
       </div>
       <div className="top-actions">
-        {isAndroidShell ? (
-          <button
-            type="button"
-            className="recognize-pill"
-            onClick={() => openDialog({ type: 'recognition' })}
-            title="Identify a song"
-          >
-            <AudioLines size={17} />
-            <span>Identify</span>
-          </button>
-        ) : null}
-        {!isAndroidShell ? (
-          <button
-            type="button"
-            className={`queue-pill ${queueOpen ? 'is-active' : ''}`}
-            onClick={() => setQueueOpen(!queueOpen)}
-            title="Playing queue"
-          >
-            <ListMusic size={17} />
-            <span>Playing Queue</span>
-            {queueCount > 0 ? <em>{queueCount > 99 ? '99+' : queueCount}</em> : null}
-          </button>
-        ) : null}
         <button
           type="button"
           className="account-chip"
           onClick={() => navigate({ page: 'settings', tab: 'account' })}
           title="Account"
         >
-          {session.account?.thumbnailUrl ? (
-            <Artwork src={session.account.thumbnailUrl} alt={session.account.name} round className="account-avatar" />
+          {user?.photoURL ? (
+            <img src={user.photoURL} alt={user.displayName} className="account-avatar" referrerPolicy="no-referrer" />
           ) : (
-            <span className="account-avatar account-avatar-fallback">{session.account ? initials(session.account.name) : <UserRound size={15} />}</span>
+            <span className="account-avatar account-avatar-fallback">{user ? initials(user.displayName) : <UserRound size={15} />}</span>
           )}
-          <span className="account-name">
-            {session.account?.name || (session.hasCookies ? 'YouTube Music' : 'Sign in')}
-          </span>
+          <span className="account-name">{user?.displayName || 'Account'}</span>
         </button>
       </div>
       {!isAndroidShell ? <WindowControls className="is-topbar" /> : null}

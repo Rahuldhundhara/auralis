@@ -52,9 +52,6 @@ interface AppState {
   downloadTrack: (track: Track) => Promise<void>;
   removeDownload: (id: string, deleteFile?: boolean) => Promise<void>;
   clearDownloads: (deleteFiles?: boolean) => Promise<void>;
-  login: () => Promise<SessionState>;
-  setCookies: (cookie: string) => Promise<SessionState>;
-  clearSession: () => Promise<SessionState>;
 }
 
 const EMPTY_SETTINGS: Settings = {
@@ -281,9 +278,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (get().isLiked(track.id)) return;
     const library = await window.auralis.library.like(track);
     set({ library });
-    if (get().session.hasCookies) {
-      window.auralis.yt.rate(track.id, 'like').catch(() => {});
-    }
     if (get().settings.lastfm.enabled && get().settings.lastfm.sessionKey) {
       window.auralis.lastfm.love(track, true).catch(() => {});
     }
@@ -292,9 +286,6 @@ export const useAppStore = create<AppState>((set, get) => ({
   unlikeTrack: async (trackId) => {
     const library = await window.auralis.library.unlike(trackId);
     set({ library });
-    if (get().session.hasCookies) {
-      window.auralis.yt.rate(trackId, 'none').catch(() => {});
-    }
   },
 
   toggleLike: async (track) => {
@@ -473,32 +464,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     set((state) => ({ library: { ...state.library, downloads } }));
   },
 
-  login: async () => {
-    const previous = get().session;
-    const session = await window.auralis.yt.login();
-    set({ session });
-    if (session.hasCookies) {
-      if (!previous.hasCookies) toast('Signed in to YouTube Music.', 'success');
-    } else {
-      toast('Sign-in window closed before completing. Try again anytime.', 'info');
-    }
-    return session;
-  },
-
-  setCookies: async (cookie) => {
-    const session = await window.auralis.yt.setCookies(cookie);
-    set({ session });
-    if (session.hasCookies) toast('Cookie added. You are signed in.', 'success');
-    else toast('No valid cookies found in that text.', 'error');
-    return session;
-  },
-
-  clearSession: async () => {
-    const session = await window.auralis.yt.clearSession();
-    set({ session });
-    toast('Signed out of YouTube Music.');
-    return session;
-  },
 }));
 
 export function downloadForTrack(downloads: DownloadItem[], trackId: string): DownloadItem | undefined {

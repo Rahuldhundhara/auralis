@@ -25,12 +25,6 @@ import { lyricsService } from './services/lyrics';
 import { lastfm } from './services/lastfm';
 import { discord } from './services/discord';
 import { recognition } from './services/shazam';
-import {
-  clearChromeLoginProfile,
-  disposeChromeLogin,
-  findChrome,
-  openChromeLogin,
-} from './services/chromeLogin';
 import { libraryService, setLibraryChangeHandler } from './services/library';
 import {
   DEFAULT_SETTINGS,
@@ -214,7 +208,6 @@ async function startLocalRendererServer(): Promise<void> {
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let quitting = false;
-let loginWindow: BrowserWindow | null = null;
 
 app.setAppUserModelId(APP_ID);
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -765,130 +758,6 @@ async function clearLoginPartition(): Promise<void> {
   }
 }
 
-async function openEmbeddedLoginWindow(): Promise<SessionState> {
-  if (loginWindow) {
-    loginWindow.focus();
-    return ytm.session();
-  }
-  const partition = LOGIN_PARTITION;
-  const loginSession = session.fromPartition(partition);
-  const userAgent =
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36';
-  loginSession.setUserAgent(userAgent);
-  loginWindow = new BrowserWindow({
-    width: 560,
-    height: 760,
-    parent: mainWindow || undefined,
-    modal: false,
-    title: 'Sign in to YouTube Music',
-    autoHideMenuBar: true,
-    webPreferences: {
-      partition,
-      nodeIntegration: false,
-      contextIsolation: true,
-      sandbox: true,
-    },
-  });
-  loginWindow.webContents.setUserAgent(userAgent);
-
-  return new Promise<SessionState>((resolve) => {
-    let settled = false;
-    let pending: Promise<boolean> | null = null;
-    let poller: NodeJS.Timeout | undefined;
-    const complete = (state: SessionState) => {
-      if (settled) return;
-      settled = true;
-      if (poller) clearInterval(poller);
-      resolve(state);
-    };
-    // Reads the YouTube auth cookies from the login partition and, once they
-    // exist, adopts them as the app session. Runs on every navigation, on a
-    // short poll (Google's flow finishes with client-side routing, so a
-    // navigation event alone is not reliable) and once when the window
-    // closes.
-    const finish = (): Promise<boolean> => {
-      if (settled) return Promise.resolve(false);
-      if (pending) return pending;
-      pending = (async () => {
-        try {
-          const cookies = await loginSession.cookies.get({});
-          const names = new Map<string, string>();
-          for (const cookie of cookies) {
-            if (!cookie.name || !cookie.value) continue;
-            if (cookie.domain?.includes('youtube.com')) names.set(cookie.name, cookie.value);
-          }
-          if (!names.has('SAPISID') && !names.has('__Secure-3PAPISID') && !names.has('SID')) return false;
-          const cookie = [...names.entries()].map(([name, value]) => `${name}=${value}`).join('; ');
-          const state = await ytm.setCookies(cookie);
-          // The app session now owns these cookies. Dropping the copy in the
-          // login partition keeps a later sign-out from silently signing the
-          // same account back in when the window is reopened.
-          await clearLoginPartition();
-          broadcast('session-change', state);
-          complete(state);
-          loginWindow?.close();
-          loginWindow = null;
-          return true;
-        } catch {
-          return false;
-        } finally {
-          pending = null;
-        }
-      })();
-      return pending;
-    };
-
-    const isYoutube = (url: string) => /^https:\/\/([a-z0-9-]+\.)*youtube\.com\//i.test(url);
-    loginWindow!.webContents.on('did-navigate', (_event, url) => {
-      if (isYoutube(url)) void finish();
-    });
-    loginWindow!.webContents.on('did-navigate-in-page', (_event, url) => {
-      if (isYoutube(url)) void finish();
-    });
-    loginWindow!.webContents.on('did-redirect-navigation', (_event, url) => {
-      if (isYoutube(url)) void finish();
-    });
-    poller = setInterval(() => {
-      void finish();
-    }, 1500);
-    loginWindow!.on('closed', () => {
-      void (async () => {
-        // The listener has to outlive the window: a user can close it right
-        // after the redirect, and the cookies are still readable.
-        const done = await finish().catch(() => false);
-        loginWindow = null;
-        if (!done) complete(ytm.session());
-      })();
-    });
-    loginWindow!.loadURL(
-      'https://accounts.google.com/ServiceLogin?service=youtube&passive=true&continue=https%3A%2F%2Fmusic.youtube.com%2F&flowName=GlifWebSignIn',
-    ).catch(() => {
-      loginWindow?.close();
-      complete(ytm.session());
-    });
-  });
-}
-
-/**
- * Sign-in entry point. On a desktop with Chrome installed, a real Chrome
- * window opens with a profile owned by Auralis; the user signs in to Google
- * there and Auralis copies only the YouTube cookies into the app session.
- * The embedded window is a fallback for machines without Chrome.
- */
-async function openLoginWindow(): Promise<SessionState> {
-  if (!findChrome()) return openEmbeddedLoginWindow();
-  try {
-    const state = await openChromeLogin();
-    if (state.hasCookies) {
-      await clearLoginPartition();
-      broadcast('session-change', state);
-    }
-    return state;
-  } catch (error) {
-    console.warn('[auralis] Chrome sign-in failed, using the embedded window', error);
-    return openEmbeddedLoginWindow();
-  }
-}
 
 function settingsPatchHandlers() {
   ipcMain.handle('settings:set', (_event, patch: Partial<Settings>) => {
@@ -1066,10 +935,8 @@ function registerIpc() {
   ipcMain.handle('yt:set-cookies', (_event, cookie: string) => ytm.setCookies(sanitizeCookieString(cookie)));
   ipcMain.handle('yt:clear-session', async () => {
     await clearLoginPartition();
-    await clearChromeLoginProfile();
     return ytm.clearSession();
   });
-  ipcMain.handle('yt:login', () => openLoginWindow());
   ipcMain.handle('yt:home', (_event, continuation?: string) => ytm.home(continuation));
   ipcMain.handle('yt:explore', () => ytm.explore());
   ipcMain.handle('yt:charts', () => ytm.charts());
@@ -1231,7 +1098,6 @@ async function bootstrap() {
 
 app.on('before-quit', () => {
   quitting = true;
-  disposeChromeLogin();
   flushStores();
   void discord.clear();
   // A second instance quits before Electron is ready. Calling globalShortcut

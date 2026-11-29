@@ -143,12 +143,9 @@ export function DetailPage({
   const [extraShelves, setExtraShelves] = useState<ShelfType[]>([]);
   const [downloading, setDownloading] = useState<string | undefined>();
   const [savedCopy, setSavedCopy] = useState(false);
-  const [renameOpen, setRenameOpen] = useState(false);
-  const [renameValue, setRenameValue] = useState('');
   const navigate = useNavStore((state) => state.navigate);
   const navigateEndpoint = useNavStore((state) => state.navigateEndpoint);
   const library = useAppStore((state) => state.library);
-  const session = useAppStore((state) => state.session);
   const toggleSaveAlbum = useAppStore((state) => state.toggleSaveAlbum);
   const toggleSaveArtist = useAppStore((state) => state.toggleSaveArtist);
   const createPlaylist = useAppStore((state) => state.createPlaylist);
@@ -168,8 +165,6 @@ export function DetailPage({
     setContinuation(undefined);
     setSavedCopy(false);
     setPageHeader(data?.header);
-    setRenameValue(data?.header?.title || '');
-    setChips(data?.chips || []);
     setBaseChips(data?.chips || []);
     setActiveFilter(null);
     setFilterExtraTracks([]);
@@ -237,8 +232,6 @@ export function DetailPage({
   const meta = metaLine(header, tracks);
   const displayTitle = header?.title || title || (loading ? 'Loading…' : 'Browse');
   const playlistId = (header?.playlistId || header?.browseId || header?.id || id || '').replace(/^VL/, '');
-  const canEditPlaylist = kind === 'playlist' && Boolean(session.hasCookies && playlistId);
-  const hasContinuation = Boolean(activeFilter ? activeFilter.continuation : continuation || data?.continuation);
   const displayChips = chips.length ? chips : data?.chips || [];
   const activeSort = activeFilter?.sort && activeFilter.sort !== 'Latest' ? activeFilter.sort : undefined;
   const filterSummary = activeFilter
@@ -250,6 +243,7 @@ export function DetailPage({
             : 'Filtered'
       } · ${tracks.length} shown`
     : '';
+  const hasContinuation = Boolean(activeFilter ? activeFilter.continuation : continuation || data?.continuation);
 
   if (loading && !data) return <PageSkeleton />;
   if (error && !data) return <ErrorPanel message={error} retry={reload} />;
@@ -496,49 +490,6 @@ export function DetailPage({
         ? library.savedArtists.some((artist) => artist.id === (header?.browseId || header?.id))
         : savedCopy;
 
-  const subscribe = async () => {
-    if (!header || !session.hasCookies) {
-      toast('Sign in to subscribe on YouTube Music.', 'info');
-      return;
-    }
-    const channelId = header.browseId || header.id;
-    if (!channelId) return;
-    try {
-      await window.auralis.yt.subscribe(channelId, !header.subscribed);
-      setPageHeader((current) => (current ? { ...current, subscribed: !current.subscribed } : current));
-      toast(header.subscribed ? 'Unsubscribed on YouTube Music.' : 'Subscribed on YouTube Music.', 'success');
-    } catch (err: any) {
-      toast(`Could not update the subscription: ${err?.message || err}`, 'error');
-    }
-  };
-
-  const removePlaylist = () => {
-    if (!playlistId) return;
-    confirmDialog({
-      title: 'Delete this YouTube Music playlist?',
-      message: `“${displayTitle}” will be permanently removed from your account.`,
-      confirmLabel: 'Delete playlist',
-      danger: true,
-      onConfirm: async () => {
-        await window.auralis.yt.deleteYTPlaylist(playlistId);
-        toast('Playlist deleted from YouTube Music.', 'success');
-        navigate({ page: 'library', tab: 'youtube' });
-      },
-    });
-  };
-
-  const renamePlaylist = async () => {
-    if (!playlistId || !renameValue.trim()) return;
-    try {
-      await window.auralis.yt.renameYTPlaylist(playlistId, renameValue.trim());
-      setPageHeader((current) => (current ? { ...current, title: renameValue.trim() } : current));
-      setRenameOpen(false);
-      toast('Playlist renamed.', 'success');
-    } catch (err: any) {
-      toast(`Could not rename the playlist: ${err?.message || err}`, 'error');
-    }
-  };
-
   const showMore = (event: React.MouseEvent) => {
     const items: any[] = [];
     if (tracks.length) {
@@ -546,22 +497,8 @@ export function DetailPage({
       items.push({ label: 'Start radio', icon: Radio, onClick: () => void usePlayerStore.getState().startRadio(tracks[0]) });
       items.push({ separator: true });
     }
-    if (kind === 'artist' && header) {
-      items.push({
-        label: header.subscribed ? 'Unsubscribe on YouTube Music' : 'Subscribe on YouTube Music',
-        icon: header.subscribed ? <BellOff size={16} /> : <Bell size={16} />,
-        onClick: () => void subscribe(),
-        disabled: !session.hasCookies,
-      });
-    }
-    if (kind === 'playlist') {
-      if (canEditPlaylist) {
-        items.push({ label: 'Rename on YouTube Music', icon: Pencil, onClick: () => setRenameOpen(true) });
-        items.push({ label: 'Delete from YouTube Music', icon: Trash2, danger: true, onClick: removePlaylist });
-      }
-      if (tracks.length && !savedCopy) {
-        items.push({ label: 'Save as local playlist', icon: ListPlus, onClick: () => void savePlaylistCopy() });
-      }
+    if (kind === 'playlist' && tracks.length && !savedCopy) {
+      items.push({ label: 'Save as local playlist', icon: ListPlus, onClick: () => void savePlaylistCopy() });
       items.push({ separator: true });
     }
     if (header?.author?.name) {
@@ -590,21 +527,6 @@ export function DetailPage({
           .writeText(link)
           .then(() => toast('Link copied to clipboard.', 'success'))
           .catch(() => toast('Could not copy the link.', 'error'));
-      },
-    });
-    items.push({
-      label: 'Open on YouTube Music',
-      icon: ExternalLink,
-      onClick: () => {
-        const link =
-          kind === 'album'
-            ? `https://music.youtube.com/browse/${header?.browseId || header?.id || id}`
-            : kind === 'playlist'
-              ? `https://music.youtube.com/playlist?list=${playlistId}`
-              : kind === 'artist'
-                ? `https://music.youtube.com/channel/${header?.browseId || header?.id || id}`
-                : `https://music.youtube.com/watch?v=${tracks[0]?.id || ''}`;
-        void window.auralis.app.openExternal(link);
       },
     });
     openMenu(event.clientX, event.clientY, items);
@@ -679,17 +601,6 @@ export function DetailPage({
               >
                 {saveLabel}
               </Button>
-            ) : null}
-            {kind === 'artist' ? (
-              <IconButton
-                label={header.subscribed ? 'Unsubscribe on YouTube Music' : 'Subscribe on YouTube Music'}
-                size="lg"
-                variant="surface"
-                active={Boolean(header.subscribed)}
-                onClick={() => void subscribe()}
-              >
-                {header.subscribed ? <BellOff size={18} /> : <Bell size={18} />}
-              </IconButton>
             ) : null}
             <IconButton
               label={downloading ? `Downloading ${downloading}` : 'Download all'}
@@ -838,32 +749,6 @@ export function DetailPage({
         </div>
       ) : null}
 
-      <Modal
-        open={renameOpen}
-        onClose={() => setRenameOpen(false)}
-        title="Rename playlist"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setRenameOpen(false)}>
-              Cancel
-            </Button>
-            <Button variant="primary" onClick={() => void renamePlaylist()} disabled={!renameValue.trim()}>
-              Save
-            </Button>
-          </>
-        }
-      >
-        <label className="field">
-          <span>Name</span>
-          <input
-            autoFocus
-            value={renameValue}
-            maxLength={100}
-            onChange={(event) => setRenameValue(event.target.value)}
-            onKeyDown={(event) => event.key === 'Enter' && void renamePlaylist()}
-          />
-        </label>
-      </Modal>
     </div>
   );
 }
