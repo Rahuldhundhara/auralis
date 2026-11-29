@@ -135,6 +135,10 @@ const api: AuralisApi = {
     onNavigate: (callback) => on('navigate', callback),
     onLyricsTranslation: (callback) => on('lyrics:translation', callback),
     onSessionChange: (callback) => on('session-change', callback),
+    onGoogleToken: (callback) => on('auth:google-token', callback),
+  },
+  auth: {
+    openGoogle: (payload) => invoke('auth:open-google', payload),
   },
   shell: {
     openPath: (target) => invoke('shell:open-path', target),

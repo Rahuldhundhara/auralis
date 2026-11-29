@@ -5,6 +5,7 @@ import {
   getRedirectResult,
   onAuthStateChanged,
   sendPasswordResetEmail,
+  signInWithCredential,
   signInWithEmailAndPassword,
   signInWithPopup,
   signInWithRedirect,
@@ -13,7 +14,7 @@ import {
   type User,
 } from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { auth, db } from '../lib/firebase';
+import { auth, db, firebaseConfig } from '../lib/firebase';
 import { isAndroidShell } from '../lib/platform';
 import { toast } from './ui';
 
@@ -135,7 +136,25 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     // reliably open the Firebase auth popup. Finish any pending redirect.
     if (isAndroidShell) void getRedirectResult(auth).catch(() => undefined);
 
-    return unsubscribe;
+    // Desktop: the OAuth runs in the user's own browser (which already has
+    // their Google session), and the ID token arrives over the local bridge.
+    const authInstance = auth;
+    const offToken = window.auralis?.events?.onGoogleToken?.((token: string) => {
+      void signInWithCredential(authInstance, GoogleAuthProvider.credential(token))
+        .then((credential) => {
+          set({ user: profile(credential.user), busy: false });
+          toast(`Welcome back, ${profile(credential.user).displayName}.`, 'success');
+        })
+        .catch((error) => {
+          set({ busy: false });
+          toast(friendlyError(error), 'error');
+        });
+    });
+
+    return () => {
+      unsubscribe();
+      offToken?.();
+    };
   },
 
   setMode: (mode) => set({ mode }),
@@ -221,11 +240,33 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
-      // WebViews cannot open the Firebase popup reliably; use a full redirect
-      // there and let onAuthStateChanged deliver the signed-in user.
-      if (isAndroidShell) await signInWithRedirect(auth, provider);
-      else await signInWithPopup(auth, provider);
-      set({ busy: Boolean(isAndroidShell) });
+      if (isAndroidShell) {
+        // WebViews cannot open the Firebase popup reliably; use a full redirect
+        // there and let onAuthStateChanged deliver the signed-in user.
+        await signInWithRedirect(auth, provider);
+        set({ busy: true });
+        return true;
+      }
+
+      // Desktop: open the system browser (usually Chrome) so an existing
+      // Google login is reused. The browser posts the ID token back through
+      // the local bridge handled in init().
+      const opened = await window.auralis?.auth?.openGoogle?.({
+        ...firebaseConfig,
+        nonce: crypto.randomUUID(),
+      });
+      if (!opened) {
+        // Older builds without the bridge fall back to the in-app popup.
+        await signInWithPopup(auth, provider);
+      }
+      set({ busy: Boolean(opened) });
+      if (opened) {
+        // The browser flow happens outside the app; never leave the button
+        // stuck if the user closes the tab without finishing sign-in.
+        window.setTimeout(() => {
+          if (get().busy && !get().user) set({ busy: false });
+        }, 180_000);
+      }
       return true;
     } catch (error) {
       set({ busy: false });

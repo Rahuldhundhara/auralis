@@ -18,6 +18,19 @@ document per user. Everything below runs on the free **Spark** plan — no card,
 End-to-end verification on this project: signup → Firestore `users/<uid>` document written → email/password login →
 cleanup — all passed. Phone verification and SMS MFA are not used.
 
+### Desktop Google sign-in uses your existing browser login
+
+On desktop, clicking **Google** does **not** open a second sign-in window inside Electron. The app opens a small local
+page (`http://127.0.0.1:41799/__/auth/start`) in your **default browser** (Chrome). Because you are already signed into
+Google there, the account chooser shows your saved Gmail accounts — pick one and the sign-in is handed back to
+Auralis automatically through a one-time local token bridge. The browser tab can then be closed.
+
+- The bridge is loopback-only (`127.0.0.1`) and uses a random one-time nonce, so no other page can submit a token.
+- Electron strips COOP/COEP only on Google/Firebase auth domains so the auth popup keeps its opener.
+- The renderer CSP allows the Google/GIS scripts and auth iframes.
+- Google sign-ins also get a `users/<uid>` profile document in Firestore (created on first launch after sign-in).
+- Android keeps the in-app redirect flow; it does not use the browser bridge.
+
 > **Important — `google-services.json`:** this project's UI is a React **web bundle** that runs inside Electron
 > (desktop) and an Android WebView. The Firebase **Web SDK** does not read `google-services.json`; that file is only
 > used by the native Android Firebase SDK. You therefore do **not** need to place it anywhere in this repository.
@@ -153,7 +166,7 @@ Both desktop and Android use email/password or Google sign-in; phone-number logi
 | --- | --- |
 | `auth/unauthorized-domain` | Add both `localhost` and `127.0.0.1` in Authentication → Settings → Authorized domains. |
 | "Firebase is not configured" toast | `.env.local` is missing or incomplete; copy it from `.env.example`, fill all six values, restart the app. |
-| Google popup closes immediately | Allow popups for the local origin. The desktop main process explicitly allows Firebase/Google auth popups. |
+| Google popup closes immediately / sign-in never completes | Fixed in code: the renderer CSP allows `apis.google.com` scripts and Google/Firebase auth iframes, and the main process strips COOP/COEP response headers on those auth domains so the popup keeps its opener handle. Rebuild the app if an older installed copy still fails. |
 | Signup writes nothing to Firestore | Create the Firestore database and publish the rules from step 5. |
 | Old `file://` build still asking to log in every time | Rebuild the app so the new local-origin server is included. |
 

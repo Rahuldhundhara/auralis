@@ -70,16 +70,113 @@ const STATIC_MIME: Record<string, string> = {
   '.ico': 'image/x-icon',
 };
 
+const AUTH_PORT = 41799;
 let authOrigin: string | null = null;
 
+export interface FirebaseWebConfig {
+  apiKey: string;
+  authDomain: string;
+  projectId: string;
+  storageBucket: string;
+  messagingSenderId: string;
+  appId: string;
+}
+
+/** One pending Google sign-in; the nonce stops a random local page from posting a token. */
+let pendingGoogleAuth: { nonce: string; config: FirebaseWebConfig } | null = null;
+
+/**
+ * Page opened in the user's real browser. Firebase's redirect runs THERE, so
+ * an account already signed into Chrome is reused. The page then hands the
+ * Google ID token back to the local server, which forwards it to the renderer.
+ */
+function googleAuthCallbackPage(config: FirebaseWebConfig): string {
+  return `<!doctype html>
+<html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com https://*.google.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.googleapis.com https://securetoken.googleapis.com https://identitytoolkit.googleapis.com; frame-src https://accounts.google.com https://apis.google.com https://www.gstatic.com https://*.firebaseapp.com;">
+<title>Signing in to Auralis</title></head>
+<body style="font:15px system-ui;background:#090b0e;color:#f2f5f7;padding:32px">
+<p id="status">Use the button below to continue with the Google account already signed in here.</p>
+<button id="continue" style="padding:10px 16px;border-radius:10px;border:1px solid #10b981;background:#10b981;color:#04140d;font-weight:700;cursor:pointer">Continue with Google</button>
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
+import { getAuth, GoogleAuthProvider, signInWithPopup } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
+const config = ${JSON.stringify(config)};
+const nonce = new URLSearchParams(location.search).get('nonce') || '';
+const app = initializeApp(config);
+const auth = getAuth(app);
+const status = document.getElementById('status');
+const button = document.getElementById('continue');
+button.addEventListener('click', async () => {
+  button.disabled = true;
+  status.textContent = 'Opening Google…';
+  try {
+    // A real browser popup uses the account already signed into Chrome and
+    // keeps the opener handle, so the redirect-result loop is avoided.
+    const result = await signInWithPopup(auth, new GoogleAuthProvider());
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    if (!credential || !credential.idToken) throw new Error('No Google credential returned.');
+    const res = await fetch('/__/auth/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nonce, token: credential.idToken }),
+    });
+    status.textContent = res.ok ? 'Signed in. You can close this tab and return to Auralis.' : 'Could not hand the sign-in back to Auralis.';
+  } catch (error) {
+    button.disabled = false;
+    status.textContent = 'Google sign-in failed: ' + (error && error.message ? error.message : String(error));
+  }
+});
+</script></body></html>`;
+}
+
 async function startLocalRendererServer(): Promise<void> {
-  if (isDev || authOrigin) return;
+  if (authOrigin) return;
   const root = path.join(__dirname, '..', 'dist');
-  if (!fs.existsSync(path.join(root, 'index.html'))) return;
+  const hasBundle = fs.existsSync(path.join(root, 'index.html'));
 
   const server = http.createServer((request, response) => {
     try {
-      const pathname = decodeURIComponent(new URL(request.url || '/', 'http://localhost').pathname);
+      const url = new URL(request.url || '/', 'http://localhost');
+      const pathname = decodeURIComponent(url.pathname);
+
+      if (pathname === '/__/auth/start' && request.method === 'GET') {
+        const state = pendingGoogleAuth;
+        const nonce = url.searchParams.get('nonce') || '';
+        if (!state || !nonce || state.nonce !== nonce) {
+          response.writeHead(400).end('Invalid sign-in request');
+          return;
+        }
+        response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+        response.end(googleAuthCallbackPage(state.config));
+        return;
+      }
+
+      if (pathname === '/__/auth/token' && request.method === 'POST') {
+        const chunks: Buffer[] = [];
+        request.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
+        request.on('end', () => {
+          try {
+            const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { nonce?: string; token?: string };
+            if (!pendingGoogleAuth || !body.nonce || body.nonce !== pendingGoogleAuth.nonce || !body.token) {
+              response.writeHead(403).end('Forbidden');
+              return;
+            }
+            const token = body.token;
+            pendingGoogleAuth = null;
+            broadcast('auth:google-token', token);
+            response.writeHead(200).end('ok');
+          } catch {
+            response.writeHead(400).end('Bad request');
+          }
+        });
+        return;
+      }
+
+      if (!hasBundle) {
+        response.writeHead(404).end('Not found');
+        return;
+      }
       const relative = pathname === '/' ? 'index.html' : pathname.replace(/^[/\\]+/, '');
       const full = path.resolve(root, relative);
       if (!full.startsWith(root)) {
@@ -104,9 +201,8 @@ async function startLocalRendererServer(): Promise<void> {
 
   await new Promise<void>((resolve) => {
     server.once('error', () => resolve());
-    // Fixed port keeps the origin stable across restarts; Firebase stores the
-    // signed-in session per-origin, so a random port would sign the user out.
-    server.listen(41799, '127.0.0.1', () => {
+    // Fixed port keeps both the app origin and the browser callback stable.
+    server.listen(AUTH_PORT, '127.0.0.1', () => {
       const address = server.address();
       if (address && typeof address === 'object') authOrigin = `http://127.0.0.1:${address.port}`;
       server.unref();
@@ -867,6 +963,24 @@ function registerIpc() {
   });
   ipcMain.handle('app:close', () => mainWindow?.close());
   ipcMain.handle('app:open-external', (_event, url: string) => openExternal(url));
+  ipcMain.handle('auth:open-google', async (_event, payload: FirebaseWebConfig & { nonce: string }) => {
+    if (!authOrigin) await startLocalRendererServer();
+    if (!authOrigin || !payload?.apiKey || !payload?.nonce) return false;
+    pendingGoogleAuth = {
+      nonce: payload.nonce,
+      config: {
+        apiKey: payload.apiKey,
+        authDomain: payload.authDomain,
+        projectId: payload.projectId,
+        storageBucket: payload.storageBucket,
+        messagingSenderId: payload.messagingSenderId,
+        appId: payload.appId,
+      },
+    };
+    const callback = `${authOrigin}/__/auth/start?nonce=${encodeURIComponent(payload.nonce)}`;
+    await shell.openExternal(callback);
+    return true;
+  });
   ipcMain.handle('app:show-item', (_event, target: string) => {
     if (target && fs.existsSync(target)) shell.showItemInFolder(target);
   });

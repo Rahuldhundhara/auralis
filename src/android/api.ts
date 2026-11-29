@@ -372,6 +372,13 @@ const api: AuralisApi = {
     onNavigate: (cb) => subscribe<string>('navigate', cb),
     onLyricsTranslation: (cb) => subscribe<{ lineIndex: number; text: string }>('lyrics-translation', cb),
     onSessionChange: (cb) => subscribe<SessionState>('session-change', cb),
+    // The desktop-only browser OAuth bridge has no Android equivalent.
+    onGoogleToken: () => () => {},
+  },
+
+  auth: {
+    // Android handles Google sign-in in-app via redirect; no system-browser bridge.
+    openGoogle: async () => false,
   },
 
   shell: {

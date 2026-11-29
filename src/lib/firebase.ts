@@ -13,7 +13,7 @@ import { getFirestore, type Firestore } from 'firebase/firestore';
  * SDK. The React UI in this project is a web bundle, so it uses this config
  * object instead. See docs/FIREBASE_SETUP.md.
  */
-const config = {
+export const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '',
   authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '',
   projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || '',
@@ -23,7 +23,7 @@ const config = {
 };
 
 export const isFirebaseConfigured = Boolean(
-  config.apiKey && config.authDomain && config.projectId && config.appId,
+  firebaseConfig.apiKey && firebaseConfig.authDomain && firebaseConfig.projectId && firebaseConfig.appId,
 );
 
 let firebaseApp: FirebaseApp | null = null;
@@ -31,7 +31,7 @@ let firebaseAuth: Auth | null = null;
 let firestore: Firestore | null = null;
 
 if (isFirebaseConfigured) {
-  firebaseApp = getApps().length ? getApp() : initializeApp(config);
+  firebaseApp = getApps().length ? getApp() : initializeApp(firebaseConfig);
   firebaseAuth = getAuth(firebaseApp);
   firestore = getFirestore(firebaseApp);
   // Keep the user signed in after the window/app is closed. Firebase stores
