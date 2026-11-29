@@ -491,6 +491,12 @@ html.is-android .search-page:focus-within .search-logo-bg {
    Now Playing: artwork background, lyrics affordance, immersive video
    -------------------------------------------------------------------------- */
 
+/* Horizontal swipes on Now Playing change tracks like a gallery; vertical
+   scrolling (lyrics/queue) still belongs to the browser. */
+html.is-android .now-playing {
+  touch-action: pan-y;
+}
+
 /* Android phones: lyrics take over the whole pane instead of scrolling the
    stacked layout and leaving a blurred half-screen above the panel. */
 @media (max-width: 679px) {

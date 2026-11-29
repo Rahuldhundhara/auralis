@@ -91,6 +91,7 @@ Highlights:
 - **Clean Home** — personal shelves, artist stations and a **+** button in the bottom nav that creates a playlist instantly. Playlist cards reveal real song titles.
 - **Clean player** — lyrics open from the microphone button; no extra Lyrics/Details tabs, and settings hide desktop-only actions.
 - **Synced lyrics** — the current line is centred, follows playback and stops following as soon as you scroll.
+- **Swipe tracks** — swipe left/right in the player for next/previous, like flipping through photos.
 - **Smooth audio** — direct output by default, no EQ chain unless enabled, with a short fade-in that removes startup crackle.
 
 See the [full 1.0.4 notes](docs/RELEASE-1.0.4.md) and [screenshots](docs/screenshots/).

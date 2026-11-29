@@ -165,6 +165,9 @@
 - Audio plays straight to the output by default. The Web Audio EQ/compressor
   chain is created only when EQ or normalisation is enabled, and every track
   starts with a short volume fade to remove the startup click/crackle.
+- Now Playing supports gallery-style horizontal swipes: swipe left for the next
+  song, right for the previous one. Vertical scrolling still belongs to the
+  lyrics/queue panes, and controls/buttons never trigger a swipe.
 
 ## Measured playback startup
 
@@ -217,8 +220,8 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `Auralis-1.0.4-android.apk` | 105302207 | `D8C6E8DFFF4673BE141BCAD62E9FDFF8B6AFE304A094B2D957E44CF7EC63A679` |
-| `Auralis-1.0.4-android.aab` | 104880184 | `F143E0EE624D14CD229A5065E9EBDE91D6974F1BD750264E842D37489A681945` |
+| `Auralis-1.0.4-android.apk` | 105302335 | `E1F05C7597BD2BF098CDD77D455CB29BC8A57694EB6590A8ED68974922A1527F` |
+| `Auralis-1.0.4-android.aab` | 104880317 | `425B1C531FA0BC7182DABF8F5E4060661B2B93DA8F0DBAEF9B536BE01EE1F554` |
 
 The APK is signed with the existing Auralis release key
 (certificate SHA-256 `5ce12bd4bc70bca6e7f1bf455b597ddebd1da7499c079dde354b02765264b875`)

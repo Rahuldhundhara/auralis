@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type TouchEvent as ReactTouchEvent } from 'react';
 import {
   ChevronDown,
   Download,
@@ -51,6 +51,7 @@ export function NowPlaying() {
   const [videoMode, setVideoMode] = useState(videoClips);
   const [videoStatus, setVideoStatus] = useState<'idle' | 'loading' | 'ready' | 'unavailable'>('idle');
   const videoRef = useRef<HTMLVideoElement>(null);
+  const swipeRef = useRef<{ x: number; y: number; at: number } | null>(null);
 
   useEffect(() => {
     setVideoMode(videoClips);
@@ -130,12 +131,45 @@ export function NowPlaying() {
     };
   }, [videoUrl]);
 
+  const onSwipeStart = (event: ReactTouchEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement;
+    if (target.closest('button, input, select, textarea, [role="slider"], .seek-bar')) {
+      swipeRef.current = null;
+      return;
+    }
+    const touch = event.touches[0];
+    if (!touch) return;
+    swipeRef.current = { x: touch.clientX, y: touch.clientY, at: Date.now() };
+  };
+
+  const onSwipeEnd = (event: ReactTouchEvent<HTMLDivElement>) => {
+    const start = swipeRef.current;
+    swipeRef.current = null;
+    if (!start) return;
+    const touch = event.changedTouches[0];
+    if (!touch) return;
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Date.now() - start.at > 600) return;
+    if (Math.abs(dx) < 55 || Math.abs(dx) <= Math.abs(dy) * 1.2) return;
+    const player = usePlayerStore.getState();
+    if (dx < 0) player.next();
+    else player.previous();
+  };
+
   if (!open || !current) return null;
   const downloaded = downloads.some((item) => item.track.id === current.id && item.status === 'done');
   const artworkSrc = largerAndroidArtwork(current.thumbnail);
 
   return (
-    <div className="now-playing" role="dialog" aria-modal="true" aria-label="Now playing">
+    <div
+      className="now-playing"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Now playing"
+      onTouchStart={onSwipeStart}
+      onTouchEnd={onSwipeEnd}
+    >
       <div
         className="np-backdrop"
         style={artworkSrc ? { backgroundImage: `url(${artworkSrc})` } : undefined}
