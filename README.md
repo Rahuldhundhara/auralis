@@ -86,10 +86,12 @@ The Android build is a native-shell WebView app with the same renderer and libra
 Highlights:
 
 - **Fast playback** — a native Innertube resolver and bounded range requests cut cold start to ~200 ms when the direct path succeeds; yt-dlp remains the fallback.
-- **First-run setup** — easy Google sign-in, then pick languages, genres and artists. Those choices drive Home and every radio station.
+- **First-run setup** — no forced login. Pick languages, genres and artists and those choices drive Home and every radio station; sign-in stays available in Settings.
 - **Smarter recommendations** — next songs are re-ranked against your picked artists, likes and recent plays so a station stays in the same vibe.
-- **Clean Home** — logo wash, personal shelves, artist stations and a **+** button in the bottom nav that creates a playlist instantly.
+- **Clean Home** — personal shelves, artist stations and a **+** button in the bottom nav that creates a playlist instantly. Playlist cards reveal real song titles.
+- **Clean player** — lyrics open from the microphone button; no extra Lyrics/Details tabs, and settings hide desktop-only actions.
 - **Synced lyrics** — the current line is centred, follows playback and stops following as soon as you scroll.
+- **Smooth audio** — direct output by default, no EQ chain unless enabled, with a short fade-in that removes startup crackle.
 
 See the [full 1.0.4 notes](docs/RELEASE-1.0.4.md) and [screenshots](docs/screenshots/).
 

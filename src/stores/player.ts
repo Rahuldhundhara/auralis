@@ -100,7 +100,6 @@ let compressorNode: DynamicsCompressorNode | null = null;
 let limiterNode: DynamicsCompressorNode | null = null;
 let eqNodes: BiquadFilterNode[] = [];
 let masterNode: GainNode | null = null;
-let graphAttempted = false;
 let initialized = false;
 let loadToken = 0;
 let pendingSeek = 0;
@@ -113,6 +112,7 @@ let volumeTimer: number | undefined;
 let discordTimer: number | undefined;
 let prefetchTimer: number | undefined;
 let prefetchIdle: number | undefined;
+let volumeRaf = 0;
 let shuffleBackup: { queue: Track[]; index: number } | null = null;
 let errorRetries = 0;
 let mediaHandlersBound = false;
@@ -215,6 +215,20 @@ function updatePositionState(force = false) {
   }
 }
 
+/** Short fade-in avoids the click you hear when a track starts at full gain. */
+function rampVolume(el: HTMLAudioElement, target: number, ms = 140) {
+  if (volumeRaf) window.cancelAnimationFrame(volumeRaf);
+  const from = el.muted ? 0 : el.volume;
+  const started = performance.now();
+  const step = () => {
+    const progress = Math.min(1, (performance.now() - started) / ms);
+    el.volume = from + (target - from) * progress;
+    if (progress < 1) volumeRaf = window.requestAnimationFrame(step);
+    else volumeRaf = 0;
+  };
+  step();
+}
+
 function ensureAudio(): HTMLAudioElement {
   if (audio) return audio;
   audio = new Audio();
@@ -300,9 +314,23 @@ async function warmTrack(track: Track): Promise<void> {
   }
 }
 
+function dspNeeded(): boolean {
+  const settings = useAppStore.getState().settings;
+  return Boolean(
+    settings.eq.enabled ||
+      settings.normalize ||
+      settings.eq.preamp ||
+      settings.eq.bassBoost ||
+      settings.eq.bands?.some((gain) => Boolean(gain)),
+  );
+}
+
 function buildGraph() {
-  if (graphAttempted || !audio) return;
-  graphAttempted = true;
+  // By default the audio element goes straight to the output. The Web Audio
+  // chain (10 filters + 2 compressors) is only created when the listener
+  // actually enables EQ or normalisation; on Android it was a source of tiny
+  // clicks/crackle and cost CPU while doing nothing.
+  if (sourceNode || !audio || !dspNeeded()) return;
   try {
     const Ctor = window.AudioContext || (window as any).webkitAudioContext;
     audioContext = new Ctor();
@@ -730,10 +758,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         trace.resolvedAt = performance.now();
         trace.format = warmed.format;
         setPlaybackTrace(trace);
-        audioContext?.resume().catch(() => {});
+        if (sourceNode) audioContext?.resume().catch(() => {});
         el.playbackRate = settings.playbackRate || 1;
-        el.volume = settings.muted ? 0 : settings.volume;
+        const warmVolume = settings.muted ? 0 : settings.volume;
         el.muted = settings.muted;
+        el.volume = autoplay ? 0 : warmVolume;
         if (startAt > 0 && Number.isFinite(el.duration)) {
           el.currentTime = Math.min(startAt, Math.max(0, el.duration - 0.5));
           pendingSeek = 0;
@@ -742,6 +771,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         if (autoplay) {
           try {
             await el.play();
+            rampVolume(el, warmVolume);
           } catch (error: any) {
             set({ playing: false, loading: false, error: error?.message || 'Playback was blocked.' });
           }
@@ -757,15 +787,17 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       trace.resolvedAt = performance.now();
       trace.format = stream.format;
       setPlaybackTrace(trace);
-      audioContext?.resume().catch(() => {});
+      if (sourceNode) audioContext?.resume().catch(() => {});
       el.src = stream.url;
       el.playbackRate = settings.playbackRate || 1;
-      el.volume = settings.muted ? 0 : settings.volume;
+      const targetVolume = settings.muted ? 0 : settings.volume;
       el.muted = settings.muted;
+      el.volume = autoplay ? 0 : targetVolume;
       set({ streamFormat: stream.format });
       if (autoplay) {
         try {
           await el.play();
+          rampVolume(el, targetVolume);
         } catch (error: any) {
           set({ playing: false, loading: false, error: error?.message || 'Playback was blocked.' });
         }
@@ -931,12 +963,17 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       useAppStore.subscribe((state, previous) => {
         if (state.settings !== previous.settings) {
           const current = state.settings;
+          if (volumeRaf) {
+            window.cancelAnimationFrame(volumeRaf);
+            volumeRaf = 0;
+          }
           if (audio) {
             audio.volume = current.muted ? 0 : current.volume;
             audio.muted = current.muted;
             audio.playbackRate = current.playbackRate || 1;
           }
           set({ volume: current.volume, muted: current.muted, rate: current.playbackRate || 1 });
+          buildGraph();
           applyDsp(current);
           if (state.settings.discord.enabled !== previous.settings.discord.enabled) notifyDiscord();
         }
@@ -1037,7 +1074,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         return;
       }
       if (state.current && audio?.src) {
-        audioContext?.resume().catch(() => {});
+        if (sourceNode) audioContext?.resume().catch(() => {});
         void audio.play().catch((error) => {
           set({ error: error?.message || 'Playback failed.' });
         });
@@ -1053,7 +1090,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     play: () => {
       const state = get();
       if (state.current && audio?.src) {
-        audioContext?.resume().catch(() => {});
+        if (sourceNode) audioContext?.resume().catch(() => {});
         void audio.play().catch(() => {});
       } else {
         get().toggle();

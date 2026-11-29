@@ -33,7 +33,6 @@ import { RecentPage, HistoryPage } from './pages/Recent';
 import { DownloadsPage } from './pages/Downloads';
 import { LocalPlaylistPage } from './pages/LocalPlaylist';
 import { SettingsPage } from './pages/Settings';
-import { LoginPage } from './pages/Login';
 import { OnboardingPage } from './pages/Onboarding';
 
 /* ------------------------------------------------------------------ */
@@ -176,15 +175,8 @@ export default function App() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const startApplied = useRef(false);
   const key = routeKey(route);
-  const session = useAppStore((state) => state.session);
   const onboardingComplete = useAppStore((state) => state.settings.onboardingComplete);
-  const gate: 'login' | 'taste' | null = isAndroidShell && ready
-    ? !session.hasCookies
-      ? 'login'
-      : !onboardingComplete
-        ? 'taste'
-        : null
-    : null;
+  const gate: 'taste' | null = isAndroidShell && ready && !onboardingComplete ? 'taste' : null;
   const gateRef = useRef(false);
   gateRef.current = gate !== null;
 
@@ -297,7 +289,7 @@ export default function App() {
   if (gate) {
     return (
       <div className="app-shell is-onboarding">
-        {gate === 'login' ? <LoginPage /> : <OnboardingPage />}
+        <OnboardingPage />
         <DialogHost />
         <Toasts />
       </div>

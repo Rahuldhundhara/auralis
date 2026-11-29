@@ -11,19 +11,16 @@
 
 ## What's new
 
-### Android first-run sign-in and taste setup
+### Android taste setup
 
-- A phone-sized **Sign in** screen is now shown on first launch, inspired by the
-  Windows login page: blurred green AURALIS logo background, the same privacy
-  copy, Google sign-in and a manual-cookies fallback. The native sign-in
-  activity now uses a normal Android Chrome user agent, injects the Chrome
-  bridge globals Google expects, and keeps popups in the same activity so the
-  "This browser or app may not be secure" rejection is avoided.
-- After sign-in, a two-step taste setup asks for **at least one language** and
-  then **at least three artists**. Language tiles use real official artist
-  photography fetched from YouTube Music; artist tiles use the official
-  channel images for the selected languages. Both screens use only the existing
-  green AURALIS logo as a blurred background.
+- First launch opens a two-step taste setup directly — there is **no forced
+  sign-in screen**. A YouTube Music account can still be connected any time
+  from **Settings → Account** using the native sign-in activity.
+- The taste setup asks for **at least one language** and then **at least three
+  artists**. Language tiles use real official artist photography fetched from
+  YouTube Music; artist tiles use official channel images for the selected
+  languages. Both screens use the existing green AURALIS logo as a blurred
+  background.
 - Selections are saved in settings (`tasteLanguages`, `tasteArtists`,
   `onboardingComplete`) and are used as recommendation signals on Home.
 
@@ -155,6 +152,20 @@
   dropped when a clear taste anchor exists. The pool is refetched only when the
   taste selection changes (15-minute cache).
 
+### Final polish
+
+- The temporary first-run sign-in screen is gone. Taste setup opens directly;
+  sign-in remains available in Settings → Account for later.
+- Now Playing has no Lyrics/Details tabs. The microphone button still toggles
+  the full-height lyrics pane; the queue is the only other pane.
+- Android Settings no longer shows desktop-only or debug actions: Restart,
+  Test translation, Downloads-folder picker/Open data folder are hidden.
+- Playlist and album cards on Home now reveal the first few real song titles
+  (loaded only when the card is on screen and cached for six hours).
+- Audio plays straight to the output by default. The Web Audio EQ/compressor
+  chain is created only when EQ or normalisation is enabled, and every track
+  starts with a short volume fade to remove the startup click/crackle.
+
 ## Measured playback startup
 
 Measured on the x86_64 emulator (Android 14, host Wi-Fi/NAT, no account
@@ -206,8 +217,8 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `Auralis-1.0.4-android.apk` | 105303027 | `8AC59F0AAC8D81F834B5C032741425E5FE7FF7E91C6003C1856C73036A585388` |
-| `Auralis-1.0.4-android.aab` | 104880995 | `8E7ACC28A3CEA452FFE75C41CA0CD1FDC7D30FAF7F6216527EAA6959705EC0B1` |
+| `Auralis-1.0.4-android.apk` | 105302207 | `D8C6E8DFFF4673BE141BCAD62E9FDFF8B6AFE304A094B2D957E44CF7EC63A679` |
+| `Auralis-1.0.4-android.aab` | 104880184 | `F143E0EE624D14CD229A5065E9EBDE91D6974F1BD750264E842D37489A681945` |
 
 The APK is signed with the existing Auralis release key
 (certificate SHA-256 `5ce12bd4bc70bca6e7f1bf455b597ddebd1da7499c079dde354b02765264b875`)
@@ -226,6 +237,5 @@ and `aapt` reports `versionCode=10004`, `versionName=1.0.4`,
 7. [Nested settings screen](screenshots/1.0.4-06b-settings-detail.png)
 8. [Search landing](screenshots/1.0.4-07-search.png)
 9. [Search results](screenshots/1.0.4-08-search-results.png)
-10. [Android first-run sign-in](screenshots/1.0.4-10-login.png)
-11. [Language selection](screenshots/1.0.4-11-languages.png)
-12. [Bottom-nav + creates a playlist](screenshots/1.0.4-12-create-playlist.png)
+10. [Language selection](screenshots/1.0.4-11-languages.png)
+11. [Bottom-nav + creates a playlist](screenshots/1.0.4-12-create-playlist.png)

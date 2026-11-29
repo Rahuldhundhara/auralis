@@ -293,11 +293,13 @@ function GeneralTab() {
             </SettingRow>
           </>
         ) : null}
-        <SettingRow label="Restart Auralis" description="Apply graphics changes and reload the interface.">
-          <Button variant="outline" size="sm" icon={<RotateCcw size={15} />} onClick={() => void window.auralis.app.relaunch()}>
-            Restart now
-          </Button>
-        </SettingRow>
+        {!isAndroidShell ? (
+          <SettingRow label="Restart Auralis" description="Apply graphics changes and reload the interface.">
+            <Button variant="outline" size="sm" icon={<RotateCcw size={15} />} onClick={() => void window.auralis.app.relaunch()}>
+              Restart now
+            </Button>
+          </SettingRow>
+        ) : null}
       </SettingsCard>
 
       <SettingsCard title="Reset" description="Return every preference to its original value." icon={<Trash2 size={19} />}>
@@ -744,11 +746,13 @@ function LyricsTab() {
             OpenAI-compatible endpoint above to use your own credentials instead.
           </p>
         )}
-        <div className="settings-inline-actions">
-          <Button variant="outline" size="sm" icon={<Languages size={15} />} onClick={() => void testTranslation()} disabled={testing}>
-            {testing ? 'Testing…' : 'Test translation'}
-          </Button>
-        </div>
+        {!isAndroidShell ? (
+          <div className="settings-inline-actions">
+            <Button variant="outline" size="sm" icon={<Languages size={15} />} onClick={() => void testTranslation()} disabled={testing}>
+              {testing ? 'Testing…' : 'Test translation'}
+            </Button>
+          </div>
+        ) : null}
         <p className="settings-footnote">
           API keys are stored in your local Auralis settings file. They are only sent to the provider you select when you request a
           translation. Auralis never uploads listening data.
@@ -779,18 +783,22 @@ function DownloadsTab() {
     <>
       <SettingsCard title="Storage" description="Downloads are saved as audio files that Auralis can play offline." icon={<HardDrive size={19} />}>
         <SettingRow label="Downloads folder" description={settings.downloadDir || 'Default Music\\Auralis folder'}>
-          <div className="folder-control">
-            <Button variant="outline" size="sm" icon={<FolderOpen size={15} />} onClick={() => void chooseFolder()}>
-              Change
-            </Button>
-            <IconButton
-              label="Open downloads folder"
-              size="sm"
-              onClick={() => void window.auralis.shell.openPath(settings.downloadDir || '')}
-            >
-              <FolderOpen size={16} />
-            </IconButton>
-          </div>
+          {isAndroidShell ? (
+            <span className="setting-static">Private app storage</span>
+          ) : (
+            <div className="folder-control">
+              <Button variant="outline" size="sm" icon={<FolderOpen size={15} />} onClick={() => void chooseFolder()}>
+                Change
+              </Button>
+              <IconButton
+                label="Open downloads folder"
+                size="sm"
+                onClick={() => void window.auralis.shell.openPath(settings.downloadDir || '')}
+              >
+                <FolderOpen size={16} />
+              </IconButton>
+            </div>
+          )}
         </SettingRow>
         <SettingRow label="Download quality" description="Higher quality uses more disk space per song.">
           <Select value={settings.downloadQuality} onChange={(value) => void update({ downloadQuality: value as Settings['downloadQuality'] })}>
@@ -1228,9 +1236,11 @@ function AboutTab() {
           </div>
         </div>
         <div className="settings-inline-actions">
-          <Button variant="outline" size="sm" icon={<FolderOpen size={15} />} onClick={() => void window.auralis.shell.openPath(appInfo?.userData || '')}>
-            Open data folder
-          </Button>
+          {!isAndroidShell ? (
+            <Button variant="outline" size="sm" icon={<FolderOpen size={15} />} onClick={() => void window.auralis.shell.openPath(appInfo?.userData || '')}>
+              Open data folder
+            </Button>
+          ) : null}
           <Button variant="outline" size="sm" icon={<Terminal size={15} />} onClick={() => void updateYtdlp()} disabled={updating}>
             {updating ? 'Updating yt-dlp…' : 'Update yt-dlp'}
           </Button>

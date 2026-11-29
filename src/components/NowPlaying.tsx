@@ -2,15 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
   Download,
-  ExternalLink,
   FolderCheck,
   Heart,
-  Info,
   ListMusic,
   ListPlus,
   MicVocal,
   MoreHorizontal,
-  Radio,
   Video,
   VideoOff,
 } from 'lucide-react';
@@ -18,10 +15,10 @@ import { useAppStore } from '../stores/app';
 import { useNavStore } from '../stores/nav';
 import { usePlayerStore, currentPlaybackPosition } from '../stores/player';
 import { useUiStore } from '../stores/ui';
-import { artistsLine, formatDuration, formatLongDuration } from '../lib/format';
+import { artistsLine, formatDuration } from '../lib/format';
 import { isAndroidShell } from '../lib/platform';
 import { downloadTrackAction, showTrackMenu, toggleLikeTrack } from '../lib/actions';
-import { Artwork, Button, IconButton } from './primitives';
+import { Artwork, IconButton } from './primitives';
 import { SeekBar, TransportControls, VolumeControl } from './PlayerBar';
 import { LyricsPanel } from './LyricsPanel';
 import { QueueList } from './QueuePanel';
@@ -36,78 +33,6 @@ function largerAndroidArtwork(src?: string): string | undefined {
   return src;
 }
 
-function NowPlayingAbout() {
-  const current = usePlayerStore((state) => state.current);
-  const duration = usePlayerStore((state) => state.duration);
-  const settings = useAppStore((state) => state.settings);
-  const radio = usePlayerStore((state) => state.radio);
-  const navigate = useNavStore((state) => state.navigate);
-  if (!current) return null;
-  return (
-    <div className="np-about">
-      <div className="np-about-grid">
-        <div>
-          <span className="np-about-label">Album</span>
-          <span className="np-about-value">{current.album?.name || 'Single'}</span>
-        </div>
-        <div>
-          <span className="np-about-label">Artists</span>
-          <span className="np-about-value">
-            {current.artists?.length
-              ? current.artists.map((artist, index) => (
-                  <span key={`${artist.name}-${index}`}>
-                    <button
-                      type="button"
-                      className="text-link"
-                      onClick={() => artist.id && navigate({ page: 'artist', id: artist.id })}
-                    >
-                      {artist.name}
-                    </button>
-                    {index < current.artists.length - 1 ? ', ' : ''}
-                  </span>
-                ))
-              : 'Unknown artist'}
-          </span>
-        </div>
-        <div>
-          <span className="np-about-label">Duration</span>
-          <span className="np-about-value">{formatLongDuration(duration || current.duration) || '—'}</span>
-        </div>
-        <div>
-          <span className="np-about-label">Audio quality</span>
-          <span className="np-about-value">{settings.audioQuality === 'auto' ? 'Automatic' : settings.audioQuality}</span>
-        </div>
-        <div>
-          <span className="np-about-label">Source</span>
-          <span className="np-about-value">{current.localPath ? 'Downloaded file' : 'YouTube Music'}</span>
-        </div>
-        <div>
-          <span className="np-about-label">Video ID</span>
-          <span className="np-about-value is-mono">{current.id}</span>
-        </div>
-      </div>
-      <div className="np-about-actions">
-        <Button
-          variant="outline"
-          icon={<ExternalLink size={16} />}
-          onClick={() => void window.auralis.app.openExternal(`https://music.youtube.com/watch?v=${current.id}`)}
-        >
-          Open on YouTube Music
-        </Button>
-        {radio ? (
-          <span className="np-radio-badge">
-            <Radio size={14} /> Playing from radio
-          </span>
-        ) : null}
-      </div>
-      <p className="np-about-note">
-        Auralis streams audio through yt-dlp and never hosts music. Support the artists you love by listening on official
-        platforms.
-      </p>
-    </div>
-  );
-}
-
 export function NowPlaying() {
   const open = useUiStore((state) => state.nowPlayingOpen);
   const setOpen = useUiStore((state) => state.setNowPlayingOpen);
@@ -115,8 +40,6 @@ export function NowPlaying() {
   const setTab = useUiStore((state) => state.setNowPlayingTab);
   const current = usePlayerStore((state) => state.current);
   const duration = usePlayerStore((state) => state.duration);
-  const queue = usePlayerStore((state) => state.queue);
-  const index = usePlayerStore((state) => state.index);
   const liked = useAppStore((state) => state.library.liked.some((item) => item?.id === current?.id));
   const downloads = useAppStore((state) => state.library.downloads);
   const navigate = useNavStore((state) => state.navigate);
@@ -377,39 +300,8 @@ export function NowPlaying() {
         </section>
 
         <section className="np-right">
-          <div className="np-tabs" role="tablist" aria-label="Now playing sections">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'lyrics'}
-              className={tab === 'lyrics' ? 'is-active' : ''}
-              onClick={() => setTab('lyrics')}
-            >
-              <MicVocal size={16} /> Lyrics
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'queue'}
-              className={tab === 'queue' ? 'is-active' : ''}
-              onClick={() => setTab('queue')}
-            >
-              <ListMusic size={16} /> Queue <span className="np-tab-count">{Math.max(0, queue.length - index - 1)}</span>
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab === 'about'}
-              className={tab === 'about' ? 'is-active' : ''}
-              onClick={() => setTab('about')}
-            >
-              <Info size={16} /> Details
-            </button>
-          </div>
           <div className="np-panel">
-            {tab === 'lyrics' ? <LyricsPanel track={current} active /> : null}
-            {tab === 'queue' ? <QueueList compact /> : null}
-            {tab === 'about' ? <NowPlayingAbout /> : null}
+            {tab === 'lyrics' ? <LyricsPanel track={current} active /> : <QueueList compact />}
           </div>
         </section>
       </div>

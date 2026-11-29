@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { ChevronLeft, ChevronRight, MoreHorizontal, Play, Podcast, Video } from 'lucide-react';
 import type { Card, Shelf as ShelfType, Track } from '@shared/types';
 import { openCard, playCard, queueForShelf, showCardMenu, tracksFromPage } from '../lib/actions';
@@ -7,18 +7,82 @@ import { usePlayerStore } from '../stores/player';
 import { Artwork, Button, ExplicitBadge, IconButton } from './primitives';
 import { TrackList } from './TrackList';
 
+interface PreviewEntry {
+  at: number;
+  titles: string[];
+}
+
+const previewCache = new Map<string, PreviewEntry>();
+const PREVIEW_TTL = 6 * 60 * 60_000;
+
+/** Load a few real song titles for playlist-style cards, only when on screen. */
+function useCardPreview(card: Card, enabled: boolean) {
+  const nodeRef = useRef<HTMLElement | null>(null);
+  const [titles, setTitles] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!enabled || !['playlist', 'album', 'single', 'ep', 'podcast'].includes(card.type)) return;
+    const id = card.browseId || card.id;
+    if (!id) return;
+    const cached = previewCache.get(id);
+    if (cached && Date.now() - cached.at < PREVIEW_TTL) {
+      setTitles(cached.titles);
+      return;
+    }
+    const node = nodeRef.current;
+    if (!node) return;
+    let cancelled = false;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        observer.disconnect();
+        const request =
+          card.type === 'podcast'
+            ? window.auralis.yt.podcast(id)
+            : card.type === 'album' || card.type === 'single' || card.type === 'ep'
+              ? window.auralis.yt.album(id)
+              : window.auralis.yt.playlist(id);
+        void request
+          .then((page) => {
+            if (cancelled) return;
+            const found = tracksFromPage(page)
+              .slice(0, 3)
+              .map((track) => track.title)
+              .filter(Boolean);
+            if (found.length) {
+              previewCache.set(id, { at: Date.now(), titles: found });
+              setTitles(found);
+            }
+          })
+          .catch(() => {});
+      },
+      { root: node.closest('.content-scroll') as HTMLElement | null, rootMargin: '120px' },
+    );
+    observer.observe(node);
+    return () => {
+      cancelled = true;
+      observer.disconnect();
+    };
+  }, [card.browseId, card.id, card.type, enabled]);
+
+  return { nodeRef, titles };
+}
+
 export function MediaCard({
   card,
   queue,
   index = 0,
   variant = 'carousel',
+  preview = false,
 }: {
   card: Card;
   queue?: Track[];
   index?: number;
   variant?: 'carousel' | 'grid';
+  preview?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
+  const { nodeRef, titles } = useCardPreview(card, preview);
   const round = Boolean(card.round) || card.type === 'artist' || card.type === 'profile';
   const playable = Boolean(card.track) || ['song', 'video', 'episode', 'album', 'single', 'ep', 'playlist', 'podcast'].includes(card.type);
   // Some home carousel cards only carry a nested track. Use that track's real
@@ -65,6 +129,7 @@ export function MediaCard({
 
   return (
     <article
+      ref={nodeRef}
       className={`media-card media-card-${variant} ${round ? 'is-round' : ''}`}
       onDoubleClick={() => void activate()}
       onContextMenu={(event) => {
@@ -122,8 +187,10 @@ export function MediaCard({
           {card.explicit ? <ExplicitBadge /> : null}
         </span>
         <span className="card-subtitle">
-          {card.subtitle || (card.year ? String(card.year) : '')}
-          {!card.subtitle && card.trackCount ? `${card.trackCount} songs` : ''}
+          {titles.length
+            ? titles.join(' · ')
+            : card.subtitle || (card.year ? String(card.year) : '')}
+          {!titles.length && !card.subtitle && card.trackCount ? `${card.trackCount} songs` : ''}
         </span>
       </button>
     </article>
@@ -185,6 +252,7 @@ export function Shelf({
               queue={card.track ? queue : undefined}
               index={card.track ? Math.max(0, tracks.findIndex((track) => track.id === card.track?.id)) : index}
               variant={grid || style === 'grid' ? 'grid' : 'carousel'}
+              preview
             />
           ))}
         </div>
