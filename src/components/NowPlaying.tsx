@@ -264,13 +264,17 @@ export function NowPlaying() {
               {current.artists?.length
                 ? current.artists.map((artist, artistIndex) => (
                     <span key={`${artist.name}-${artistIndex}`}>
-                      <button
-                        type="button"
-                        className="text-link"
-                        onClick={() => (artist.id ? navigate({ page: 'artist', id: artist.id }) : navigate({ page: 'search', q: artist.name }))}
-                      >
-                        {artist.name}
-                      </button>
+                      {isAndroidShell ? (
+                        <span className="player-artist-name">{artist.name}</span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="text-link"
+                          onClick={() => (artist.id ? navigate({ page: 'artist', id: artist.id }) : navigate({ page: 'search', q: artist.name }))}
+                        >
+                          {artist.name}
+                        </button>
+                      )}
                       {artistIndex < current.artists.length - 1 ? ', ' : ''}
                     </span>
                   ))

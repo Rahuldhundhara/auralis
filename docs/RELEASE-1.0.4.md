@@ -219,6 +219,9 @@ polish pass that shipped in the published artifacts.
 - Every download icon shows a circular progress ring while downloading, an
   hourglass while queued and a folder check when complete. Tapping a row's
   download icon no longer starts the song.
+- Small artist names under a song title are plain text everywhere (track rows,
+  mini player and full player). Tapping them plays the song instead of opening
+  an artist profile.
 
 ## Measured playback startup
 
@@ -301,8 +304,8 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `Auralis-1.0.4-android.apk` | 105307611 | `8523BB8BA917D5E309F6342F7E51C7A17942C76AB6AB326CC8595BCA7B669BB5` |
-| `Auralis-1.0.4-android.aab` | 104885578 | `586B28175EEA83F351721F5B6454DEDEF6C8B212B6D26AB841DFA124FC93857F` |
+| `Auralis-1.0.4-android.apk` | 105307611 | `5F93D8825614418DC3D8EF40881E49E6D19747AC936572CBD7F3BBF5E7FA7ED3` |
+| `Auralis-1.0.4-android.aab` | 104885578 | `BE50D54A20A09AB5FA2DF4222B7EEDE34B7D333DD35B1156310AFD79184569E0` |
 
 The APK is signed with the existing Auralis release key
 (certificate SHA-256 `5ce12bd4bc70bca6e7f1bf455b597ddebd1da7499c079dde354b02765264b875`)

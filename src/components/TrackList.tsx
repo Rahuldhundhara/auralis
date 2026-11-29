@@ -3,7 +3,6 @@ import { MoreHorizontal, Play, Video, X } from 'lucide-react';
 import type { Track } from '@shared/types';
 import {
   openAlbum,
-  openArtist,
   showTrackMenu,
   type TrackMenuContext,
 } from '../lib/actions';
@@ -112,16 +111,7 @@ export function TrackList({
                 {track.artists?.length ? (
                   track.artists.map((artist, artistIndex) => (
                     <span key={`${artist.name}-${artistIndex}`}>
-                      <button
-                        type="button"
-                        className="text-link"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          openArtist(artist.id, artist.name);
-                        }}
-                      >
-                        {artist.name}
-                      </button>
+                      <span className="track-artist-name">{artist.name}</span>
                       {artistIndex < track.artists.length - 1 ? ', ' : ''}
                     </span>
                   ))
