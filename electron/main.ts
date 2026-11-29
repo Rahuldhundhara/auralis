@@ -1057,6 +1057,30 @@ async function bootstrap() {
   app.on('second-instance', () => showWindow());
   if (!settingsStore.get().hardwareAcceleration) app.disableHardwareAcceleration();
   await app.whenReady();
+
+  // Firebase's Google sign-in popup must keep its opener handle across the
+  // accounts.google.com redirect. Google sends Cross-Origin-Opener-Policy,
+  // which severs that handle and makes Firebase's `window.closed` check fail
+  // with "Cross-Origin-Opener-Policy policy would block the window.closed
+  // call". Strip COOP/COEP only on the auth domains, never on app/API hosts.
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    const headers = { ...(details.responseHeaders || {}) };
+    let host = '';
+    try {
+      host = new URL(details.url).hostname;
+    } catch {
+      // Malformed URL: leave the headers untouched.
+    }
+    if (/(^|\.)(firebaseapp\.com|google\.com|gstatic\.com)$/i.test(host)) {
+      for (const name of Object.keys(headers)) {
+        if (/^cross-origin-(opener|embedder)-policy(-report-only)?$/i.test(name)) {
+          delete headers[name];
+        }
+      }
+    }
+    callback({ responseHeaders: headers });
+  });
+
   // safeStorage is only usable after the app is ready on Windows. The
   // Innertube client copies the session when the module is imported, so
   // refresh it here — otherwise a valid encrypted cookie looks signed out

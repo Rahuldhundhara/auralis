@@ -12,7 +12,7 @@ import {
   updateProfile,
   type User,
 } from 'firebase/auth';
-import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
+import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
 import { isAndroidShell } from '../lib/platform';
 import { toast } from './ui';
@@ -93,6 +93,20 @@ function notConfigured(): void {
   toast('Firebase is not configured. Fill in the VITE_FIREBASE_* values in .env.local and restart.', 'error');
 }
 
+/** Google sign-in bypasses our signup form, so make sure its profile exists too. */
+async function ensureProfile(user: User): Promise<void> {
+  if (!db) return;
+  const ref = doc(db, 'users', user.uid);
+  const existing = await getDoc(ref);
+  if (existing.exists()) return;
+  await setDoc(ref, {
+    name: user.displayName || user.email?.split('@')[0] || 'Listener',
+    email: user.email || '',
+    uid: user.uid,
+    createdAt: serverTimestamp(),
+  });
+}
+
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   ready: false,
@@ -109,6 +123,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       auth,
       (next) => {
         set({ user: next ? profile(next) : null, ready: true, busy: false });
+        if (next) void ensureProfile(next).catch(() => undefined);
       },
       () => {
         set({ ready: true, user: null });
