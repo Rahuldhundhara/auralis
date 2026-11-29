@@ -52,13 +52,11 @@ polish pass that shipped in the published artifacts.
   errors treat cancellation as retryable instead of showing a toast.
 - Resolved URLs are cached in memory and persisted to `localStorage` for up to
   90 minutes, so a warm start or a recreated WebView starts instantly.
-- **Silent audio warming:** after a song starts, the next one is resolved and
-  its metadata is read into a muted HTMLAudioElement. Only the header is
-  fetched — downloading the next song competed with the one playing and could
-  starve its decoder on a slow connection. Tapping that song (or Next) reuses
-  the same element — no new network request — and reconnects it to the
-  existing Web Audio EQ graph. The restored song is warmed at startup and
-  Search warms its top two results.
+- **Silent URL prefetch:** after a song starts, the next one is resolved ahead
+  of time so a tap reuses the cached URL. No second audio element is created:
+  a muted element downloading in the background competed with the song that
+  was playing and starved its decoder — audible as crackle. Playback uses a
+  single DOM-attached audio element for the whole session.
 - Removed the fixed 120 ms native sleep on a normal first resolve; it is now
   only a small 80 ms de-duplication wait when a resolve is already active.
 - Added a QA-only playback trace at `window.__auralisPlaybackTrace`
@@ -75,13 +73,17 @@ polish pass that shipped in the published artifacts.
   as playback pauses, so even a long mix or podcast stays protected.
 - The WebView renderer is kept at foreground priority so its media decoder is
   not throttled when the activity is not visible.
-- Together with metadata-only warming and the 8 MB range chunks, playback has
-  no competing stream to starve it. Audio still goes straight to the output
-  unless EQ/normalisation is on, and every track fades in briefly to remove
-  the startup click.
-- The active `AudioTrack` reported 0 underruns during sustained playback,
-  including with the screen off, and `Auralis:Playback` stayed held while
-  playing.
+- **No competing media elements.** Only one DOM-attached `<audio>` element is
+  used for the whole session; the next song is prefetched as a resolved URL
+  only. No muted background player, no second decoder.
+- **No per-frame volume automation.** Volume is set once before `play()`;
+  rapid `HTMLMediaElement.volume` writes are a known source of clicks and
+  zipper noise in Android WebView.
+- Audio goes straight to the output unless EQ/normalisation is enabled, and
+  the media proxy serves most songs in one 8 MB range response.
+- Live on the emulator: exactly one audio element across track changes,
+  volume applied once, active `AudioTrack` underruns 0 including with the
+  screen off, and `Auralis:Playback` held while playing.
 
 ### Player
 
@@ -192,6 +194,8 @@ polish pass that shipped in the published artifacts.
   needs: the number, album column and hover-only actions no longer squeeze a
   title down to a few characters. Album-card previews are clipped to their own
   card with an ellipsis instead of painting over the neighbouring card.
+- **Recommended Artist Stations now sit below "Made for you"** instead of
+  pushing the personalised shelf below the fold.
 
 ## Measured playback startup
 
@@ -206,8 +210,8 @@ cookies) with the QA trace and timed stream resolution:
 | Earlier JS-proxy fast path (before the native endpoint) | 364 / 473 / 458 / 492 ms | ≈ resolution + 17–20 ms | Kept for comparison; native is more reliable on signed-in devices |
 | Warm (same track resolved again in the session) | 0 ms | ≈ 17 ms | In-memory URL cache |
 | Warm after app restart / reload | cached | immediate | Persisted `localStorage` URL cache |
-| Search-prefetched top result (silent audio warm) | **28 ms** to `resolvedAt` | same element starts immediately | Top two results are resolved and their metadata cached while the list is read |
-| Next button with a warmed queue item | **15 ms** to `resolvedAt` | same element starts immediately | Next song is resolved and its metadata cached while the current song plays |
+| Search-prefetched top result (silent URL prefetch) | **28 ms** to `resolvedAt` | single element starts immediately | Top two results are resolved and their URLs cached while the list is read |
+| Next button with a prefetched queue item | **15 ms** to `resolvedAt` | single element starts immediately | Next song is resolved and its URL cached while the current song plays |
 | Direct path failed, yt-dlp fallback | 12–24 s | ≈ 12–24 s | Observed when YouTube throttled or bot-checked repeated requests; no cookies on this device |
 
 The app reaches the **≤500 ms** target when the direct path succeeds or the
@@ -236,9 +240,12 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
   track rows and card previews were re-checked after the layout fix.
 - Proxy integrity: open-ended, mid-file and 8 MB boundary ranges all match the
   CDN byte-for-byte (SHA-256).
-- Audio: active `AudioTrack` underruns 0 during sustained playback including
-  with the screen off; `Auralis:Playback` held while playing and released on
-  pause.
+- Audio: exactly one DOM-attached audio element across track changes, volume
+  applied once before `play()`, active `AudioTrack` underruns 0 during
+  sustained playback including with the screen off; `Auralis:Playback` held
+  while playing and released on pause.
+- Home order verified on the final build: Hero → Jump back in → Made for you →
+  Recommended Artist Stations → Your artists.
 - Signed release APK/AAB rebuilt from the final sources: `versionCode=10004`,
   `versionName=1.0.4`, `package=com.auralis.music`, certificate unchanged.
 - Real screenshots are in [docs/screenshots](screenshots).
@@ -261,8 +268,8 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `Auralis-1.0.4-android.apk` | 105303719 | `1449921A2D84D801C61BA42C0650BBEDD48CFA2AEED9E338F7F48570F116CB12` |
-| `Auralis-1.0.4-android.aab` | 104881691 | `EE1D8E965F268BAF92C65EC17B33339C7B5AEC120B8EA13D83F517FF793EA0A8` |
+| `Auralis-1.0.4-android.apk` | 105303527 | `233458510F80EAA96DC7F81597F70967A38FCB36D1D2DD853DD1C9C0F5DCA5D5` |
+| `Auralis-1.0.4-android.aab` | 104881481 | `68213EDF5B8CA7311416CD765A1C53BAB9D013B13E8E9584291185B116F3AA11` |
 
 The APK is signed with the existing Auralis release key
 (certificate SHA-256 `5ce12bd4bc70bca6e7f1bf455b597ddebd1da7499c079dde354b02765264b875`)
@@ -287,3 +294,4 @@ and `aapt` reports `versionCode=10004`, `versionName=1.0.4`,
 13. [Full song names and artwork on an album](screenshots/1.0.4-14-album-track-names.png)
 14. [Artist songs with images](screenshots/1.0.4-15-artist-songs.png)
 15. [Radio queue after a search](screenshots/1.0.4-16-radio-queue.png)
+16. [Made for you followed by artist stations](screenshots/1.0.4-17-home-order.png)

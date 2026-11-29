@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { ChevronLeft, ChevronRight, Loader2, Play, Radio, Sparkles } from 'lucide-react';
 import type { Card, Shelf as ShelfType } from '@shared/types';
 import { useAppStore } from '../stores/app';
@@ -366,6 +366,9 @@ export function HomePage() {
   }, [data]);
 
   const shelves = [...personalShelves, ...(data?.shelves || []), ...extraShelves];
+  // Artist stations follow "Made for you" instead of pushing it below the fold.
+  const madeForYouIndex = shelves.findIndex((shelf) => shelf.title === 'Made for you');
+  const artistStationsIndex = madeForYouIndex >= 0 ? madeForYouIndex + 1 : 0;
   const hasMore = Boolean(continuation);
 
   const loadMore = useCallback(async () => {
@@ -460,11 +463,12 @@ export function HomePage() {
 
       <QuickAccess />
 
-      <RecommendedArtistStations shelves={shelves} />
-
       <div className="shelf-stack">
         {shelves.map((shelf, index) => (
-          <Shelf key={`${shelf.title}-${index}`} shelf={shelf} />
+          <Fragment key={`${shelf.title}-${index}`}>
+            {index === artistStationsIndex ? <RecommendedArtistStations shelves={shelves} /> : null}
+            <Shelf shelf={shelf} />
+          </Fragment>
         ))}
       </div>
 

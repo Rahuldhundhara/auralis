@@ -92,7 +92,7 @@ Highlights:
 - **Clean player** — lyrics open from the microphone button; no extra Lyrics/Details tabs, and settings hide desktop-only actions.
 - **Synced lyrics** — the current line is centred, follows playback and stops following as soon as you scroll.
 - **Swipe tracks** — swipe left/right in the player for next/previous, like flipping through photos.
-- **Smooth audio** — direct output by default, no EQ chain unless enabled, a wake lock for screen-off playback and a short fade-in that removes startup crackle.
+- **Smooth audio** — direct output by default, no EQ chain unless enabled, one audio element with no background competition, a wake lock for screen-off playback and no per-frame volume automation.
 
 See the [full 1.0.4 notes](docs/RELEASE-1.0.4.md) and [screenshots](docs/screenshots/).
 

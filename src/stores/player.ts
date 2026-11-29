@@ -112,7 +112,6 @@ let volumeTimer: number | undefined;
 let discordTimer: number | undefined;
 let prefetchTimer: number | undefined;
 let prefetchIdle: number | undefined;
-let volumeRaf = 0;
 let shuffleBackup: { queue: Track[]; index: number } | null = null;
 let errorRetries = 0;
 let mediaHandlersBound = false;
@@ -215,26 +214,16 @@ function updatePositionState(force = false) {
   }
 }
 
-/** Short fade-in avoids the click you hear when a track starts at full gain. */
-function rampVolume(el: HTMLAudioElement, target: number, ms = 140) {
-  if (volumeRaf) window.cancelAnimationFrame(volumeRaf);
-  const from = el.muted ? 0 : el.volume;
-  const started = performance.now();
-  const step = () => {
-    const progress = Math.min(1, (performance.now() - started) / ms);
-    el.volume = from + (target - from) * progress;
-    if (progress < 1) volumeRaf = window.requestAnimationFrame(step);
-    else volumeRaf = 0;
-  };
-  step();
-}
-
 function ensureAudio(): HTMLAudioElement {
   if (audio) return audio;
   audio = new Audio();
   audio.preload = 'auto';
   audio.crossOrigin = 'anonymous';
   audio.setAttribute('playsinline', 'true');
+  // A DOM-attached element keeps Chromium's media session alive when the
+  // screen is off; detached elements are more likely to be deprioritised.
+  audio.style.display = 'none';
+  document.body?.appendChild(audio);
   attachAudioListeners();
   return audio;
 }
@@ -272,10 +261,11 @@ function forgetWarmed(trackId: string) {
 }
 
 /**
- * Resolve a track and let the WebView read its metadata in a muted, silent
- * element. Only the header is fetched: downloading the whole next song here
- * competes with the song that is currently playing and can starve its buffer
- * on a slow connection, which is audible as crackle.
+ * Resolve the next track ahead of time so a tap reuses the cached URL.
+ * We deliberately do NOT create a second audio element: on Android a muted
+ * element fetching a song in the background competes with the one playing,
+ * and the resulting decoder underruns are audible as crackle. Resolution is
+ * cached separately, so the next track still starts without a network wait.
  */
 async function warmTrack(track: Track): Promise<void> {
   if (track.localPath || warmedAudio.has(track.id)) return;
@@ -285,31 +275,9 @@ async function warmTrack(track: Track): Promise<void> {
     const stream = warmResolve
       ? await warmResolve(playableTrack(track))
       : await window.auralis.player.resolve(playableTrack(track));
-    if (!stream.url || warmedAudio.has(track.id)) return;
+    if (!stream.url) return;
+    // No element, no preload: only the resolved URL lands in the stream cache.
     if (usePlayerStore.getState().current?.id === track.id) return;
-    const element = new Audio();
-    element.src = stream.url;
-    element.preload = 'metadata';
-    element.muted = true;
-    element.volume = 0;
-    element.setAttribute('playsinline', 'true');
-    await new Promise<void>((resolve) => {
-      let done = false;
-      const finish = () => {
-        if (done) return;
-        done = true;
-        resolve();
-      };
-      element.addEventListener('loadedmetadata', finish, { once: true });
-      element.addEventListener('error', finish, { once: true });
-      window.setTimeout(finish, 2500);
-    });
-    warmedAudio.set(track.id, { element, url: stream.url, format: stream.format });
-    while (warmedAudio.size > MAX_WARMED) {
-      const oldest = warmedAudio.keys().next().value;
-      if (!oldest) break;
-      forgetWarmed(oldest);
-    }
   } catch {
     // Warming is best-effort; normal playback still resolves on demand.
   }
@@ -753,8 +721,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     if (immediateNext && immediateNext.id !== track.id) void warmTrack(immediateNext);
     try {
       if (warmed) {
-        // The URL is already resolved and the opening seconds are buffered in
-        // this exact element. No network round-trip is needed for the tap.
+        // The URL is already in the resolve cache; no new network round-trip.
         warmedAudio.delete(track.id);
         trace.resolvedAt = performance.now();
         trace.format = warmed.format;
@@ -764,7 +731,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         el.playbackRate = settings.playbackRate || 1;
         const warmVolume = settings.muted ? 0 : settings.volume;
         el.muted = settings.muted;
-        el.volume = autoplay ? 0 : warmVolume;
+        el.volume = warmVolume;
         if (startAt > 0 && Number.isFinite(el.duration)) {
           el.currentTime = Math.min(startAt, Math.max(0, el.duration - 0.5));
           pendingSeek = 0;
@@ -773,7 +740,6 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         if (autoplay) {
           try {
             await el.play();
-            rampVolume(el, warmVolume);
           } catch (error: any) {
             set({ playing: false, loading: false, error: error?.message || 'Playback was blocked.' });
           }
@@ -794,12 +760,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       el.playbackRate = settings.playbackRate || 1;
       const targetVolume = settings.muted ? 0 : settings.volume;
       el.muted = settings.muted;
-      el.volume = autoplay ? 0 : targetVolume;
+      el.volume = targetVolume;
       set({ streamFormat: stream.format });
       if (autoplay) {
         try {
           await el.play();
-          rampVolume(el, targetVolume);
         } catch (error: any) {
           set({ playing: false, loading: false, error: error?.message || 'Playback was blocked.' });
         }
@@ -979,10 +944,6 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       useAppStore.subscribe((state, previous) => {
         if (state.settings !== previous.settings) {
           const current = state.settings;
-          if (volumeRaf) {
-            window.cancelAnimationFrame(volumeRaf);
-            volumeRaf = 0;
-          }
           if (audio) {
             audio.volume = current.muted ? 0 : current.volume;
             audio.muted = current.muted;
