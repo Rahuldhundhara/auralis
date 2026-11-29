@@ -315,9 +315,10 @@ public class PlaybackService extends Service {
         if (lock == null) return;
         try {
             if (playing) {
-                // A bounded acquire keeps a wedged renderer from draining the
-                // battery forever; the next state update refreshes it.
-                if (!lock.isHeld()) lock.acquire(30 * 60 * 1000L);
+                // Held for the whole session, not a bounded window: a single
+                // long mix or podcast must not lose the lock after 30 minutes.
+                // onPause/stop/destroy always release it.
+                if (!lock.isHeld()) lock.acquire();
             } else if (lock.isHeld()) {
                 lock.release();
             }

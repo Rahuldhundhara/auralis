@@ -71,8 +71,8 @@ polish pass that shipped in the published artifacts.
 - The foreground playback service holds a partial wake lock while audio is
   playing. With the screen off Android can no longer let the CPU sleep in the
   middle of a decode — the usual cause of intermittent crackle in a WebView
-  player. The lock is bounded to 30 minutes, refreshed on each state update
-  and released as soon as playback pauses.
+  player. The lock is held for the whole playing session and released as soon
+  as playback pauses, so even a long mix or podcast stays protected.
 - The WebView renderer is kept at foreground priority so its media decoder is
   not throttled when the activity is not visible.
 - Together with metadata-only warming and the 8 MB range chunks, playback has
@@ -261,8 +261,8 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `Auralis-1.0.4-android.apk` | 105303671 | `90681322A1F9672A6A3F3F8EF339F9E284D1D7F8AC5037B3C8D338E31C78405F` |
-| `Auralis-1.0.4-android.aab` | 104881637 | `D1B5AF1B90323B73CAC2A5DBD975A0BD4BF299232EEAA35652D2C1F51535BC6B` |
+| `Auralis-1.0.4-android.apk` | 105303719 | `1449921A2D84D801C61BA42C0650BBEDD48CFA2AEED9E338F7F48570F116CB12` |
+| `Auralis-1.0.4-android.aab` | 104881691 | `EE1D8E965F268BAF92C65EC17B33339C7B5AEC120B8EA13D83F517FF793EA0A8` |
 
 The APK is signed with the existing Auralis release key
 (certificate SHA-256 `5ce12bd4bc70bca6e7f1bf455b597ddebd1da7499c079dde354b02765264b875`)
