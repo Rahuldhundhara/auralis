@@ -930,7 +930,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
             // Fall back to the legacy plain-text action.
           }
         }
-        if (action === 'play-pause') get().toggle();
+        if (action === 'pause') get().pause();
+        else if (action === 'play-pause') get().toggle();
         else if (action === 'next') get().next();
         else if (action === 'previous') get().previous();
         else if (action === 'stop') get().stop();

@@ -467,6 +467,13 @@ export class StreamService {
     const lib = libraryStore.get();
     const existing = lib.downloads.find((item) => item.track.id === track.id && item.status === 'done');
     if (existing?.path) return existing;
+    const running = lib.downloads.find(
+      (item) => item.track.id === track.id && (item.status === 'downloading' || item.status === 'queued'),
+    );
+    if (running && activeDownloads.has(running.id)) {
+      onProgress?.({ id: running.id, progress: running.progress || 0, status: running.status });
+      return running;
+    }
 
     const settings = settingsStore.get();
     const quality = settings.downloadQuality === 'high' ? 'high' : settings.downloadQuality;
@@ -478,39 +485,69 @@ export class StreamService {
       format: '',
       quality,
       createdAt: Date.now(),
-      status: 'downloading',
+      status: 'queued',
       progress: 0,
     };
     libraryStore.update((value) => ({
       ...value,
       downloads: [item, ...value.downloads.filter((download) => download.track.id !== track.id)],
     }));
-    onProgress?.({ id, progress: 0, status: 'downloading' });
+    onProgress?.({ id, progress: 0, status: 'queued' });
 
-    let nativeId: string;
-    try {
+    const startYtDlp = async (): Promise<string> => {
       const started = await nativeJson<{ id: string }>('/__ytdlp/download/start', {
         videoId: track.id,
         quality,
         cookie: cookie(),
         proxy: settings.proxy || '',
       });
-      nativeId = started.id;
-      activeDownloads.set(id, nativeId);
-    } catch (error: any) {
-      const message = error?.message || 'Could not start the download.';
-      const failed: DownloadItem = { ...item, status: 'error', error: message };
-      libraryStore.update((value) => ({
-        ...value,
-        downloads: value.downloads.map((download) => (download.id === id ? failed : download)),
-      }));
-      onProgress?.({ id, progress: 0, status: 'error', error: message });
-      throw new Error(message);
+      return started.id;
+    };
+
+    let nativeId = '';
+    let usedFast = false;
+    try {
+      // Prefer the same direct URL the player uses: yt-dlp is often bot-checked
+      // for downloads even when the native resolver returns a working stream.
+      const stream = await this.resolve(track);
+      if (stream.url) {
+        const started = await nativeJson<{ id: string }>('/__ytdlp/download/fast/start', {
+          videoId: track.id,
+          url: stream.url,
+        });
+        nativeId = started.id;
+        usedFast = true;
+      }
+    } catch {
+      // Fall through to yt-dlp.
     }
+    if (!nativeId) {
+      try {
+        nativeId = await startYtDlp();
+      } catch (error: any) {
+        const message = error?.message || 'Could not start the download.';
+        const failed: DownloadItem = { ...item, status: 'error', error: message };
+        libraryStore.update((value) => ({
+          ...value,
+          downloads: value.downloads.map((download) => (download.id === id ? failed : download)),
+        }));
+        onProgress?.({ id, progress: 0, status: 'error', error: message });
+        throw new Error(message);
+      }
+    }
+    activeDownloads.set(id, nativeId);
+    libraryStore.update((value) => ({
+      ...value,
+      downloads: value.downloads.map((download) =>
+        download.id === id ? { ...download, status: 'downloading' } : download,
+      ),
+    }));
+    onProgress?.({ id, progress: 0, status: 'downloading' });
 
     return new Promise<DownloadItem>((resolve, reject) => {
       let lastProgress = 0;
       let settled = false;
+      let fallbackTried = false;
       const stop = () => {
         settled = true;
       };
@@ -544,6 +581,22 @@ export class StreamService {
             resolve(completed);
             return;
           }
+          if ((state.status === 'error' || state.status === 'cancelled') && usedFast && !fallbackTried) {
+            // The direct stream died mid-download: retry once through yt-dlp
+            // before giving up on the song.
+            fallbackTried = true;
+            usedFast = false;
+            lastProgress = 0;
+            try {
+              nativeId = await startYtDlp();
+              activeDownloads.set(id, nativeId);
+              onProgress?.({ id, progress: 0, status: 'downloading' });
+              window.setTimeout(tick, 400);
+              return;
+            } catch {
+              // Report the original failure below.
+            }
+          }
           if (state.status === 'error' || state.status === 'cancelled') {
             stop();
             activeDownloads.delete(id);
@@ -565,8 +618,8 @@ export class StreamService {
             return;
           }
           onProgress?.({ id, progress: lastProgress, status: 'downloading' });
-          window.setTimeout(tick, 650);
-        } catch (error: any) {
+          window.setTimeout(tick, 250);
+        } catch {
           // A transient local-server hiccup should not abort a native download.
           if (!settled) window.setTimeout(tick, 1200);
         }

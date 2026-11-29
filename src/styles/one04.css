@@ -20,6 +20,65 @@ html.is-android .mobile-nav-item.mobile-nav-create:active .mobile-nav-icon {
 }
 
 /* --------------------------------------------------------------------------
+   Download icons: circular progress + queued hourglass
+   -------------------------------------------------------------------------- */
+
+.dl-ring-wrap {
+  position: relative;
+  display: inline-grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+}
+
+.dl-ring {
+  position: absolute;
+  inset: -4px;
+  width: calc(100% + 8px);
+  height: calc(100% + 8px);
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+
+.dl-ring circle {
+  fill: none;
+  stroke-width: 2.5;
+}
+
+.dl-ring-bg {
+  stroke: rgba(255, 255, 255, 0.14);
+}
+
+.dl-ring-value {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  transition: stroke-dashoffset 280ms linear;
+}
+
+.track-download.icon-btn {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  opacity: 0.8;
+}
+
+.track-download .dl-ring {
+  inset: -2px;
+  width: calc(100% + 4px);
+  height: calc(100% + 4px);
+}
+
+.dl-queued {
+  animation: dl-queued-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes dl-queued-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* --------------------------------------------------------------------------
    Android touch: no blue tap box / focus ring anywhere in the app
    -------------------------------------------------------------------------- */
 

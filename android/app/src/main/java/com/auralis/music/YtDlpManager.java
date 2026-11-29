@@ -2,13 +2,20 @@ package com.auralis.music;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.os.Environment;
+import android.util.Base64;
 import android.util.Log;
 
 import com.yausername.ffmpeg.FFmpeg;
 import com.yausername.youtubedl_android.YoutubeDL;
 import com.yausername.youtubedl_android.YoutubeDLRequest;
 import com.yausername.youtubedl_android.YoutubeDLResponse;
+
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
+import okhttp3.Response;
+import okhttp3.ResponseBody;
 
 import org.json.JSONObject;
 
@@ -18,6 +25,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -365,6 +373,9 @@ public final class YtDlpManager {
             state.status = "downloading";
             cookieFile = cookieFile(cookie);
             File dir = downloadsDir();
+            if (!dir.exists() && !dir.mkdirs()) throw new Exception("Could not create the downloads folder.");
+            if (!dir.canWrite()) throw new Exception("The downloads folder is not writable.");
+            deleteStaleDownloads(dir, trackId);
             File old = findDownloadedFile(dir, trackId);
             if (old != null && old.length() > 0) {
                 state.path = old.getAbsolutePath();
@@ -396,6 +407,120 @@ public final class YtDlpManager {
         } finally {
             processIds.remove(state.id);
             deleteQuietly(cookieFile);
+        }
+    }
+
+    /**
+     * Download through the same direct stream URL playback uses. yt-dlp can be
+     * bot-checked for downloads even when the native Innertube resolver works,
+     * so this is the preferred path; JS falls back to yt-dlp if it fails.
+     */
+    public String startFastDownload(String trackId, String url) throws Exception {
+        DownloadState state = new DownloadState();
+        state.id = "dl_" + System.currentTimeMillis() + "_" + UUID.randomUUID().toString().substring(0, 8);
+        downloads.put(state.id, state);
+        workers.execute(() -> runFastDownload(state, trackId, url));
+        return state.id;
+    }
+
+    private String normalizeMediaUrl(String url) {
+        if (url == null || url.isEmpty()) throw new IllegalArgumentException("Missing stream URL.");
+        if (url.startsWith("/media?")) {
+            String encoded = Uri.parse(url).getQueryParameter("u");
+            if (encoded != null) {
+                return new String(Base64.decode(encoded,
+                        Base64.URL_SAFE | Base64.NO_PADDING | Base64.NO_WRAP), StandardCharsets.UTF_8);
+            }
+        }
+        if (!url.startsWith("http://") && !url.startsWith("https://")) {
+            throw new IllegalArgumentException("Unsupported stream URL.");
+        }
+        return url;
+    }
+
+    private void runFastDownload(DownloadState state, String trackId, String url) {
+        File dir = downloadsDir();
+        try {
+            if (!dir.exists() && !dir.mkdirs()) throw new Exception("Could not create the downloads folder.");
+            if (!dir.canWrite()) throw new Exception("The downloads folder is not writable.");
+            state.status = "downloading";
+            String remote = normalizeMediaUrl(url);
+            File part = new File(dir, trackId + ".m4a.part");
+            File finalFile = new File(dir, trackId + ".m4a");
+            deleteQuietly(part);
+            deleteQuietly(finalFile);
+            OkHttpClient client = new OkHttpClient.Builder()
+                    .connectTimeout(20, TimeUnit.SECONDS)
+                    .readTimeout(0, TimeUnit.MILLISECONDS)
+                    .build();
+            long copied = 0;
+            long total = -1;
+            try (RandomAccessFile out = new RandomAccessFile(part, "rw")) {
+                out.setLength(0);
+                while (true) {
+                    long start = copied;
+                    long end = start + 8L * 1024 * 1024 - 1;
+                    Request request = new Request.Builder()
+                            .url(remote)
+                            .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                                    + "(KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36")
+                            .header("Referer", "https://music.youtube.com/")
+                            .header("Origin", "https://music.youtube.com")
+                            .header("Range", "bytes=" + start + "-" + end)
+                            .build();
+                    try (Response response = client.newCall(request).execute()) {
+                        ResponseBody body = response.body();
+                        if (body == null) throw new Exception("The audio server returned no data.");
+                        String contentRange = response.header("Content-Range");
+                        if (contentRange != null && contentRange.contains("/")) {
+                            try {
+                                total = Long.parseLong(contentRange.substring(contentRange.lastIndexOf('/') + 1));
+                            } catch (NumberFormatException ignored) {
+                            }
+                        }
+                        try (InputStream in = body.byteStream()) {
+                            byte[] buffer = new byte[64 * 1024];
+                            int read;
+                            while ((read = in.read(buffer)) > 0) {
+                                out.write(buffer, 0, read);
+                                copied += read;
+                                if (total > 0) state.progress = Math.min(99f, copied * 100f / total);
+                            }
+                        }
+                        if (total > 0) state.progress = Math.min(99f, copied * 100f / total);
+                        if (response.code() == 200) break;
+                        if (total > 0 && copied >= total) break;
+                        if (copied <= end + 1) break;
+                    }
+                }
+            }
+            if (copied <= 0) throw new Exception("No audio data was downloaded.");
+            if (!part.renameTo(finalFile)) {
+                try (InputStream in = new java.io.FileInputStream(part);
+                     FileOutputStream out = new FileOutputStream(finalFile)) {
+                    byte[] buffer = new byte[64 * 1024];
+                    int read;
+                    while ((read = in.read(buffer)) > 0) out.write(buffer, 0, read);
+                }
+                deleteQuietly(part);
+            }
+            state.path = finalFile.getAbsolutePath();
+            state.size = finalFile.length();
+            state.progress = 100f;
+            state.status = "done";
+        } catch (Throwable error) {
+            state.status = "error";
+            state.error = readableError(error);
+        }
+    }
+
+    private void deleteStaleDownloads(File dir, String trackId) {
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        for (File file : files) {
+            if (!file.isFile() || !file.getName().startsWith(trackId + ".")) continue;
+            String name = file.getName().toLowerCase(Locale.ROOT);
+            if (name.endsWith(".part") || name.endsWith(".ytdl")) deleteQuietly(file);
         }
     }
 

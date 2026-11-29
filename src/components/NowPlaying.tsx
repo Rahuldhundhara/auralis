@@ -1,8 +1,6 @@
 import { useEffect, useRef, useState, type TouchEvent as ReactTouchEvent } from 'react';
 import {
   ChevronDown,
-  Download,
-  FolderCheck,
   Heart,
   ListMusic,
   ListPlus,
@@ -17,7 +15,8 @@ import { usePlayerStore, currentPlaybackPosition } from '../stores/player';
 import { useUiStore } from '../stores/ui';
 import { artistsLine, formatDuration } from '../lib/format';
 import { isAndroidShell } from '../lib/platform';
-import { downloadTrackAction, showTrackMenu, toggleLikeTrack } from '../lib/actions';
+import { showTrackMenu, toggleLikeTrack } from '../lib/actions';
+import { DownloadButton } from './DownloadButton';
 import { Artwork, IconButton } from './primitives';
 import { SeekBar, TransportControls, VolumeControl } from './PlayerBar';
 import { LyricsPanel } from './LyricsPanel';
@@ -41,7 +40,6 @@ export function NowPlaying() {
   const current = usePlayerStore((state) => state.current);
   const duration = usePlayerStore((state) => state.duration);
   const liked = useAppStore((state) => state.library.liked.some((item) => item?.id === current?.id));
-  const downloads = useAppStore((state) => state.library.downloads);
   const navigate = useNavStore((state) => state.navigate);
   const openDialog = useUiStore((state) => state.openDialog);
   const videoClips = useAppStore((state) => Boolean(state.settings.videoClips));
@@ -181,7 +179,6 @@ export function NowPlaying() {
   };
 
   if (!mounted || !current) return null;
-  const downloaded = downloads.some((item) => item.track.id === current.id && item.status === 'done');
   const artworkSrc = largerAndroidArtwork(current.thumbnail);
 
   return (
@@ -301,20 +298,7 @@ export function NowPlaying() {
             >
               <Heart size={21} fill={liked ? 'currentColor' : 'none'} />
             </IconButton>
-            <IconButton
-              label={downloaded ? 'Show downloaded file' : 'Download'}
-              size="md"
-              onClick={() => {
-                if (downloaded) {
-                  const item = downloads.find((entry) => entry.track.id === current.id);
-                  if (item?.path) void window.auralis.app.showItemInFolder(item.path);
-                } else {
-                  void downloadTrackAction(current);
-                }
-              }}
-            >
-              {downloaded ? <FolderCheck size={21} /> : <Download size={21} />}
-            </IconButton>
+            <DownloadButton track={current} size="md" />
             <IconButton label="Add to playlist" size="md" onClick={() => openDialog({ type: 'add-to-playlist', track: current })}>
               <ListPlus size={21} />
             </IconButton>

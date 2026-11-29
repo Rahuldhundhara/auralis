@@ -209,6 +209,16 @@ polish pass that shipped in the published artifacts.
   back, the down arrow or any other navigation eases it away instead of
   disappearing instantly.
 - The mini player progress line has a soft accent glow.
+- Playback pauses automatically when the audio output changes: Bluetooth
+  connect/disconnect, wired headset removal or USB audio devices. A dedicated
+  `pause` media action is sent to the WebView so a disconnected device can
+  never accidentally resume playback.
+- Downloads now prefer the same direct stream URL used for playback (native
+  bounded-range copy into app-private storage) and fall back to yt-dlp only if
+  that fails; stale `.part` files are cleaned and duplicate taps are ignored.
+- Every download icon shows a circular progress ring while downloading, an
+  hourglass while queued and a folder check when complete. Tapping a row's
+  download icon no longer starts the song.
 
 ## Measured playback startup
 
@@ -265,6 +275,10 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
   before the overlay unmounts; the mini progress fill reports an accent glow.
 - Android Settings category list contains only the six allowed entries and the
   Downloads screen has no Network/Proxy URL card.
+- Audio output watchers are registered (`ACTION_AUDIO_BECOMING_NOISY` plus an
+  `AudioDeviceCallback`); sending the `pause` media action pauses playback
+  without resetting position. A real download completed through the direct
+  fast path and the icon ring moved through 0 → 82 → 100%.
 - Signed release APK/AAB rebuilt from the final sources: `versionCode=10004`,
   `versionName=1.0.4`, `package=com.auralis.music`, certificate unchanged.
 - Real screenshots are in [docs/screenshots](screenshots).
@@ -287,8 +301,8 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `Auralis-1.0.4-android.apk` | 105303683 | `A73C9204319695B75F7AE23FF081D53E2823423ACA1E3AEA530C0D81A190EB48` |
-| `Auralis-1.0.4-android.aab` | 104881657 | `028362AC4708358FDF061D3ACB469A1AACC73681F7200D821973F519A0EF4D85` |
+| `Auralis-1.0.4-android.apk` | 105307611 | `8523BB8BA917D5E309F6342F7E51C7A17942C76AB6AB326CC8595BCA7B669BB5` |
+| `Auralis-1.0.4-android.aab` | 104885578 | `586B28175EEA83F351721F5B6454DEDEF6C8B212B6D26AB841DFA124FC93857F` |
 
 The APK is signed with the existing Auralis release key
 (certificate SHA-256 `5ce12bd4bc70bca6e7f1bf455b597ddebd1da7499c079dde354b02765264b875`)
@@ -317,3 +331,4 @@ and `aapt` reports `versionCode=10004`, `versionName=1.0.4`,
 17. [Android settings categories](screenshots/1.0.4-18-settings-android.png)
 18. [Downloads without the network card](screenshots/1.0.4-19-downloads-settings.png)
 19. [Mini player with progress glow](screenshots/1.0.4-20-mini-player-glow.png)
+20. [Download icon with circular progress](screenshots/1.0.4-21-download-progress.png)

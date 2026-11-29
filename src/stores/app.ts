@@ -194,7 +194,9 @@ export const useAppStore = create<AppState>((set, get) => ({
             ),
           },
         }));
-        if (progress.status === 'done' || progress.status === 'error') void get().refreshLibrary();
+        if (progress.status === 'done' || progress.status === 'error' || progress.status === 'cancelled') {
+          void get().refreshLibrary();
+        }
       });
     } catch (error: any) {
       initialized = false;

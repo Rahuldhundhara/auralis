@@ -568,6 +568,13 @@ public final class LocalServer extends NanoHTTPD {
             json.put("id", id);
             return json(Status.OK, json.toString());
         }
+        if (endpoint.equals("download/fast/start")) {
+            JSONObject body = new JSONObject(rawBody);
+            String id = ytDlp.startFastDownload(body.getString("videoId"), body.getString("url"));
+            JSONObject json = new JSONObject();
+            json.put("id", id);
+            return json(Status.OK, json.toString());
+        }
         if (endpoint.equals("download/progress")) {
             JSONObject body = new JSONObject(rawBody);
             return json(Status.OK, ytDlp.progress(body.getString("id")).toString());

@@ -9,6 +9,9 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.media.AudioDeviceCallback;
+import android.media.AudioDeviceInfo;
+import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -63,6 +66,9 @@ public class MainActivity extends AppCompatActivity {
     private ActivityResultLauncher<Intent> loginLauncher;
     private ActivityResultLauncher<String> microphonePermission;
     private BroadcastReceiver mediaReceiver;
+    private BroadcastReceiver audioOutputReceiver;
+    private AudioDeviceCallback audioDeviceCallback;
+    private AudioManager audioManager;
     private SpeechRecognizer speechRecognizer;
     private boolean voiceSearchWanted;
 
@@ -115,6 +121,7 @@ public class MainActivity extends AppCompatActivity {
 
         registerLaunchers();
         registerMediaReceiver();
+        registerAudioOutputWatchers();
         webView.loadUrl(server.origin() + "/index.html");
         YtDlpManager.get(this).initialize();
     }
@@ -137,6 +144,70 @@ public class MainActivity extends AppCompatActivity {
         } else {
             registerReceiver(mediaReceiver, filter);
         }
+    }
+
+    /**
+     * Pause as soon as the audio output changes (Bluetooth connected/disconnected,
+     * wired headset removed, USB device changed). The media element lives in the
+     * WebView, so we forward a dedicated "pause" media action to it instead of
+     * toggling — the song must never resume by accident.
+     */
+    private void registerAudioOutputWatchers() {
+        audioOutputReceiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                pauseRenderer();
+            }
+        };
+        IntentFilter filter = new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(audioOutputReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        } else {
+            registerReceiver(audioOutputReceiver, filter);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (audioManager != null) {
+                audioDeviceCallback = new AudioDeviceCallback() {
+                    @Override
+                    public void onAudioDevicesAdded(AudioDeviceInfo[] added) {
+                        if (hasMediaOutput(added)) pauseRenderer();
+                    }
+
+                    @Override
+                    public void onAudioDevicesRemoved(AudioDeviceInfo[] removed) {
+                        if (hasMediaOutput(removed)) pauseRenderer();
+                    }
+                };
+                audioManager.registerAudioDeviceCallback(audioDeviceCallback, null);
+            }
+        }
+    }
+
+    private boolean hasMediaOutput(AudioDeviceInfo[] devices) {
+        if (devices == null) return false;
+        for (AudioDeviceInfo device : devices) {
+            if (device == null || !device.isSink()) continue;
+            int type = device.getType();
+            if (type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+                    || type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+                    || type == AudioDeviceInfo.TYPE_WIRED_HEADSET
+                    || type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES
+                    || type == AudioDeviceInfo.TYPE_USB_DEVICE
+                    || type == AudioDeviceInfo.TYPE_USB_HEADSET) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void pauseRenderer() {
+        runOnUiThread(() -> {
+            if (webView == null) return;
+            String script = "window.__auralisNativeEvent && window.__auralisNativeEvent('media-key',"
+                    + JSONObject.quote("pause") + ");";
+            webView.evaluateJavascript(script, null);
+        });
     }
 
     private void registerLaunchers() {
@@ -596,6 +667,21 @@ public class MainActivity extends AppCompatActivity {
             } catch (Throwable ignored) {
             }
             mediaReceiver = null;
+        }
+        if (audioOutputReceiver != null) {
+            try {
+                unregisterReceiver(audioOutputReceiver);
+            } catch (Throwable ignored) {
+            }
+            audioOutputReceiver = null;
+        }
+        if (audioManager != null && audioDeviceCallback != null) {
+            try {
+                audioManager.unregisterAudioDeviceCallback(audioDeviceCallback);
+            } catch (Throwable ignored) {
+            }
+            audioDeviceCallback = null;
+            audioManager = null;
         }
         if (server != null) server.stop();
         YtDlpManager.get(this).cancelResolves();

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Download, MoreHorizontal, Play, Video, X } from 'lucide-react';
+import { MoreHorizontal, Play, Video, X } from 'lucide-react';
 import type { Track } from '@shared/types';
 import {
   openAlbum,
@@ -7,8 +7,9 @@ import {
   showTrackMenu,
   type TrackMenuContext,
 } from '../lib/actions';
-import { useAppStore, downloadForTrack } from '../stores/app';
+import { useAppStore } from '../stores/app';
 import { usePlayerStore } from '../stores/player';
+import { DownloadButton } from './DownloadButton';
 import { Artwork, ExplicitBadge, IconButton } from './primitives';
 import { formatDuration } from '../lib/format';
 
@@ -40,7 +41,6 @@ export function TrackList({
   const playing = usePlayerStore((state) => state.playing);
   const loading = usePlayerStore((state) => state.loading);
   const liked = useAppStore((state) => state.library.liked);
-  const downloads = useAppStore((state) => state.library.downloads);
   const toggleLike = useAppStore((state) => state.toggleLike);
   const [hovered, setHovered] = useState<number | null>(null);
 
@@ -56,7 +56,6 @@ export function TrackList({
         const isCurrent = current?.id === track.id;
         const isPlaying = isCurrent && playing;
         const isLiked = likedIds.has(track.id);
-        const downloaded = Boolean(downloadForTrack(downloads, track.id));
         const number = index + 1;
         const playRow = () => {
           if (radioOnPlay) void usePlayerStore.getState().startRadio(track);
@@ -107,11 +106,7 @@ export function TrackList({
                     <Video size={12} />
                   </span>
                 ) : null}
-                {downloaded ? (
-                  <span className="track-flag" title="Downloaded">
-                    <Download size={12} />
-                  </span>
-                ) : null}
+                <DownloadButton track={track} size="xs" className="track-download" />
               </div>
               <div className="track-artists">
                 {track.artists?.length ? (
