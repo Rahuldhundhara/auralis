@@ -1149,3 +1149,48 @@ html.is-android .now-playing {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
+
+/* --------------------------------------------------------------------------
+   Android phones: give the song name the space it needs
+   -------------------------------------------------------------------------- */
+
+/* The desktop row reserves 30px for a number, 54px for the time and 82px for
+   hover-only actions. On a 360px phone that leaves 46px for the title, so
+   "One Sun One Moon" was rendered as "One S...". Drop the redundant index and
+   album columns, tighten the gaps and let the actions use their natural 26px
+   buttons; the real song name gets ~140px instead. */
+@media (max-width: 480px) {
+  html.is-android .track-row,
+  html.is-android .track-list.has-album .track-row {
+    grid-template-columns: minmax(0, 1fr) 42px 54px;
+    gap: 8px;
+    padding-inline: 7px;
+  }
+
+  html.is-android .track-list.has-art .track-row,
+  html.is-android .track-list.has-art.has-album .track-row {
+    grid-template-columns: 40px minmax(0, 1fr) 42px 54px;
+  }
+
+  html.is-android .track-index,
+  html.is-android .track-album {
+    display: none;
+  }
+
+  html.is-android .track-actions {
+    width: 54px;
+    opacity: 1;
+  }
+}
+
+/* A nowrap preview is a flex item: without min-width: 0 it keeps its full
+   intrinsic width and paints over the next card on a narrow shelf. */
+html.is-android .card-text {
+  overflow: hidden;
+}
+
+html.is-android .card-title,
+html.is-android .card-subtitle {
+  width: 100%;
+  min-width: 0;
+}
