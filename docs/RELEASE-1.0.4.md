@@ -1,6 +1,7 @@
 # Auralis 1.0.4 (Android) — test-build notes
 
-**Status:** prepared for physical-device testing. Not pushed, tagged or published.
+**Status:** published as `v1.0.4-android`. These notes include the final
+polish pass that shipped in the published artifacts.
 
 - `versionName`: `1.0.4`
 - `versionCode`: `10004`
@@ -40,27 +41,47 @@
   failures before the yt-dlp fallback is allowed to decide.
 - **Root cause of rejected direct URLs fixed:** YouTube's CDN answers
   `Range: bytes=0-` with HTTP 403 for some Innertube responses while accepting
-  bounded 1 MB chunks. The media proxy now rewrites open-ended ranges to
-  `bytes=N-(N+1048575)`, so the WebView media element can start instantly and
-  request the next chunk as needed. Direct URLs now validate successfully in
-  the media element instead of forcing the slow yt-dlp fallback; this also
-  fixes errors when seeking forward.
+  bounded chunks. The media proxy now rewrites open-ended ranges to
+  `bytes=N-(N+8388607)`, so a normal song fits in a single request and the
+  WebView media element starts instantly. Mid-file and 8 MB boundary ranges
+  were verified byte-for-byte against the CDN; direct URLs now validate
+  successfully instead of forcing the slow yt-dlp fallback, and forward
+  seeking keeps working.
 - **Fixed `YoutubeDL$CancelledException`:** native workers no longer kill each
   other when a warm/next resolve overlaps playback, and front-end resolve
   errors treat cancellation as retryable instead of showing a toast.
 - Resolved URLs are cached in memory and persisted to `localStorage` for up to
   90 minutes, so a warm start or a recreated WebView starts instantly.
 - **Silent audio warming:** after a song starts, the next one is resolved and
-  loaded into a muted HTMLAudioElement so its opening seconds are already
-  buffered. Tapping that song (or Next) reuses the same element — no new
-  network request — and reconnects it to the existing Web Audio EQ graph.
-  The restored song is warmed at startup and Search warms its top two results.
+  its metadata is read into a muted HTMLAudioElement. Only the header is
+  fetched — downloading the next song competed with the one playing and could
+  starve its decoder on a slow connection. Tapping that song (or Next) reuses
+  the same element — no new network request — and reconnects it to the
+  existing Web Audio EQ graph. The restored song is warmed at startup and
+  Search warms its top two results.
 - Removed the fixed 120 ms native sleep on a normal first resolve; it is now
   only a small 80 ms de-duplication wait when a resolve is already active.
 - Added a QA-only playback trace at `window.__auralisPlaybackTrace`
   (`requestedAt`, `resolvedAt`, `startedAt`, `format`). It is not used by the UI.
 - Kept the queue, notification media session, Like action, background
   playback, EQ and gapless behaviour unchanged.
+
+### No crackling during playback
+
+- The foreground playback service holds a partial wake lock while audio is
+  playing. With the screen off Android can no longer let the CPU sleep in the
+  middle of a decode — the usual cause of intermittent crackle in a WebView
+  player. The lock is bounded to 30 minutes, refreshed on each state update
+  and released as soon as playback pauses.
+- The WebView renderer is kept at foreground priority so its media decoder is
+  not throttled when the activity is not visible.
+- Together with metadata-only warming and the 8 MB range chunks, playback has
+  no competing stream to starve it. Audio still goes straight to the output
+  unless EQ/normalisation is on, and every track fades in briefly to remove
+  the startup click.
+- The active `AudioTrack` reported 0 underruns during sustained playback,
+  including with the screen off, and `Auralis:Playback` stayed held while
+  playing.
 
 ### Player
 
@@ -138,19 +159,18 @@
   three. The feed still adapts as listening history grows.
 - The artist fallback now queries four known artists instead of eight.
 - Only the immediately next song is silently warmed (down from two), the warmed
-  audio cap is two, and a failed warm gives up after 3.5 seconds instead of 5.
+  audio cap is two, and a failed warm gives up after 2.5 seconds instead of 5.
 
 ### Smarter next songs
 
-- Radio/no-queue playback no longer trusts YouTube's related list blindly. Every
-  candidate page is re-ranked against the listener's onboarding artists, saved
-  artists, likes, recent plays and the current song's artist/title.
-- A cached pool of songs from the listener's chosen artists is mixed into each
-  radio page, so the station keeps the same vibe instead of drifting into
-  unrelated genres after a few tracks.
-- Songs played recently are penalised and songs without any taste signal are
-  dropped when a clear taste anchor exists. The pool is refetched only when the
-  taste selection changes (15-minute cache).
+- Radio/no-queue playback is anchored to the song the listener actually chose.
+  The seed artist, album and title dominate the ranking of YouTube's related
+  list, so a station started from a search result stays on that song's vibe.
+- The onboarding taste pool is no longer mixed into every page. It is only a
+  fallback when the related list is too short; recently played tracks are
+  penalised and neutral candidates are dropped when enough anchored songs
+  exist. The pool is refetched only when the taste selection changes
+  (15-minute cache).
 
 ### Final polish
 
@@ -168,6 +188,10 @@
 - Now Playing supports gallery-style horizontal swipes: swipe left for the next
   song, right for the previous one. Vertical scrolling still belongs to the
   lyrics/queue panes, and controls/buttons never trigger a swipe.
+- On narrow Android phones the track row gives the song name the space it
+  needs: the number, album column and hover-only actions no longer squeeze a
+  title down to a few characters. Album-card previews are clipped to their own
+  card with an ellipsis instead of painting over the neighbouring card.
 
 ## Measured playback startup
 
@@ -182,8 +206,8 @@ cookies) with the QA trace and timed stream resolution:
 | Earlier JS-proxy fast path (before the native endpoint) | 364 / 473 / 458 / 492 ms | ≈ resolution + 17–20 ms | Kept for comparison; native is more reliable on signed-in devices |
 | Warm (same track resolved again in the session) | 0 ms | ≈ 17 ms | In-memory URL cache |
 | Warm after app restart / reload | cached | immediate | Persisted `localStorage` URL cache |
-| Search-prefetched top result (silent audio warm) | **28 ms** to `resolvedAt` | same element starts immediately | Top two results are buffered in muted audio elements while the list is read |
-| Next button with a warmed queue item | **15 ms** to `resolvedAt` | same element starts immediately | Next song is warmed while the current song plays |
+| Search-prefetched top result (silent audio warm) | **28 ms** to `resolvedAt` | same element starts immediately | Top two results are resolved and their metadata cached while the list is read |
+| Next button with a warmed queue item | **15 ms** to `resolvedAt` | same element starts immediately | Next song is resolved and its metadata cached while the current song plays |
 | Direct path failed, yt-dlp fallback | 12–24 s | ≈ 12–24 s | Observed when YouTube throttled or bot-checked repeated requests; no cookies on this device |
 
 The app reaches the **≤500 ms** target when the direct path succeeds or the
@@ -193,35 +217,52 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
 
 ## Verification performed
 
-- `npm run typecheck:android` — passed.
-- `npm run build:android` — passed.
+- `npm run typecheck:android` and `npm run build:android` — passed after the
+  final polish pass.
 - Gradle `:app:assembleDebug -Pauralis.abis=x86_64` — passed; installed and
-  exercised on the emulator via WebView CDP.
+  exercised on a visible 540×960 / 240 dpi Android 14 emulator with audio
+  enabled, driven through WebView CDP.
 - Verified: app launch, home feed, infinite-scroll shelves, artist rail with
   official imagery, search query/history/filters/results, track selection,
   playback start, player backdrop, Lyrics open and sync, queue-first pane,
   nested Settings and hardware-back return, the bottom-nav create-playlist
   action, full-height Android lyrics with correct line centring, and
   bottom-navigation state restoration.
+- Live on the final build: album *Jailer 2 (Original Motion Picture
+  Soundtrack)* shows all 12 complete song names with artwork; artist *Udit
+  Narayan* shows 5 song rows with 5 images; Home album cards show real song
+  previews; a station started from *Kesariya* continues with *Chaleya*,
+  *O Maahi*, *Apna Bana Le* and other same-film / Arijit songs. Narrow-phone
+  track rows and card previews were re-checked after the layout fix.
+- Proxy integrity: open-ended, mid-file and 8 MB boundary ranges all match the
+  CDN byte-for-byte (SHA-256).
+- Audio: active `AudioTrack` underruns 0 during sustained playback including
+  with the screen off; `Auralis:Playback` held while playing and released on
+  pause.
+- Signed release APK/AAB rebuilt from the final sources: `versionCode=10004`,
+  `versionName=1.0.4`, `package=com.auralis.music`, certificate unchanged.
 - Real screenshots are in [docs/screenshots](screenshots).
 
 ## Known limitations / not verifiable in this environment
 
 - The test emulator has no account cookies. YouTube may return bot checks; a
   signed-in device may behave differently.
-- The emulator runs with `-no-audio`, so live microphone voice search and
-  audible output could not be verified.
+- The emulator now runs with audio enabled and AudioFlinger reports no
+  underruns, but subjective audible quality on a real phone — especially over
+  Bluetooth — still needs user confirmation. Live microphone voice search also
+  cannot be exercised here.
 - ARM release builds cannot run on the x86_64 emulator; physical-device
   testing is required.
-- Device coverage tested here: one 1080×1920 x86_64 Android 14 emulator.
-  Physical phones and other Android versions are pending user testing.
+- Device coverage tested here: one 540×960 / 240 dpi x86_64 Android 14
+  emulator. Physical phones and other Android versions are pending user
+  testing.
 
 ## Build artifacts (local, unsigned-for-publication check pending)
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `Auralis-1.0.4-android.apk` | 105302335 | `E1F05C7597BD2BF098CDD77D455CB29BC8A57694EB6590A8ED68974922A1527F` |
-| `Auralis-1.0.4-android.aab` | 104880317 | `425B1C531FA0BC7182DABF8F5E4060661B2B93DA8F0DBAEF9B536BE01EE1F554` |
+| `Auralis-1.0.4-android.apk` | 105303671 | `90681322A1F9672A6A3F3F8EF339F9E284D1D7F8AC5037B3C8D338E31C78405F` |
+| `Auralis-1.0.4-android.aab` | 104881637 | `D1B5AF1B90323B73CAC2A5DBD975A0BD4BF299232EEAA35652D2C1F51535BC6B` |
 
 The APK is signed with the existing Auralis release key
 (certificate SHA-256 `5ce12bd4bc70bca6e7f1bf455b597ddebd1da7499c079dde354b02765264b875`)
@@ -242,3 +283,7 @@ and `aapt` reports `versionCode=10004`, `versionName=1.0.4`,
 9. [Search results](screenshots/1.0.4-08-search-results.png)
 10. [Language selection](screenshots/1.0.4-11-languages.png)
 11. [Bottom-nav + creates a playlist](screenshots/1.0.4-12-create-playlist.png)
+12. [Album cards with real song previews](screenshots/1.0.4-13-album-previews.png)
+13. [Full song names and artwork on an album](screenshots/1.0.4-14-album-track-names.png)
+14. [Artist songs with images](screenshots/1.0.4-15-artist-songs.png)
+15. [Radio queue after a search](screenshots/1.0.4-16-radio-queue.png)
