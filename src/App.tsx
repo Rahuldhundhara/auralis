@@ -34,8 +34,10 @@ import { RecentPage } from './pages/Recent';
 import { DownloadsPage } from './pages/Downloads';
 import { LocalPlaylistPage } from './pages/LocalPlaylist';
 import { SettingsPage } from './pages/Settings';
-import { LoginPage } from './pages/Login';
+import { FirebaseLoginPage } from './pages/FirebaseLogin';
+import { SignupPage } from './pages/Signup';
 import { YouTubePage } from './pages/YouTube';
+import { useAuthStore } from './stores/auth';
 
 /* ------------------------------------------------------------------ */
 /* Error boundary                                                      */
@@ -154,12 +156,21 @@ export default function App() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const startApplied = useRef(false);
   const [splashDone, setSplashDone] = useState(false);
+  const authUser = useAuthStore((state) => state.user);
+  const authReady = useAuthStore((state) => state.ready);
+  const authMode = useAuthStore((state) => state.mode);
+  const initAuth = useAuthStore((state) => state.init);
   const showApp = ready && splashDone;
-  const showLogin = showApp && !session.hasCookies && !appInfo?.skipLogin;
-  const showShell = showApp && !showLogin;
+  // Firebase is the single sign-in gate. The YouTube Music connection is now
+  // optional and lives in Settings, so playback features keep working.
+  const showAuthSplash = !showApp || !authReady;
+  const showAuthGate = showApp && authReady && !authUser;
+  const showShell = showApp && authReady && Boolean(authUser);
   const showOnboarding =
     showShell && (onboardingOpen || (!onboardingComplete && !appInfo?.skipLogin));
   const key = routeKey(route);
+
+  useEffect(() => initAuth(), [initAuth]);
 
   useEffect(() => {
     // Let the cold-start reveal finish before the library appears. The app
@@ -276,10 +287,12 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      {!showApp || showLogin ? <TitleBar /> : null}
-      {showLogin ? (
-        <LoginPage />
-      ) : showApp ? (
+      {!showApp || showAuthGate ? <TitleBar /> : null}
+      {showAuthSplash ? (
+        <Splash caption={showApp ? 'Checking your session…' : undefined} />
+      ) : showAuthGate ? (
+        authMode === 'login' ? <FirebaseLoginPage /> : <SignupPage />
+      ) : (
         <div className="app-body">
           <Sidebar />
           <div className="main-frame">
@@ -298,8 +311,6 @@ export default function App() {
             </main>
           </div>
         </div>
-      ) : (
-        <Splash />
       )}
       {showShell ? (
         <>

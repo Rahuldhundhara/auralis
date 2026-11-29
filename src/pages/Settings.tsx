@@ -37,6 +37,7 @@ import {
 } from 'lucide-react';
 import type { LastFmState, Settings, ThemeMode } from '@shared/types';
 import { useAppStore } from '../stores/app';
+import { useAuthStore } from '../stores/auth';
 import { useNavStore, type SettingsTab } from '../stores/nav';
 import { confirmDialog, toast, useUiStore } from '../stores/ui';
 import { formatBytes, formatDate } from '../lib/format';
@@ -1267,6 +1268,8 @@ function AccountTab() {
   const clearSession = useAppStore((state) => state.clearSession);
   const library = useAppStore((state) => state.library);
   const openDialog = useUiStore((state) => state.openDialog);
+  const firebaseUser = useAuthStore((state) => state.user);
+  const firebaseLogout = useAuthStore((state) => state.logout);
   const [busy, setBusy] = useState(false);
 
   const signIn = async () => {
@@ -1292,9 +1295,43 @@ function AccountTab() {
     });
   };
 
+  const firebaseSignOut = () => {
+    confirmDialog({
+      title: 'Sign out of Auralis?',
+      message: 'Your local library, downloads and YouTube Music session stay on this device. You will need your email and password to sign in again.',
+      confirmLabel: 'Sign out',
+      danger: true,
+      onConfirm: async () => {
+        await firebaseLogout();
+      },
+    });
+  };
+
   return (
     <>
-      <SettingsCard title="YouTube Music" description="Auralis opens a real Chrome window for Google sign-in and stores only the YouTube cookies it needs." icon={<CirclePlay size={19} />}>
+      <SettingsCard title="Your account" description="Signed in with Firebase. Your session stays active after you close the app." icon={<UserRound size={19} />}>
+        <div className="account-card">
+          <span className="account-card-avatar account-card-fallback">
+            {firebaseUser?.photoURL ? (
+              <img src={firebaseUser.photoURL} alt="" className="account-card-avatar" />
+            ) : (
+              (firebaseUser?.displayName || 'A').slice(0, 1).toUpperCase()
+            )}
+          </span>
+          <div className="account-card-copy">
+            <span className="eyebrow">Auralis account</span>
+            <h2>{firebaseUser?.displayName || 'Listener'}</h2>
+            <p>{firebaseUser?.email || 'Signed in'}</p>
+          </div>
+          <div className="account-card-actions">
+            <Button variant="danger" size="sm" icon={<LogOut size={15} />} onClick={firebaseSignOut}>
+              Sign out
+            </Button>
+          </div>
+        </div>
+      </SettingsCard>
+
+      <SettingsCard title="YouTube Music" description="Optional: connect your Google account for likes, playlists and listening history." icon={<CirclePlay size={19} />}>
         {session.hasCookies ? (
           <div className="account-card">
             {session.account?.thumbnailUrl ? (

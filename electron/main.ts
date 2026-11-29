@@ -14,6 +14,7 @@ import {
   Tray,
 } from 'electron';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { SessionState, Settings, Track } from '../shared/types';
@@ -46,6 +47,73 @@ import {
 const APP_ID = 'com.auralis.music';
 const isDev = !process.env.AURALIS_FORCE_PROD && (Boolean(process.env.AURALIS_DEV) || !app.isPackaged);
 const devUrl = 'http://localhost:5173';
+
+/**
+ * Firebase Auth requires a real HTTP origin. The packaged app normally loads
+ * from file://, which Firebase rejects as an unauthorised domain and where
+ * popup/persistent sign-in is unreliable. Serve the built bundle from
+ * 127.0.0.1 instead; fall back to file:// if the server cannot start.
+ */
+const STATIC_MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ico': 'image/x-icon',
+};
+
+let authOrigin: string | null = null;
+
+async function startLocalRendererServer(): Promise<void> {
+  if (isDev || authOrigin) return;
+  const root = path.join(__dirname, '..', 'dist');
+  if (!fs.existsSync(path.join(root, 'index.html'))) return;
+
+  const server = http.createServer((request, response) => {
+    try {
+      const pathname = decodeURIComponent(new URL(request.url || '/', 'http://localhost').pathname);
+      const relative = pathname === '/' ? 'index.html' : pathname.replace(/^[/\\]+/, '');
+      const full = path.resolve(root, relative);
+      if (!full.startsWith(root)) {
+        response.writeHead(403).end('Forbidden');
+        return;
+      }
+      fs.readFile(full, (error, body) => {
+        if (error) {
+          response.writeHead(404).end('Not found');
+          return;
+        }
+        response.writeHead(200, {
+          'Content-Type': STATIC_MIME[path.extname(full).toLowerCase()] || 'application/octet-stream',
+          'Cache-Control': 'no-cache',
+        });
+        response.end(body);
+      });
+    } catch {
+      response.writeHead(400).end('Bad request');
+    }
+  });
+
+  await new Promise<void>((resolve) => {
+    server.once('error', () => resolve());
+    // Fixed port keeps the origin stable across restarts; Firebase stores the
+    // signed-in session per-origin, so a random port would sign the user out.
+    server.listen(41799, '127.0.0.1', () => {
+      const address = server.address();
+      if (address && typeof address === 'object') authOrigin = `http://127.0.0.1:${address.port}`;
+      server.unref();
+      resolve();
+    });
+  });
+}
 
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
@@ -212,12 +280,26 @@ function createWindow() {
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    // Firebase's Google sign-in needs a real popup that can postMessage back
+    // to the renderer. Everything else still goes to the system browser.
+    if (/^https:\/\//i.test(url) && /(firebaseapp\.com|google\.com|firebaseio\.com)/i.test(url)) {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          width: 520,
+          height: 700,
+          autoHideMenuBar: true,
+          webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: false },
+        },
+      };
+    }
     void openExternal(url);
     return { action: 'deny' };
   });
   mainWindow.webContents.on('will-navigate', (event, url) => {
     const current = mainWindow?.webContents.getURL() || '';
-    if (url !== current && !url.startsWith(devUrl) && !url.startsWith('file://')) {
+    const allowed = [devUrl, authOrigin].filter(Boolean) as string[];
+    if (url !== current && !allowed.some((base) => url.startsWith(base)) && !url.startsWith('file://')) {
       event.preventDefault();
       void openExternal(url);
     }
@@ -230,6 +312,8 @@ function createWindow() {
     if (process.env.AURALIS_DEVTOOLS === '1') {
       mainWindow.webContents.openDevTools({ mode: 'detach' });
     }
+  } else if (authOrigin) {
+    void mainWindow.loadURL(authOrigin);
   } else {
     void mainWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
   }
@@ -993,6 +1077,7 @@ async function bootstrap() {
   registerIpc();
   setLibraryChangeHandler((data) => broadcast('library-change', data));
   libraryService.reconcileDownloads();
+  await startLocalRendererServer();
   createWindow();
   createTray();
   registerShortcuts();
