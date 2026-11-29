@@ -1,7 +1,22 @@
 # Firebase login setup (100% free)
 
 Auralis uses **Firebase Authentication** for its sign-in gate and **Cloud Firestore** to store one small profile
-document per user. Everything below runs on the free **Spark** plan — no card, noBlaze upgrade, no paid service.
+document per user. Everything below runs on the free **Spark** plan — no card, no Blaze upgrade, no paid service.
+
+## Live setup (already configured)
+
+| Item | Value |
+| --- | --- |
+| Firebase project | `auralis-b8a45` (display name `Auralis`, Spark plan) |
+| Web app | `Auralis Desktop` |
+| Enabled sign-in methods | Email/Password, Google |
+| Disabled | Phone (the app does not offer phone-number login) |
+| Authorized domains | `localhost`, `127.0.0.1`, `auralis-b8a45.firebaseapp.com`, `auralis-b8a45.web.app` |
+| Firestore database | `(default)`, location `asia-south2`, rules published (users can access only their own `users/<uid>` document) |
+| Config location | `.env.local` (git-ignored) — values are public/publishable identifiers, not secrets |
+
+End-to-end verification on this project: signup → Firestore `users/<uid>` document written → email/password login →
+cleanup — all passed. Phone verification and SMS MFA are not used.
 
 > **Important — `google-services.json`:** this project's UI is a React **web bundle** that runs inside Electron
 > (desktop) and an Android WebView. The Firebase **Web SDK** does not read `google-services.json`; that file is only
@@ -63,8 +78,7 @@ In Firebase Console → **Build** → **Authentication** → **Sign-in method**:
 
 1. **Email/Password** → Enable → Save.
 2. **Google** → Enable → pick a support email → Save.
-3. **Phone** → Enable → Save. (Only needed for the Android build; the desktop app hides this option.)
-   - Phone auth on the Spark plan has a free SMS quota. If you exceed it, sign-ins will be throttled, not charged.
+3. **Phone** → **leave Disabled**. Auralis does not offer phone-number login — sign-in is email/password or Google only.
 4. Under the **Settings** tab → **Authorized domains**, make sure these are present:
    - `localhost` (added by default)
    - `127.0.0.1` — click **Add domain** and enter it. The packaged desktop app serves the UI from
@@ -119,14 +133,13 @@ normally. No public hosting is required.
 ### Android
 
 The Android shell loads the same web bundle from its own `http://127.0.0.1:47653` server (`LocalServer.java`, already
-a fixed port for local storage). With `127.0.0.1` in the authorised domains list, Firebase Auth works there too. The
-**Phone** option appears only in the Android shell — on desktop it is hidden because reCAPTCHA needs a real mobile
-origin.
+a fixed port for local storage). With `127.0.0.1` in the authorised domains list, Firebase Auth works there too.
+Both desktop and Android use email/password or Google sign-in; phone-number login is not offered.
 
 ## Step 7 — Verify
 
 1. Open the app → **Splash** checks the saved Firebase session.
-2. If signed out → **Login** screen. Try Email/Password, Google, and (Android) Phone.
+2. If signed out → **Login** screen. Try Email/Password and Google.
 3. Create an account → check Firebase Console → **Authentication → Users** and **Firestore → users** for the new
    document.
 4. Close and reopen the app — you should land straight on Home (session persisted).
@@ -141,7 +154,6 @@ origin.
 | `auth/unauthorized-domain` | Add both `localhost` and `127.0.0.1` in Authentication → Settings → Authorized domains. |
 | "Firebase is not configured" toast | `.env.local` is missing or incomplete; copy it from `.env.example`, fill all six values, restart the app. |
 | Google popup closes immediately | Allow popups for the local origin. The desktop main process explicitly allows Firebase/Google auth popups. |
-| Phone OTP never sends | Enable the Phone provider, add `127.0.0.1` to authorised domains, test on Android, and check the Spark SMS quota. |
 | Signup writes nothing to Firestore | Create the Firestore database and publish the rules from step 5. |
 | Old `file://` build still asking to log in every time | Rebuild the app so the new local-origin server is included. |
 

@@ -7,40 +7,30 @@ import {
   KeyRound,
   Loader2,
   Mail,
-  Phone,
   ShieldCheck,
   Sparkles,
 } from 'lucide-react';
 import logoMark from '../assets/splash/a.png';
 import { Button } from '../components/primitives';
-import { isAndroidShell } from '../lib/platform';
 import { useAuthStore } from '../stores/auth';
 
-type Panel = 'password' | 'phone' | 'code' | 'forgot';
+type Panel = 'password' | 'forgot';
 
 export function FirebaseLoginPage() {
   const signIn = useAuthStore((state) => state.signIn);
   const signInGoogle = useAuthStore((state) => state.signInGoogle);
-  const sendOtp = useAuthStore((state) => state.sendOtp);
-  const confirmOtp = useAuthStore((state) => state.confirmOtp);
   const resetPassword = useAuthStore((state) => state.resetPassword);
   const setMode = useAuthStore((state) => state.setMode);
   const busy = useAuthStore((state) => state.busy);
-  const confirmationResult = useAuthStore((state) => state.confirmationResult);
 
   const [panel, setPanel] = useState<Panel>('password');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [phone, setPhone] = useState('');
-  const [code, setCode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (panel === 'password') await signIn(email, password);
-    else if (panel === 'phone') {
-      if (await sendOtp(phone)) setPanel('code');
-    } else if (panel === 'code') await confirmOtp(code);
     else await resetPassword(email);
   };
 
@@ -48,8 +38,6 @@ export function FirebaseLoginPage() {
     setPanel(next);
     setEmail('');
     setPassword('');
-    setPhone('');
-    setCode('');
   };
 
   return (
@@ -142,46 +130,6 @@ export function FirebaseLoginPage() {
                 <ArrowLeft size={14} /> Back to sign in
               </button>
             </>
-          ) : panel === 'phone' || panel === 'code' ? (
-            <>
-              <h2 id="auth-title">{panel === 'phone' ? 'Sign in with phone' : 'Enter the code'}</h2>
-              <p className="auth-card-copy">
-                {panel === 'phone'
-                  ? 'We will text you a 6-digit verification code.'
-                  : `We sent a code to ${phone}. It expires shortly.`}
-              </p>
-              <form onSubmit={(event) => void submit(event)} className="auth-form">
-                <label className="auth-field">
-                  <span>{panel === 'phone' ? 'Phone number' : 'Verification code'}</span>
-                  <span className="auth-input-wrap">
-                    <Phone size={17} className="auth-input-icon" />
-                    <input
-                      type={panel === 'phone' ? 'tel' : 'text'}
-                      inputMode={panel === 'phone' ? 'tel' : 'numeric'}
-                      value={panel === 'phone' ? phone : code}
-                      onChange={(event) =>
-                        panel === 'phone' ? setPhone(event.target.value) : setCode(event.target.value.replace(/\D/g, ''))
-                      }
-                      placeholder={panel === 'phone' ? '+919876543210' : '000000'}
-                      autoComplete={panel === 'phone' ? 'tel' : 'one-time-code'}
-                      autoFocus
-                    />
-                  </span>
-                </label>
-                <Button type="submit" variant="primary" size="lg" className="auth-submit" disabled={busy}>
-                  {busy ? <Loader2 size={18} className="spin" /> : <ArrowRight size={18} />}
-                  {panel === 'phone' ? 'Send code' : 'Verify & sign in'}
-                </Button>
-              </form>
-              {panel === 'code' ? (
-                <button type="button" className="auth-back" onClick={() => switchPanel('phone')}>
-                  <ArrowLeft size={14} /> Use a different number
-                </button>
-              ) : null}
-              <button type="button" className="auth-back" onClick={() => switchPanel('password')}>
-                <ArrowLeft size={14} /> Back to email sign in
-              </button>
-            </>
           ) : (
             <>
               <h2 id="auth-title">Welcome back</h2>
@@ -249,12 +197,6 @@ export function FirebaseLoginPage() {
                 Google
               </Button>
 
-              {isAndroidShell ? (
-                <button type="button" className="auth-phone" onClick={() => switchPanel('phone')}>
-                  <Phone size={15} /> Sign in with phone number
-                </button>
-              ) : null}
-
               <p className="auth-switch">
                 New to Auralis?{' '}
                 <button type="button" onClick={() => setMode('signup')}>
@@ -263,8 +205,6 @@ export function FirebaseLoginPage() {
               </p>
             </>
           )}
-
-          <div id="auralis-recaptcha" className="auth-recaptcha" aria-hidden="true" />
         </section>
       </div>
     </div>

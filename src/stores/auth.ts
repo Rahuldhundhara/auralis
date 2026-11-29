@@ -1,18 +1,15 @@
 import { create } from 'zustand';
 import {
   GoogleAuthProvider,
-  RecaptchaVerifier,
   createUserWithEmailAndPassword,
   getRedirectResult,
   onAuthStateChanged,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
-  signInWithPhoneNumber,
   signInWithPopup,
   signInWithRedirect,
   signOut,
   updateProfile,
-  type ConfirmationResult,
   type User,
 } from 'firebase/auth';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
@@ -35,20 +32,16 @@ interface AuthState {
   ready: boolean;
   busy: boolean;
   mode: AuthMode;
-  confirmationResult: ConfirmationResult | null;
   init: () => () => void;
   setMode: (mode: AuthMode) => void;
   signUp: (name: string, email: string, password: string, confirm: string) => Promise<boolean>;
   signIn: (email: string, password: string) => Promise<boolean>;
   signInGoogle: () => Promise<boolean>;
-  sendOtp: (phone: string) => Promise<boolean>;
-  confirmOtp: (code: string) => Promise<boolean>;
   resetPassword: (email: string) => Promise<boolean>;
   logout: () => Promise<void>;
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PHONE_RE = /^\+[1-9]\d{6,14}$/;
 
 function profile(user: User): FirebaseProfile {
   return {
@@ -91,9 +84,6 @@ function friendlyError(error: unknown): string {
       return 'That code expired. Request a new one.';
     case 'auth/operation-not-allowed':
       return 'This sign-in method is disabled in Firebase Console → Authentication → Sign-in method.';
-    case 'auth/recaptcha-not-enabled':
-    case 'auth/captcha-check-failed':
-      return 'reCAPTCHA verification failed. Check the authorised domains in Firebase Console.';
     default:
       return (error as { message?: string })?.message || 'Something went wrong. Please try again.';
   }
@@ -108,7 +98,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   ready: false,
   busy: false,
   mode: 'login',
-  confirmationResult: null,
 
   init: () => {
     if (!auth) {
@@ -134,7 +123,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     return unsubscribe;
   },
 
-  setMode: (mode) => set({ mode, confirmationResult: null }),
+  setMode: (mode) => set({ mode }),
 
   signUp: async (name, email, password, confirm) => {
     if (!auth || !db) {
@@ -230,61 +219,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  sendOtp: async (phone) => {
-    if (!auth) {
-      notConfigured();
-      return false;
-    }
-    const clean = phone.trim();
-    if (!PHONE_RE.test(clean)) {
-      toast('Use international format, for example +919876543210.', 'error');
-      return false;
-    }
-
-    set({ busy: true });
-    try {
-      // The container is rendered by the login screen. Invisible reCAPTCHA
-      // still needs this element to exist in the DOM.
-      const verifier = new RecaptchaVerifier(auth, 'auralis-recaptcha', {
-        size: 'invisible',
-        callback: () => undefined,
-      });
-      const result = await signInWithPhoneNumber(auth, clean, verifier);
-      set({ confirmationResult: result, busy: false });
-      toast('Verification code sent by SMS.', 'success');
-      return true;
-    } catch (error) {
-      set({ busy: false });
-      toast(friendlyError(error), 'error');
-      return false;
-    }
-  },
-
-  confirmOtp: async (code) => {
-    const result = get().confirmationResult;
-    if (!result) {
-      toast('Request a verification code first.', 'error');
-      return false;
-    }
-    const clean = code.trim();
-    if (!/^\d{6}$/.test(clean)) {
-      toast('Enter the 6-digit code from the SMS.', 'error');
-      return false;
-    }
-
-    set({ busy: true });
-    try {
-      const credential = await result.confirm(clean);
-      set({ user: profile(credential.user), busy: false, confirmationResult: null });
-      toast('Signed in with your phone number.', 'success');
-      return true;
-    } catch (error) {
-      set({ busy: false });
-      toast(friendlyError(error), 'error');
-      return false;
-    }
-  },
-
   resetPassword: async (email) => {
     if (!auth) {
       notConfigured();
@@ -313,7 +247,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ busy: true });
     try {
       await signOut(auth);
-      set({ user: null, busy: false, mode: 'login', confirmationResult: null });
+      set({ user: null, busy: false, mode: 'login' });
       toast('Signed out.', 'info');
     } catch (error) {
       set({ busy: false });
