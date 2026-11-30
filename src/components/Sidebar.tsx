@@ -1,6 +1,6 @@
 import {
-  ChevronDown,
-  ChevronUp,
+  ChevronLeft,
+  ChevronRight,
   Compass,
   Home,
   LibraryBig,
@@ -70,6 +70,15 @@ export function Sidebar() {
             <span>Music</span>
           </div>
         ) : null}
+        <button
+          type="button"
+          className="sidebar-collapse sidebar-collapse-arrow"
+          onClick={toggleCollapsed}
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        >
+          {collapsed ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
+        </button>
       </div>
       <div className="sidebar-top">
         <nav className="sidebar-section">
@@ -138,15 +147,6 @@ export function Sidebar() {
           active={route.page === 'settings'}
           onClick={() => navigate({ page: 'settings' })}
         />
-        <button
-          type="button"
-          className="sidebar-collapse sidebar-collapse-arrow"
-          onClick={toggleCollapsed}
-          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-        >
-          {collapsed ? <ChevronDown size={20} /> : <ChevronUp size={20} />}
-        </button>
       </div>
     </aside>
   );
