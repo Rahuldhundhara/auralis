@@ -105,6 +105,7 @@ function HomeVibeStage({ thought, heroTrack }: { thought: HeroThought; heroTrack
         {art ? <img key={art} src={art} alt="" decoding="async" draggable={false} /> : null}
       </div>
       <span className="vibe-glow" aria-hidden="true" />
+      <div className="vibe-brand" aria-hidden="true">Auralis</div>
       <div className="vibe-row">
         <div className="vibe-art">
           {art ? (

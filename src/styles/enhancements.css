@@ -76,9 +76,9 @@
 .top-brand-music {
   flex: 0 0 auto;
   font-family: 'Bricolage Grotesque', sans-serif;
-  font-size: 18px;
+  font-size: 23px;
   font-weight: 800;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.035em;
   user-select: none;
 }
 
@@ -94,6 +94,35 @@
   flex: 0 0 30%;
   max-width: none;
   margin: 0 auto;
+}
+
+/* Home hero: a huge Auralis watermark filling the whole blurred panel. */
+.vibe-brand {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: clamp(96px, 18vw, 300px);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.035em;
+  white-space: nowrap;
+  background: linear-gradient(
+    100deg,
+    rgba(var(--accent-rgb), 0.62) 0%,
+    rgba(255, 255, 255, 0.52) 52%,
+    rgba(var(--accent-rgb), 0.42) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: blur(3px);
+  opacity: 0.9;
+  pointer-events: none;
+  user-select: none;
 }
 
 /* Search suggestions: solid dark surface so they read clearly over artwork. */
