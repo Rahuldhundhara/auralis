@@ -20,6 +20,50 @@ import { formatBytes, formatDate, formatDuration, shuffleArray } from '../lib/fo
 import { trackLikeDownloadItems } from '../lib/actions';
 import { Artwork, Button, EmptyState, IconButton } from '../components/primitives';
 
+function VaultSidePattern() {
+  return (
+    <svg className="vault-side-pattern" viewBox="0 0 940 520" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="vault-pattern-fill" x1="0" y1="1" x2="1" y2="0">
+          <stop offset="0%" stopColor="#2ee39a" stopOpacity="0.02" />
+          <stop offset="46%" stopColor="#2ee39a" stopOpacity="0.1" />
+          <stop offset="100%" stopColor="#2ee39a" stopOpacity="0.02" />
+        </linearGradient>
+        <linearGradient id="vault-pattern-stroke" x1="0" y1="1" x2="1" y2="0">
+          <stop offset="0%" stopColor="#2ee39a" stopOpacity="0.05" />
+          <stop offset="52%" stopColor="#5cf0ad" stopOpacity="0.5" />
+          <stop offset="100%" stopColor="#2ee39a" stopOpacity="0.12" />
+        </linearGradient>
+      </defs>
+
+      <path
+        className="sweep-fill"
+        d="M-60 520 C 180 510, 330 320, 620 196 C 780 130, 900 110, 980 60 L980 520 Z"
+      />
+      <path
+        className="sweep-line line-one"
+        d="M-60 520 C 180 510, 330 320, 620 196 C 780 130, 900 110, 980 60"
+      />
+      <path
+        className="sweep-line line-two"
+        d="M40 540 C 280 500, 420 280, 720 220 C 840 196, 925 200, 980 176"
+      />
+      <path
+        className="sweep-fill sweep-fill-lower"
+        d="M120 545 C 360 500, 520 350, 820 300 C 900 288, 950 300, 980 290 L980 520 Z"
+      />
+      <path
+        className="sweep-line line-three"
+        d="M260 545 C 500 500, 660 415, 980 430"
+      />
+      <path
+        className="sparkle"
+        d="M650 208 L654 220 L666 224 L654 228 L650 240 L646 228 L634 224 L646 220 Z"
+      />
+    </svg>
+  );
+}
+
 function VaultFolderArt() {
   return (
     <svg className="vault-folder-art" viewBox="0 0 420 300" aria-hidden="true">
@@ -215,6 +259,7 @@ export function VaultPage() {
   return (
     <div className="page downloads-page vault-page">
       <header className="vault-header">
+        <VaultSidePattern />
         <VaultFolderArt />
         <div className="vault-header-content">
           <span className="vault-eyebrow">YOUR OFFLINE MUSIC</span>

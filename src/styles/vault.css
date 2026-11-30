@@ -23,9 +23,50 @@
   box-sizing: border-box;
 }
 
-.vault-page .vault-folder-art {
+.vault-page .vault-side-pattern {
   position: absolute;
   z-index: 1;
+  top: 0;
+  right: 0;
+  width: 78%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.vault-page .vault-side-pattern .sweep-fill {
+  fill: url(#vault-pattern-fill);
+}
+
+.vault-page .vault-side-pattern .sweep-fill-lower {
+  opacity: 0.72;
+}
+
+.vault-page .vault-side-pattern .sweep-line {
+  fill: none;
+  stroke: url(#vault-pattern-stroke);
+  stroke-width: 1.25;
+  vector-effect: non-scaling-stroke;
+}
+
+.vault-page .vault-side-pattern .line-two {
+  opacity: 0.7;
+  stroke-width: 1.1;
+}
+
+.vault-page .vault-side-pattern .line-three {
+  opacity: 0.55;
+  stroke-width: 1;
+}
+
+.vault-page .vault-side-pattern .sparkle {
+  fill: #5cf0ad;
+  opacity: 0.68;
+  filter: drop-shadow(0 0 8px rgba(92, 240, 173, 0.7));
+}
+
+.vault-page .vault-folder-art {
+  position: absolute;
+  z-index: 2;
   top: 50%;
   right: 36px;
   width: min(330px, 28vw);
@@ -62,7 +103,7 @@
 
 .vault-page .vault-header-content {
   position: relative;
-  z-index: 2;
+  z-index: 3;
   width: min(540px, 48%);
 }
 
@@ -164,6 +205,11 @@
     width: 260px;
     opacity: 0.78;
   }
+
+  .vault-page .vault-side-pattern {
+    width: 88%;
+    opacity: 0.7;
+  }
 }
 
 @media (max-width: 760px) {
@@ -178,7 +224,8 @@
     width: 100%;
   }
 
-  .vault-page .vault-folder-art {
+  .vault-page .vault-folder-art,
+  .vault-page .vault-side-pattern {
     display: none;
   }
 
