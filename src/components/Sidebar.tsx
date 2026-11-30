@@ -5,6 +5,7 @@ import {
   Home,
   LibraryBig,
   ListMusic,
+
   Search,
   Settings,
   UserRound,

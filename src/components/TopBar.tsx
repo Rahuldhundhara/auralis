@@ -63,6 +63,7 @@ export function TopBar() {
           <span className="account-name">{user?.displayName || 'Account'}</span>
         </button>
       </div>
+      {!isAndroidShell ? <div className="topbar-drag-region" aria-hidden="true" /> : null}
       {!isAndroidShell ? <WindowControls className="is-topbar" /> : null}
     </header>
   );

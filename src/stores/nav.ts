@@ -20,6 +20,7 @@ export type Route =
   | { page: 'playlist'; id: string }
   | { page: 'artist'; id: string }
   | { page: 'podcast'; id: string }
+  | { page: 'podcasts' }
   | { page: 'browse'; id?: string; params?: string; title?: string }
   | { page: 'library'; tab?: 'playlists' | 'songs' | 'albums' | 'artists' | 'downloads' | 'recent' }
   | { page: 'liked' }
