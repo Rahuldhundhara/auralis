@@ -41,6 +41,7 @@ export function TopBar() {
           <ChevronRight size={20} />
         </IconButton>
       </div>
+      <span className="top-brand-auralis">Auralis</span>
       <div className="top-search">
         {hideMobileSearch ? null : isAndroidShell ? (
           <AndroidSearchLauncher />
@@ -48,6 +49,7 @@ export function TopBar() {
           <SearchField />
         )}
       </div>
+      <span className="top-brand-music">Music</span>
       <div className="top-actions">
         <button
           type="button"

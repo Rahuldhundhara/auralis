@@ -56,3 +56,67 @@
   object-fit: cover;
   border-radius: 50%;
 }
+
+/* Top bar: Auralis (green) · compact centered search · Music (white) */
+.top-bar {
+  justify-content: center;
+}
+
+.top-bar .top-nav-buttons,
+.top-bar .top-actions {
+  flex: 1 1 0;
+}
+
+.top-bar .top-actions {
+  margin-left: 0;
+  justify-content: flex-end;
+}
+
+.top-brand-auralis,
+.top-brand-music {
+  flex: 0 0 auto;
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  user-select: none;
+}
+
+.top-brand-auralis {
+  color: var(--accent);
+}
+
+.top-brand-music {
+  color: #ffffff;
+}
+
+.top-bar .top-search {
+  flex: 0 0 30%;
+  max-width: none;
+  margin: 0 auto;
+}
+
+/* Search suggestions: solid dark surface so they read clearly over artwork. */
+.search-popover {
+  background: #0b0e12;
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+  backdrop-filter: none;
+}
+
+.search-suggestion:hover,
+.search-suggestion.is-active {
+  background: rgba(var(--accent-rgb), 0.14);
+}
+
+@media (max-width: 900px) {
+  .top-brand-auralis,
+  .top-brand-music {
+    display: none;
+  }
+
+  .top-bar .top-search {
+    flex: 1 1 0;
+    margin: 0;
+  }
+}
