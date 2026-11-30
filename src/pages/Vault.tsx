@@ -81,7 +81,14 @@ function VaultFolderArt() {
           <stop offset="0%" stopColor="#8bffcd" stopOpacity="0.95" />
           <stop offset="100%" stopColor="#23a86f" stopOpacity="0.55" />
         </linearGradient>
+        <radialGradient id="vault-folder-halo">
+          <stop offset="0%" stopColor="#2ee39a" stopOpacity="0.28" />
+          <stop offset="62%" stopColor="#2ee39a" stopOpacity="0.08" />
+          <stop offset="100%" stopColor="#2ee39a" stopOpacity="0" />
+        </radialGradient>
       </defs>
+
+      <circle className="vault-folder-halo" cx="206" cy="196" r="112" fill="url(#vault-folder-halo)" />
 
       <ellipse
         className="vault-folder-orbit"
@@ -93,6 +100,15 @@ function VaultFolderArt() {
         stroke="url(#vault-folder-edge)"
         strokeWidth="1.2"
         transform="rotate(-12 232 182)"
+      />
+
+      <path
+        className="vault-folder-back"
+        d="M112 108 L182 108 L202 126 L348 126 Q364 126 366 142 L352 226 Q349 242 332 242 L130 242 Q114 242 111 226 L98 142 Q96 126 112 126 Z"
+        fill="#0a2419"
+        stroke="url(#vault-folder-edge)"
+        strokeOpacity="0.35"
+        strokeWidth="1.2"
       />
 
       <g className="vault-folder-body">
@@ -107,6 +123,8 @@ function VaultFolderArt() {
           fill="rgba(46, 227, 154, 0.06)"
         />
       </g>
+
+      <circle className="vault-arrow-glow" cx="206" cy="198" r="46" fill="url(#vault-folder-halo)" />
 
       <g className="vault-folder-arrow">
         <path d="M206 172 L206 224" />

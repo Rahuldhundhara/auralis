@@ -13,7 +13,8 @@
   border: 1px solid rgba(46, 227, 154, 0.3);
   border-radius: 24px;
   background:
-    radial-gradient(58% 120% at 74% 4%, rgba(46, 227, 154, 0.17), transparent 62%),
+    radial-gradient(38% 82% at 80% 48%, rgba(46, 227, 154, 0.16), transparent 72%),
+    radial-gradient(58% 120% at 74% 4%, rgba(46, 227, 154, 0.13), transparent 62%),
     radial-gradient(42% 90% at 92% 100%, rgba(22, 120, 82, 0.2), transparent 70%),
     linear-gradient(105deg, #06120e 0%, #071a14 46%, #050d0b 100%);
   box-shadow:
@@ -76,8 +77,17 @@
   filter: drop-shadow(0 18px 36px rgba(0, 0, 0, 0.45));
 }
 
+.vault-page .vault-folder-halo,
+.vault-page .vault-arrow-glow {
+  pointer-events: none;
+}
+
 .vault-page .vault-folder-orbit {
-  opacity: 0.7;
+  opacity: 0.78;
+}
+
+.vault-page .vault-folder-back {
+  opacity: 0.55;
 }
 
 .vault-page .vault-folder-body path {
@@ -111,38 +121,39 @@
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  color: #59f0b5;
-  font-size: 10px;
+  color: #6cf6bc;
+  font-size: 10.5px;
   font-weight: 700;
-  letter-spacing: 0.2em;
+  letter-spacing: 0.24em;
   text-transform: uppercase;
 }
 
 .vault-page .vault-title {
-  margin: 13px 0 9px;
+  margin: 14px 0 10px;
   color: #ffffff;
   font-family: var(--font-display);
-  font-size: clamp(40px, 4vw, 58px);
+  font-size: clamp(44px, 4.5vw, 64px);
   font-weight: 800;
-  letter-spacing: -0.05em;
-  line-height: 1.02;
-  text-shadow: 0 4px 26px rgba(0, 0, 0, 0.5);
+  letter-spacing: -0.055em;
+  line-height: 1;
+  text-shadow: 0 6px 30px rgba(0, 0, 0, 0.55);
 }
 
 .vault-page .vault-title span {
-  background: linear-gradient(115deg, #a0ffd9 0%, #4ff0ad 55%, #1cc887 100%);
+  background: linear-gradient(115deg, #b8ffe2 0%, #5cf5b2 48%, #20c887 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
   font-style: normal;
   text-shadow: none;
+  filter: drop-shadow(0 0 20px rgba(46, 227, 154, 0.32));
 }
 
 .vault-page .vault-subtitle {
-  margin: 0 0 26px;
-  color: #adbcb4;
-  font-size: 15px;
-  line-height: 1.4;
+  margin: 0 0 28px;
+  color: #bdccc4;
+  font-size: 15.5px;
+  line-height: 1.45;
 }
 
 .vault-page .vault-actions {
@@ -159,6 +170,11 @@
   border-radius: 999px;
   font-size: 13px;
   font-weight: 600;
+  transition: transform 160ms ease, background 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.vault-page .vault-actions .btn:hover:not(:disabled) {
+  transform: translateY(-1px);
 }
 
 .vault-page .vault-actions .btn svg {
