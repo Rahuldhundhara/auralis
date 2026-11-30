@@ -33,6 +33,8 @@ import { VaultPage } from './pages/Vault';
 import { HistoryPage } from './pages/History';
 import { LocalPlaylistPage } from './pages/LocalPlaylist';
 import { SettingsPage } from './pages/Settings';
+import { AuthPage } from './pages/Auth';
+import { useAuthStore } from './stores/auth';
 
 /* ------------------------------------------------------------------ */
 /* Error boundary                                                      */
@@ -175,8 +177,14 @@ export default function App() {
   const [splashDone, setSplashDone] = useState(false);
   const onboardingCompleted = useAppStore((state) => state.settings.personalization.onboardingCompleted);
   const onboardingOpen = useUiStore((state) => state.onboardingOpen);
+  const authInitializing = useAuthStore((state) => state.initializing);
+  const authUser = useAuthStore((state) => state.user);
+  const authConfigured = useAuthStore((state) => state.configured);
+  const subscribeAuth = useAuthStore((state) => state.subscribe);
   const postSplash = ready && splashDone;
-  const showApp = postSplash && onboardingCompleted;
+  const showApp = postSplash && Boolean(authUser) && onboardingCompleted;
+
+  useEffect(() => subscribeAuth(), [subscribeAuth]);
 
   useEffect(() => {
     if (!isKeepAliveRoute(route)) return;
@@ -288,7 +296,11 @@ export default function App() {
   return (
     <div className="app-shell">
       <TitleBar />
-      {showApp ? (
+      {authInitializing || !postSplash ? (
+        <Splash />
+      ) : !authConfigured || !authUser ? (
+        <AuthPage />
+      ) : showApp ? (
         <div className="app-body">
           <Sidebar />
           <div className="main-frame">
@@ -319,10 +331,8 @@ export default function App() {
             </main>
           </div>
         </div>
-      ) : postSplash ? (
-        <Onboarding onComplete={() => useUiStore.getState().closeOnboarding()} editing={onboardingCompleted} />
       ) : (
-        <Splash />
+        <Onboarding onComplete={() => useUiStore.getState().closeOnboarding()} editing={onboardingCompleted} />
       )}
       {showApp && onboardingOpen ? (
         <Onboarding onComplete={() => useUiStore.getState().closeOnboarding()} editing />

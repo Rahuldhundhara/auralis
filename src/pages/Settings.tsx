@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import type { LastFmState, Settings, ThemeMode } from '@shared/types';
 import { useAppStore } from '../stores/app';
+import { useAuthStore } from '../stores/auth';
 import { useNavStore, type SettingsTab } from '../stores/nav';
 import { confirmDialog, toast, useUiStore } from '../stores/ui';
 import { formatBytes, formatDate } from '../lib/format';
@@ -809,7 +810,22 @@ function AccountTab() {
   const clearSession = useAppStore((state) => state.clearSession);
   const library = useAppStore((state) => state.library);
   const openDialog = useUiStore((state) => state.openDialog);
+  const authProfile = useAuthStore((state) => state.profile);
+  const firebaseLogout = useAuthStore((state) => state.logout);
   const [busy, setBusy] = useState(false);
+
+  const logoutFirebase = () => {
+    confirmDialog({
+      title: 'Log out of Auralis?',
+      message: 'Your local downloads stay on this PC. Your synced library will reappear when you sign in again.',
+      confirmLabel: 'Log out',
+      danger: true,
+      onConfirm: async () => {
+        await firebaseLogout();
+        toast('Logged out.', 'success');
+      },
+    });
+  };
 
   const signIn = async () => {
     setBusy(true);
@@ -836,6 +852,32 @@ function AccountTab() {
 
   return (
     <>
+      <SettingsCard title="Your Auralis account" description="Synced with Firebase Authentication." icon={<UserRound size={19} />}>
+        {authProfile ? (
+          <div className="account-card">
+            {authProfile.photoURL ? (
+              <Artwork src={authProfile.photoURL} alt={authProfile.name} round className="account-card-avatar" />
+            ) : (
+              <span className="account-card-avatar account-card-fallback">
+                <UserRound size={30} />
+              </span>
+            )}
+            <div className="account-card-copy">
+              <span className="eyebrow">Auralis account</span>
+              <h2>{authProfile.name}</h2>
+              <p>{authProfile.email || authProfile.provider}</p>
+            </div>
+            <div className="account-card-actions">
+              <Button variant="ghost" size="sm" icon={<LogOut size={15} />} onClick={logoutFirebase}>
+                Log out
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <p className="settings-footnote">You are not signed in to an Auralis account.</p>
+        )}
+      </SettingsCard>
+
       <SettingsCard title="YouTube Music" description="Auralis signs in with a private Google window and stores only the cookies it needs." icon={<CirclePlay size={19} />}>
         {session.hasCookies ? (
           <div className="account-card">
