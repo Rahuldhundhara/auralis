@@ -22,6 +22,8 @@ import { MobileNav } from './components/MobileNav';
 import { PlayerBar } from './components/PlayerBar';
 import { QueuePanel } from './components/QueuePanel';
 import { NowPlaying } from './components/NowPlaying';
+import { AuthPage } from './components/AuthPage';
+import { useAuthStore } from './stores/auth';
 import { DialogHost } from './components/Dialogs';
 import { HomePage } from './pages/Home';
 import { ExplorePage } from './pages/Explore';
@@ -176,14 +178,17 @@ export default function App() {
   const startApplied = useRef(false);
   const key = routeKey(route);
   const onboardingComplete = useAppStore((state) => state.settings.onboardingComplete);
-  const gate: 'taste' | null = isAndroidShell && ready && !onboardingComplete ? 'taste' : null;
+  const authStatus = useAuthStore((state) => state.status);
+  const gate: 'taste' | null =
+    authStatus === 'signedIn' && isAndroidShell && ready && !onboardingComplete ? 'taste' : null;
   const gateRef = useRef(false);
-  gateRef.current = gate !== null;
+  gateRef.current = gate !== null || authStatus !== 'signedIn';
 
   useEffect(() => {
     let cancelled = false;
     void (async () => {
       await useAppStore.getState().init();
+      await useAuthStore.getState().init();
       if (!cancelled) usePlayerStore.getState().init();
     })();
 
@@ -285,6 +290,24 @@ export default function App() {
     }, 90);
     return () => window.clearTimeout(timer);
   }, [key]);
+
+  if (authStatus === 'checking') {
+    return (
+      <div className="app-shell is-onboarding">
+        <Splash />
+        <Toasts />
+      </div>
+    );
+  }
+
+  if (authStatus === 'signedOut') {
+    return (
+      <div className="app-shell is-onboarding">
+        <AuthPage />
+        <Toasts />
+      </div>
+    );
+  }
 
   if (gate) {
     return (

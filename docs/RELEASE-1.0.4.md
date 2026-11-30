@@ -12,6 +12,19 @@ polish pass that shipped in the published artifacts.
 
 ## What's new
 
+### Private account (Firebase, free Spark plan)
+
+- A **Splash → Login/Signup → Home** gate now opens the app. Email/password and
+  Google sign-in are backed by the project's own Firebase Auth; no YouTube
+  dependency for the app account.
+- Signup saves `name`, `email`, `uid` and `createdAt` in the Firestore
+  `users/{uid}` collection. Session persistence means the app opens straight
+  to Home on later launches; logout is in Settings → Account.
+- Validation covers email format, 6-character minimum password and matching
+  confirmation, with errors shown in the compact toast.
+- Firebase Console + `google-services.json` setup is documented in
+  [docs/FIREBASE-SETUP.md](FIREBASE-SETUP.md).
+
 ### Android taste setup
 
 - First launch opens a two-step taste setup directly — there is **no forced
@@ -304,6 +317,10 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
 - Download flow verified: completion toast reads "Downloaded … Available in
   Downloads." with no file action; Downloads page contains no path or folder
   buttons and no show-in-folder entries in the row menu.
+- Firebase auth verified end to end: signup created a Firebase Auth user and a
+  Firestore `users/{uid}` doc, login succeeded, logout returned to Login, and a
+  force-stop/restart went straight to Home. Validation toasts and both auth
+  screens were checked on the emulator. Test account was removed afterwards.
 - Signed release APK/AAB rebuilt from the final sources: `versionCode=10004`,
   `versionName=1.0.4`, `package=com.auralis.music`, certificate unchanged.
 - Real screenshots are in [docs/screenshots](screenshots).
@@ -326,8 +343,8 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `Auralis-1.0.4-android.apk` | 105308767 | `B5520707BB0C9DDEFBFE26951558CB116E7921FFB2F942168167C71E6B9EE295` |
-| `Auralis-1.0.4-android.aab` | 104886769 | `8EF640A1D734C7A4FB7FDE30ECFD8F8491EB23FFA87AC8C9B79EB34BF37147F6` |
+| `Auralis-1.0.4-android.apk` | 105416260 | `E839EADCDAF2F7119FFE71D2553AC40B23A0EEBCE2484D7741A94543899532C1` |
+| `Auralis-1.0.4-android.aab` | 104994351 | `5E7E783287227D2DF5411904F88F2BD74AE7C8852DDEE8A7C860B3F9B2009F6F` |
 
 The APK is signed with the existing Auralis release key
 (certificate SHA-256 `5ce12bd4bc70bca6e7f1bf455b597ddebd1da7499c079dde354b02765264b875`)
@@ -359,3 +376,5 @@ and `aapt` reports `versionCode=10004`, `versionName=1.0.4`,
 20. [Download icon with circular progress](screenshots/1.0.4-21-download-progress.png)
 21. [Spotify playlist copied into Auralis](screenshots/1.0.4-22-spotify-import.png)
 22. [Compact bottom-centre toast](screenshots/1.0.4-23-toast.png)
+23. [Login screen](screenshots/1.0.4-24-login.png)
+24. [Signup screen](screenshots/1.0.4-25-signup.png)

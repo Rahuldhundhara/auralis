@@ -1,0 +1,28 @@
+{
+  "project_info": {
+    "project_number": "883821121712",
+    "project_id": "auralis-b8a45",
+    "storage_bucket": "auralis-b8a45.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:883821121712:android:f9aa7e1b661bdae30feb75",
+        "android_client_info": {
+          "package_name": "com.auralis.music"
+        }
+      },
+      "api_key": [
+        {
+          "current_key": "AIzaSyB5XxNR5mSlZX_A234yYNUUInZ_Xdy6p08"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -1,0 +1,221 @@
+/* ==========================================================================
+   Auralis account screens — dark, Spotify-like, using the app theme
+   ========================================================================== */
+
+.auth-page {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  display: grid;
+  overflow-y: auto;
+  place-items: center;
+  padding: 24px 18px calc(24px + env(safe-area-inset-bottom));
+  background: radial-gradient(120% 90% at 50% -10%, rgba(var(--accent-rgb), 0.18), transparent 58%), var(--bg);
+}
+
+.auth-glow {
+  position: absolute;
+  top: -120px;
+  left: 50%;
+  width: 420px;
+  height: 420px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(var(--accent-rgb), 0.22), transparent 68%);
+  filter: blur(30px);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.auth-card {
+  position: relative;
+  width: min(400px, 100%);
+  padding: 26px 24px 20px;
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: linear-gradient(165deg, var(--surface), var(--bg-elevated));
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
+}
+
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 26px;
+}
+
+.auth-brand img {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+}
+
+.auth-brand div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.auth-brand strong {
+  font-size: 16px;
+  letter-spacing: 0.12em;
+}
+
+.auth-brand span {
+  color: var(--accent);
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 0.16em;
+}
+
+.auth-heading {
+  position: relative;
+  margin-bottom: 22px;
+}
+
+.auth-heading h1 {
+  margin: 0;
+  font-size: 27px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+
+.auth-heading p {
+  margin: 6px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.auth-back {
+  position: absolute;
+  top: 2px;
+  right: 0;
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  color: var(--text-secondary);
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.auth-field > span:first-child {
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.auth-input-wrap {
+  display: flex;
+  height: 44px;
+  align-items: center;
+  gap: 9px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: rgba(var(--bg-rgb), 0.55);
+  color: var(--faint);
+}
+
+.auth-input-wrap:focus-within {
+  border-color: rgba(var(--accent-rgb), 0.6);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.12);
+}
+
+.auth-input-wrap input {
+  width: 100%;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  outline: none;
+}
+
+.auth-eye {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  place-items: center;
+  border-radius: 8px;
+  color: var(--faint);
+}
+
+.auth-submit {
+  width: 100%;
+  height: 46px;
+  margin-top: 3px;
+  border-radius: 12px;
+  font-weight: 750;
+}
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--faint);
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  height: 1px;
+  flex: 1;
+  background: var(--divider);
+  content: '';
+}
+
+.auth-google {
+  width: 100%;
+  height: 44px;
+  border-radius: 12px;
+  font-size: 12px;
+}
+
+.auth-google-mark {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  place-items: center;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #4285f4, #34a853 45%, #fbbc05 70%, #ea4335);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.auth-links {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.auth-links button {
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 650;
+}
+
+.auth-footnote {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 18px 0 0;
+  color: var(--faint);
+  font-size: 9.5px;
+  text-align: center;
+}

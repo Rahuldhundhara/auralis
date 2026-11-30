@@ -35,6 +35,7 @@ import {
 } from 'lucide-react';
 import type { LastFmState, Settings, ThemeMode } from '@shared/types';
 import { useAppStore } from '../stores/app';
+import { useAuthStore } from '../stores/auth';
 import { useNavStore, type SettingsTab } from '../stores/nav';
 import { confirmDialog, toast, useUiStore } from '../stores/ui';
 import { formatBytes, formatDate } from '../lib/format';
@@ -1033,7 +1034,19 @@ function AccountTab() {
   const clearSession = useAppStore((state) => state.clearSession);
   const library = useAppStore((state) => state.library);
   const openDialog = useUiStore((state) => state.openDialog);
+  const authUser = useAuthStore((state) => state.user);
+  const authLogout = useAuthStore((state) => state.logout);
   const [busy, setBusy] = useState(false);
+
+  const logoutAuralis = () => {
+    confirmDialog({
+      title: 'Log out of Auralis?',
+      message: 'Your library, playlists and downloads stay on this device. Sign in again to continue.',
+      confirmLabel: 'Log out',
+      danger: true,
+      onConfirm: () => void authLogout(),
+    });
+  };
 
   const signIn = async () => {
     setBusy(true);
@@ -1060,6 +1073,24 @@ function AccountTab() {
 
   return (
     <>
+      <SettingsCard title="Your Auralis account" description="Your personal account for this app." icon={<UserRound size={19} />}>
+        <div className="account-card">
+          <span className="account-card-avatar account-card-fallback">
+            <UserRound size={26} />
+          </span>
+          <div className="account-card-copy">
+            <span className="eyebrow">Signed in as</span>
+            <h2>{authUser?.name || 'Listener'}</h2>
+            <p>{authUser?.email || 'No email on this account'}</p>
+          </div>
+          <div className="account-card-actions">
+            <Button variant="ghost" size="sm" icon={<LogOut size={15} />} onClick={logoutAuralis}>
+              Log out
+            </Button>
+          </div>
+        </div>
+      </SettingsCard>
+
       <SettingsCard title="YouTube Music" description="Auralis signs in with a private Google window and stores only the cookies it needs." icon={<CirclePlay size={19} />}>
         {session.hasCookies ? (
           <div className="account-card">

@@ -15,6 +15,14 @@ fs.rmSync(target, { recursive: true, force: true });
 fs.mkdirSync(target, { recursive: true });
 fs.cpSync(dist, target, { recursive: true });
 
+// The WebView needs the Firebase web config at runtime. It is derived from the
+// same google-services.json the Android app uses, so there is only one file to
+// maintain. Not every build (Windows/desktop) has this file.
+const googleServices = path.join(root, 'android', 'app', 'google-services.json');
+if (fs.existsSync(googleServices)) {
+  fs.copyFileSync(googleServices, path.join(target, 'google-services.json'));
+}
+
 await build({
   entryPoints: [path.join(root, 'src', 'android', 'api-entry.ts')],
   outfile: path.join(target, 'android-api.js'),

@@ -51,6 +51,7 @@ import androidx.core.view.WindowInsetsControllerCompat;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.io.InputStream;
 import java.util.ArrayList;
 
 public class MainActivity extends AppCompatActivity {
@@ -699,6 +700,44 @@ public class MainActivity extends AppCompatActivity {
         @android.webkit.JavascriptInterface
         public String downloadsDir() {
             return YtDlpManager.get(MainActivity.this).downloadsDir().getAbsolutePath();
+        }
+
+        /**
+         * Firebase Web SDK config derived from the app's google-services.json.
+         * The renderer needs the apiKey/projectId to initialise Auth and Firestore;
+         * keeping one source of truth avoids a second hand-maintained config file.
+         */
+        @android.webkit.JavascriptInterface
+        public String firebaseConfig() {
+            try (InputStream stream = getAssets().open("www/google-services.json")) {
+                java.io.ByteArrayOutputStream buffer = new java.io.ByteArrayOutputStream();
+                byte[] chunk = new byte[8192];
+                int read;
+                while ((read = stream.read(chunk)) > 0) buffer.write(chunk, 0, read);
+                JSONObject root = new JSONObject(buffer.toString("UTF-8"));
+                JSONObject info = root.optJSONObject("project_info");
+                String projectId = info == null ? "" : info.optString("project_id", "");
+                org.json.JSONArray clients = root.optJSONArray("client");
+                JSONObject client = clients == null || clients.length() == 0 ? null : clients.optJSONObject(0);
+                org.json.JSONArray apiKeys = client == null ? null : client.optJSONArray("api_key");
+                JSONObject apiKeyObject = apiKeys == null || apiKeys.length() == 0 ? null : apiKeys.optJSONObject(0);
+                JSONObject clientInfo = client == null ? null : client.optJSONObject("client_info");
+                String apiKey = apiKeyObject == null ? "" : apiKeyObject.optString("current_key", "");
+                String appId = clientInfo == null ? "" : clientInfo.optString("mobilesdk_app_id", "");
+                if (apiKey.isEmpty() || projectId.isEmpty()) return "";
+                JSONObject config = new JSONObject();
+                config.put("apiKey", apiKey);
+                config.put("authDomain", projectId + ".firebaseapp.com");
+                config.put("projectId", projectId);
+                config.put("storageBucket", info.optString("storage_bucket", projectId + ".appspot.com"));
+                config.put("messagingSenderId", info.optString("project_number", ""));
+                config.put("appId", appId);
+                config.put("databaseURL", info.optString("firebase_url", ""));
+                return config.toString();
+            } catch (Throwable error) {
+                Log.w(TAG, "firebaseConfig failed", error);
+                return "";
+            }
         }
 
         @android.webkit.JavascriptInterface
