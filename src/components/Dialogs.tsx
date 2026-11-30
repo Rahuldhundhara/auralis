@@ -34,13 +34,14 @@ function CreatePlaylistDialog({ track, onClose }: { track?: import('@shared/type
   const navigate = useNavStore((state) => state.navigate);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [cover, setCover] = useState('');
   const [busy, setBusy] = useState(false);
 
   const submit = async () => {
     if (!name.trim() || busy) return;
     setBusy(true);
     try {
-      const playlist = await createPlaylist(name.trim(), description.trim());
+      const playlist = await createPlaylist(name.trim(), description.trim(), cover.trim() || undefined);
       if (track) await addToPlaylist(playlist.id, track);
       toast(track ? `Created “${playlist.name}” and added the song.` : `Created “${playlist.name}”.`, 'success');
       navigate({ page: 'local', id: playlist.id });
@@ -77,6 +78,10 @@ function CreatePlaylistDialog({ track, onClose }: { track?: import('@shared/type
         <label className="field">
           <span>Description</span>
           <textarea value={description} maxLength={500} rows={3} onChange={(event) => setDescription(event.target.value)} placeholder="What is this playlist for?" />
+        </label>
+        <label className="field">
+          <span>Cover image URL (optional)</span>
+          <input value={cover} onChange={(event) => setCover(event.target.value)} placeholder="https://…" />
         </label>
       </div>
     </Modal>

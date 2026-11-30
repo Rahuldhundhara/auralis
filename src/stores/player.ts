@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { Settings, Track } from '@shared/types';
 import { useAppStore } from './app';
 import { useUiStore } from './ui';
+import { useCloudStore } from './cloud';
 import { isTypingTarget, safeJson, shuffleArray } from '../lib/format';
 import { curateRadioTracks, tasteProfile } from '../lib/taste';
 
@@ -96,6 +97,9 @@ let loadToken = 0;
 let pendingSeek = 0;
 let recorded = false;
 let playbackStartedAt = 0;
+let cloudPlayStartedAt = 0;
+let cloudHistoryRecorded = false;
+let cloudRecentRecorded = false;
 let lastPositionUpdate = 0;
 let lastPersist = 0;
 let persistTimer: number | undefined;
@@ -440,8 +444,16 @@ function attachAudioListeners() {
       updatePositionState();
     }
     if (Date.now() - lastPersist > 15000) schedulePersist();
+
+    // Cloud history: count only real listening time past five seconds.
+    const track = state.current;
+    if (track && position >= 5 && !cloudHistoryRecorded) {
+      cloudHistoryRecorded = true;
+      void useCloudStore.getState().recordHistory(track).catch(() => undefined);
+    }
   });
   audio.addEventListener('play', () => {
+    cloudPlayStartedAt = Date.now();
     usePlayerStore.setState({ playing: true, buffering: false, error: undefined });
     updateMediaSession(usePlayerStore.getState().current, true);
     notifyDiscord();
@@ -638,6 +650,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     const token = loadToken;
     recorded = false;
     playbackStartedAt = Date.now();
+    cloudPlayStartedAt = 0;
+    cloudHistoryRecorded = false;
+    cloudRecentRecorded = false;
     pendingSeek = startAt;
     el.pause();
     set({
@@ -653,6 +668,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     updateMediaSession(track, false);
     schedulePersist();
     useAppStore.getState().addRecent(track).catch(() => {});
+    if (!cloudRecentRecorded) {
+      cloudRecentRecorded = true;
+      void useCloudStore.getState().recordRecent(track).catch(() => undefined);
+    }
     const settings = useAppStore.getState().settings;
     if (settings.lastfm.enabled && settings.lastfm.nowPlaying && settings.lastfm.sessionKey) {
       window.auralis.lastfm.nowPlaying(track).catch(() => {});
@@ -1066,7 +1085,13 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     },
 
     next: (fromEnded = false) => {
-      if (!fromEnded) finalizePlayback(false);
+      if (!fromEnded) {
+        const skipped = get().current;
+        if (skipped && cloudPlayStartedAt && Date.now() - cloudPlayStartedAt < 3000) {
+          void useCloudStore.getState().recordSkipped(skipped).catch(() => undefined);
+        }
+        finalizePlayback(false);
+      }
       const state = get();
       if (!state.queue.length) return;
       if (state.index + 1 < state.queue.length) {

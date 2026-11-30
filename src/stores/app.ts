@@ -11,6 +11,7 @@ import type {
   Track,
 } from '@shared/types';
 import { toast } from './ui';
+import { useCloudStore } from './cloud';
 
 interface AppState {
   ready: boolean;
@@ -29,7 +30,7 @@ interface AppState {
   isLiked: (trackId: string) => boolean;
   addRecent: (track: Track) => Promise<void>;
   recordEvent: (track: Track, completed: boolean) => Promise<void>;
-  createPlaylist: (name: string, description?: string) => Promise<LocalPlaylist>;
+  createPlaylist: (name: string, description?: string, cover?: string) => Promise<LocalPlaylist>;
   importPlaylist: (
     name: string,
     tracks: Track[],
@@ -154,6 +155,7 @@ export function applyAppearance(settings: Settings) {
 
 let initialized = false;
 let eventsBound = false;
+let cloudMirrorBound = false;
 let systemThemeListener: (() => void) | null = null;
 
 export const useAppStore = create<AppState>((set, get) => ({
@@ -184,6 +186,16 @@ export const useAppStore = create<AppState>((set, get) => ({
 
     set({ settings, library, session, appInfo, ready: true });
     applyAppearance(settings);
+
+    if (!cloudMirrorBound) {
+      cloudMirrorBound = true;
+      useCloudStore.subscribe((cloud) => {
+        if (!cloud.uid) return;
+        set((state) => ({
+          library: { ...state.library, liked: cloud.liked },
+        }));
+      });
+    }
 
     if (settings.sidebarCollapsed) {
       const { useUiStore } = await import('./ui');
@@ -278,14 +290,17 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (get().isLiked(track.id)) return;
     const library = await window.auralis.library.like(track);
     set({ library });
+    void useCloudStore.getState().setLike(track, true).catch(() => undefined);
     if (get().settings.lastfm.enabled && get().settings.lastfm.sessionKey) {
       window.auralis.lastfm.love(track, true).catch(() => {});
     }
   },
 
   unlikeTrack: async (trackId) => {
+    const existing = get().library.liked.find((item) => item.id === trackId) || get().library.recent.find((item) => item.id === trackId);
     const library = await window.auralis.library.unlike(trackId);
     set({ library });
+    if (existing) void useCloudStore.getState().setLike(existing, false).catch(() => undefined);
   },
 
   toggleLike: async (track) => {
@@ -314,11 +329,13 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ library });
   },
 
-  createPlaylist: async (name, description) => {
+  createPlaylist: async (name, description, cover) => {
     const playlist = await window.auralis.library.createPlaylist(name, description);
+    if (cover) playlist.cover = cover;
     set((state) => ({
       library: { ...state.library, playlists: [playlist, ...state.library.playlists.filter((item) => item.id !== playlist.id)] },
     }));
+    void useCloudStore.getState().createPlaylist(name, cover, description, playlist.id).catch(() => undefined);
     return playlist;
   },
 
@@ -357,6 +374,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   deletePlaylist: async (id) => {
     const library = await window.auralis.library.deletePlaylist(id);
     set({ library });
+    void useCloudStore.getState().deletePlaylist(id).catch(() => undefined);
   },
 
   addToPlaylist: async (id, track) => {
@@ -367,6 +385,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         playlists: state.library.playlists.map((item) => (item.id === id ? playlist : item)),
       },
     }));
+    void useCloudStore.getState().addToPlaylist(id, track).catch(() => undefined);
     return playlist;
   },
 
@@ -378,6 +397,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         playlists: state.library.playlists.map((item) => (item.id === id ? playlist : item)),
       },
     }));
+    void useCloudStore.getState().removeFromPlaylist(id, trackId).catch(() => undefined);
   },
 
   reorderPlaylist: async (id, from, to) => {

@@ -4,6 +4,7 @@ import type { Card, Shelf as ShelfType, Track } from '@shared/types';
 import { useAppStore } from '../stores/app';
 import { useNavStore } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
+import { useCloudStore } from '../stores/cloud';
 import { toast, useUiStore } from '../stores/ui';
 import { formatDuration, shuffleArray } from '../lib/format';
 import { THOUGHT_INTERVAL_MS, heroThought, thoughtBucket, type HeroThought } from '../lib/heroThought';
@@ -215,10 +216,13 @@ function MadeForYou() {
 
 /** Jump Back In: the last handful of real plays, refreshed from the library. */
 function QuickAccess() {
-  const recentAll = useAppStore((state) => state.library.recent);
+  const localRecent = useAppStore((state) => state.library.recent);
+  const cloudRecent = useCloudStore((state) => state.recent);
+  const cloudUid = useCloudStore((state) => state.uid);
   const refreshLibrary = useAppStore((state) => state.refreshLibrary);
   const navigate = useNavStore((state) => state.navigate);
   const [refreshing, setRefreshing] = useState(false);
+  const recentAll = cloudUid && cloudRecent.length ? cloudRecent : localRecent;
   const recent = recentAll.slice(0, 6);
 
   if (!recent.length) return null;
@@ -239,7 +243,7 @@ function QuickAccess() {
       <div className="section-heading quick-heading">
         <div className="quick-heading-copy">
           <div className="quick-title-row">
-            <h2>Jump back in</h2>
+            <h2>Recently played</h2>
             <span className="quick-chip">Recent</span>
           </div>
         </div>

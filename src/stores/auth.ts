@@ -18,6 +18,7 @@ import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
 import { isAndroidShell } from '../lib/platform';
 import { toast } from './ui';
+import { useCloudStore } from './cloud';
 
 export interface FirebaseProfile {
   uid: string;
@@ -135,6 +136,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           ready: true,
           busy: false,
         });
+        useCloudStore.getState().connect(next?.uid || null);
         if (next) void ensureProfile(next).catch(() => undefined);
       },
       () => {
@@ -344,6 +346,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ busy: true });
     try {
       await signOut(auth);
+      useCloudStore.getState().connect(null);
       set({ user: null, emailVerified: false, busy: false, mode: 'login' });
       toast('Signed out.', 'info');
     } catch (error) {

@@ -22,7 +22,7 @@ export type Route =
   | { page: 'podcast'; id: string }
   | { page: 'podcasts' }
   | { page: 'browse'; id?: string; params?: string; title?: string }
-  | { page: 'library'; tab?: 'playlists' | 'songs' | 'albums' | 'artists' | 'downloads' | 'recent' }
+  | { page: 'library'; tab?: 'playlists' | 'songs' | 'history' | 'albums' | 'artists' | 'downloads' | 'recent' }
   | { page: 'liked' }
   | { page: 'recent' }
   | { page: 'downloads' }
