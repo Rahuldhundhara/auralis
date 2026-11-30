@@ -112,7 +112,7 @@ export function LikedPage() {
         <EmptyState
           icon={<Heart size={28} />}
           title="Songs you like will live here"
-          message="Tap the heart on any track, or press L while a song is playing. Your likes sync with YouTube Music when signed in."
+          message="Tap the heart on any track, or press L while a song is playing. Your likes sync with your Auralis account."
           action={
             <Button variant="primary" onClick={() => navigate({ page: 'explore' })}>
               Discover music

@@ -7,7 +7,6 @@ import type {
   LibraryData,
   LocalPlaylist,
   PlaylistImportResult,
-  SessionState,
   Settings,
   Track,
 } from '@shared/types';
@@ -18,11 +17,9 @@ interface AppState {
   ready: boolean;
   settings: Settings;
   library: LibraryData;
-  session: SessionState;
   appInfo?: AppInfo;
   init: () => Promise<void>;
   refreshLibrary: () => Promise<void>;
-  refreshSession: () => Promise<void>;
   updateSettings: (patch: Partial<Settings>) => Promise<void>;
   resetSettings: () => Promise<void>;
   toggleLike: (track: Track) => Promise<boolean>;
@@ -49,9 +46,6 @@ interface AppState {
   downloadTrack: (track: Track) => Promise<void>;
   removeDownload: (id: string, deleteFile?: boolean) => Promise<void>;
   clearDownloads: (deleteFiles?: boolean) => Promise<void>;
-  login: () => Promise<SessionState>;
-  setCookies: (cookie: string) => Promise<SessionState>;
-  clearSession: () => Promise<SessionState>;
 }
 
 const EMPTY_SETTINGS: Settings = {
@@ -116,8 +110,6 @@ const EMPTY_LIBRARY: LibraryData = {
   searchHistory: [],
 };
 
-const EMPTY_SESSION: SessionState = { hasCookies: false, authUser: '0' };
-
 function resolvedTheme(theme: Settings['theme']): 'dark' | 'light' | 'black' {
   if (theme === 'system') {
     return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
@@ -153,20 +145,18 @@ export const useAppStore = create<AppState>((set, get) => ({
   ready: false,
   settings: EMPTY_SETTINGS,
   library: EMPTY_LIBRARY,
-  session: EMPTY_SESSION,
   appInfo: undefined,
 
   init: async () => {
     if (initialized) return;
     initialized = true;
     try {
-      const [settings, library, session, appInfo] = await Promise.all([
+      const [settings, library, appInfo] = await Promise.all([
         window.auralis.settings.get(),
         window.auralis.library.get(),
-        window.auralis.yt.session(),
         window.auralis.app.info(),
       ]);
-      set({ settings, library, session, appInfo, ready: true });
+      set({ settings, library, appInfo, ready: true });
       applyAppearance(settings);
       if (settings.sidebarCollapsed) {
         const { useUiStore } = await import('./ui');
@@ -183,7 +173,6 @@ export const useAppStore = create<AppState>((set, get) => ({
         applyAppearance(next);
       });
       window.auralis.events.onLibraryChange((next) => set({ library: next }));
-      window.auralis.events.onSessionChange((next) => set({ session: next }));
       window.auralis.events.onDownloadProgress((progress: DownloadProgress) => {
         const known = get().library.downloads.some((item) => item.id === progress.id);
         if (!known) void get().refreshLibrary();
@@ -215,11 +204,6 @@ export const useAppStore = create<AppState>((set, get) => ({
   refreshLibrary: async () => {
     const library = await window.auralis.library.get();
     set({ library });
-  },
-
-  refreshSession: async () => {
-    const session = await window.auralis.yt.session();
-    set({ session });
   },
 
   updateSettings: async (patch) => {
@@ -259,9 +243,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     const library = await window.auralis.library.like(track);
     set({ library });
     void useCloudStore.getState().setLike(track, true).catch(() => {});
-    if (get().session.hasCookies) {
-      window.auralis.yt.rate(track.id, 'like').catch(() => {});
-    }
     if (get().settings.lastfm.enabled && get().settings.lastfm.sessionKey) {
       window.auralis.lastfm.love(track, true).catch(() => {});
     }
@@ -272,9 +253,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     const library = await window.auralis.library.unlike(trackId);
     set({ library });
     if (removed) void useCloudStore.getState().setLike(removed, false).catch(() => {});
-    if (get().session.hasCookies) {
-      window.auralis.yt.rate(trackId, 'none').catch(() => {});
-    }
   },
 
   toggleLike: async (track) => {
@@ -440,27 +418,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     set((state) => ({ library: { ...state.library, downloads } }));
   },
 
-  login: async () => {
-    const session = await window.auralis.yt.login();
-    set({ session });
-    if (session.hasCookies) toast('Signed in to YouTube Music.', 'success');
-    return session;
-  },
-
-  setCookies: async (cookie) => {
-    const session = await window.auralis.yt.setCookies(cookie);
-    set({ session });
-    if (session.hasCookies) toast('Cookie added. You are signed in.', 'success');
-    else toast('No valid cookies found in that text.', 'error');
-    return session;
-  },
-
-  clearSession: async () => {
-    const session = await window.auralis.yt.clearSession();
-    set({ session });
-    toast('Signed out of YouTube Music.');
-    return session;
-  },
 }));
 
 export type DownloadState =

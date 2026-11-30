@@ -19,10 +19,9 @@ export type Route =
   | { page: 'podcast'; id: string }
   | { page: 'podcasts' }
   | { page: 'browse'; id?: string; params?: string; title?: string }
-  | { page: 'library'; tab?: 'playlists' | 'songs' | 'albums' | 'artists' | 'youtube' | 'history' | 'cloud-playlists' | 'recently' }
+  | { page: 'library'; tab?: 'playlists' | 'songs' | 'albums' | 'artists' | 'history' | 'cloud-playlists' | 'recently' }
   | { page: 'liked' }
   | { page: 'vault' }
-  | { page: 'history' }
   | { page: 'local'; id: string }
   | { page: 'settings'; tab?: SettingsTab };
 

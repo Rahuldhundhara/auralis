@@ -15,7 +15,6 @@ import type {
   RecognizeResult,
   SearchResults,
   SearchSuggestion,
-  SessionState,
   Settings,
   StreamInfo,
   Track,
@@ -77,10 +76,6 @@ export interface AuralisApi {
     clearDownloads(deleteFiles?: boolean): Promise<DownloadItem[]>;
   };
   yt: {
-    session(): Promise<SessionState>;
-    login(): Promise<SessionState>;
-    setCookies(cookie: string): Promise<SessionState>;
-    clearSession(): Promise<SessionState>;
     home(continuation?: string): Promise<BrowsePage>;
     explore(): Promise<BrowsePage>;
     charts(country?: string): Promise<BrowsePage>;
@@ -162,7 +157,6 @@ export interface AuralisApi {
     onMediaKey(cb: (key: string) => void): () => void;
     onNavigate(cb: (path: string) => void): () => void;
     onLyricsTranslation(cb: (payload: { lineIndex: number; text: string }) => void): () => void;
-    onSessionChange(cb: (state: SessionState) => void): () => void;
   };
   shell: {
     openPath(path: string): Promise<string>;

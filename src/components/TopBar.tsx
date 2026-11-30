@@ -1,9 +1,8 @@
-import { useState } from 'react';
-import { ChevronLeft, ChevronRight, Loader2, LogIn, Sliders } from 'lucide-react';
-import { useAppStore } from '../stores/app';
+import { ChevronLeft, ChevronRight, LogIn, Sliders } from 'lucide-react';
 import { useNavStore } from '../stores/nav';
 import { useUiStore } from '../stores/ui';
-import { IconButton } from './primitives';
+import { useAuthStore } from '../stores/auth';
+import { Artwork, IconButton } from './primitives';
 import { SearchField } from './SearchField';
 import { NotificationBell } from './NotificationCenter';
 
@@ -13,28 +12,9 @@ export function TopBar() {
   const back = useNavStore((state) => state.back);
   const forward = useNavStore((state) => state.forward);
   const navigate = useNavStore((state) => state.navigate);
-  const session = useAppStore((state) => state.session);
-  const login = useAppStore((state) => state.login);
   const openOnboarding = useUiStore((state) => state.openOnboarding);
-  const toast = useUiStore((state) => state.toast);
-  const [signingIn, setSigningIn] = useState(false);
-
-  const openLogin = async () => {
-    if (session.hasCookies) {
-      navigate({ page: 'settings', tab: 'account' });
-      return;
-    }
-    if (signingIn) return;
-    setSigningIn(true);
-    try {
-      await login();
-    } catch (error: any) {
-      toast(`Sign in failed: ${error?.message || error}`, 'error');
-      navigate({ page: 'settings', tab: 'account' });
-    } finally {
-      setSigningIn(false);
-    }
-  };
+  const profile = useAuthStore((state) => state.profile);
+  const user = useAuthStore((state) => state.user);
 
   return (
     <header className="top-bar">
@@ -67,15 +47,21 @@ export function TopBar() {
 
         <button
           type="button"
-          className="account-chip login-chip"
-          onClick={() => void openLogin()}
-          title="Login"
-          aria-label="Login"
-          aria-busy={signingIn}
-          disabled={signingIn}
+          className={`account-chip ${user && profile ? 'profile-chip' : 'login-chip'}`}
+          onClick={() => navigate({ page: 'settings', tab: 'account' })}
+          title={profile?.name || 'Login'}
+          aria-label={profile?.name || 'Login'}
         >
-          {signingIn ? <Loader2 size={15} className="spin" /> : <LogIn size={15} />}
-          <span className="account-name">{signingIn ? 'Signing in…' : 'Login'}</span>
+          {user && profile?.photoURL ? (
+            <Artwork src={profile.photoURL} alt={profile.name} round className="account-avatar" />
+          ) : user && profile ? (
+            <span className="account-avatar account-avatar-fallback">
+              {(profile.name || 'A').charAt(0).toUpperCase()}
+            </span>
+          ) : (
+            <LogIn size={15} />
+          )}
+          <span className="account-name">{profile?.name || 'Login'}</span>
         </button>
       </div>
     </header>

@@ -26,8 +26,6 @@ export type DialogState =
       danger?: boolean;
       onConfirm: () => void | Promise<void>;
     }
-  | { type: 'cookie' }
-  | { type: 'yt-playlist'; track: Track }
   | { type: 'eq' };
 
 export interface Toast {

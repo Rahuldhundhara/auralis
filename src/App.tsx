@@ -30,7 +30,6 @@ import { DetailPage } from './pages/Detail';
 import { LibraryPage } from './pages/Library';
 import { LikedPage } from './pages/Liked';
 import { VaultPage } from './pages/Vault';
-import { HistoryPage } from './pages/History';
 import { LocalPlaylistPage } from './pages/LocalPlaylist';
 import { SettingsPage } from './pages/Settings';
 import { AuthPage } from './pages/Auth';
@@ -119,8 +118,6 @@ function RouteView({ route }: { route: Route }) {
       return <LikedPage />;
     case 'vault':
       return <VaultPage />;
-    case 'history':
-      return <HistoryPage />;
     case 'local':
       return <LocalPlaylistPage id={route.id} />;
     case 'settings':
@@ -149,7 +146,6 @@ const KEEP_ALIVE_PAGES = new Set<Route['page']>([
   'library',
   'liked',
   'vault',
-  'history',
   'settings',
 ]);
 

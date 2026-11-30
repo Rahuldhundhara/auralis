@@ -5,14 +5,12 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
-  ExternalLink,
   FolderOpen,
   Gauge,
   HardDrive,
   Languages,
   LayoutPanelLeft,
   ListMusic,
-  LogIn,
   LogOut,
   Monitor,
   Moon,
@@ -25,7 +23,6 @@ import {
   Sun,
   Trash2,
   UserRound,
-  CirclePlay,
   Zap,
 } from 'lucide-react';
 import type { LastFmState, Settings, ThemeMode } from '@shared/types';
@@ -805,14 +802,9 @@ function DownloadsTab() {
 }
 
 function AccountTab() {
-  const session = useAppStore((state) => state.session);
-  const login = useAppStore((state) => state.login);
-  const clearSession = useAppStore((state) => state.clearSession);
   const library = useAppStore((state) => state.library);
-  const openDialog = useUiStore((state) => state.openDialog);
   const authProfile = useAuthStore((state) => state.profile);
   const firebaseLogout = useAuthStore((state) => state.logout);
-  const [busy, setBusy] = useState(false);
 
   const logoutFirebase = () => {
     confirmDialog({
@@ -823,29 +815,6 @@ function AccountTab() {
       onConfirm: async () => {
         await firebaseLogout();
         toast('Logged out.', 'success');
-      },
-    });
-  };
-
-  const signIn = async () => {
-    setBusy(true);
-    try {
-      await login();
-    } catch (error: any) {
-      toast(`Sign in failed: ${error?.message || error}`, 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const signOut = () => {
-    confirmDialog({
-      title: 'Sign out of YouTube Music?',
-      message: 'Your local library, playlists and downloads stay on this PC. Synced likes will stop updating.',
-      confirmLabel: 'Sign out',
-      danger: true,
-      onConfirm: async () => {
-        await clearSession();
       },
     });
   };
@@ -878,57 +847,6 @@ function AccountTab() {
         )}
       </SettingsCard>
 
-      <SettingsCard title="YouTube Music" description="Auralis signs in with a private Google window and stores only the cookies it needs." icon={<CirclePlay size={19} />}>
-        {session.hasCookies ? (
-          <div className="account-card">
-            {session.account?.thumbnailUrl ? (
-              <Artwork src={session.account.thumbnailUrl} alt={session.account.name || 'YouTube Music'} round className="account-card-avatar" />
-            ) : (
-              <span className="account-card-avatar account-card-fallback">
-                <UserRound size={30} />
-              </span>
-            )}
-            <div className="account-card-copy">
-              <span className="eyebrow">Connected account</span>
-              <h2>{session.account?.name || 'YouTube Music'}</h2>
-              <p>
-                {session.account?.channelHandle || session.account?.email || 'Your session is active'}
-                {session.account?.channelId ? ` · ${session.account.channelId}` : ''}
-              </p>
-            </div>
-            <div className="account-card-actions">
-              <Button variant="outline" size="sm" icon={<ExternalLink size={15} />} onClick={() => openDialog({ type: 'cookie' })}>
-                Manage
-              </Button>
-              <Button variant="ghost" size="sm" icon={<LogOut size={15} />} onClick={signOut}>
-                Sign out
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <div className="account-empty">
-            <span className="account-empty-icon">
-              <CirclePlay size={30} />
-            </span>
-            <div>
-              <h2>Connect your YouTube Music account</h2>
-              <p>
-                Sign in to like songs, edit playlists, view your history and sync everything with the YouTube Music app. Auralis uses a
-                separate Google window and never sees your password.
-              </p>
-            </div>
-            <div className="account-empty-actions">
-              <Button variant="primary" icon={<LogIn size={16} />} onClick={() => void signIn()} disabled={busy}>
-                {busy ? 'Waiting for sign in…' : 'Sign in with Google'}
-              </Button>
-              <Button variant="outline" onClick={() => openDialog({ type: 'cookie' })}>
-                Paste cookies
-              </Button>
-            </div>
-          </div>
-        )}
-      </SettingsCard>
-
       <SettingsCard title="Local library" description="Auralis keeps this data on your PC, even without an account." icon={<HardDrive size={19} />}>
         <div className="account-stats">
           <div>
@@ -953,8 +871,7 @@ function AccountTab() {
           </div>
         </div>
         <p className="settings-footnote">
-          Liked songs are stored twice: in your local Auralis library and, when connected, in YouTube Music. Removing a like updates
-          both.
+          Liked songs are saved in your Auralis account and kept locally for offline use.
         </p>
       </SettingsCard>
 
@@ -962,7 +879,7 @@ function AccountTab() {
         <div className="privacy-list">
           <div>
             <Check size={15} />
-            <span>YouTube Music requests use your own session. No Auralis account is required.</span>
+            <span>Your Auralis account is used only to sync your library. No passwords are stored locally.</span>
           </div>
           <div>
             <Check size={15} />

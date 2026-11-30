@@ -21,9 +21,8 @@ import http from 'node:http';
 import https from 'node:https';
 import path from 'node:path';
 import { Readable } from 'node:stream';
-import type { PlaylistImportResult, SessionState, Settings, Track } from '../shared/types';
+import type { PlaylistImportResult, Settings, Track } from '../shared/types';
 import { ytm } from './services/ytm';
-import { findChrome, openChromeLogin, disposeChromeLogin } from './services/chromeLogin';
 import { innertube } from './services/innertube';
 import {
   fallbackStreamTask,
@@ -45,7 +44,6 @@ import {
   downloadsDir,
   ensureDownloadsDir,
   flushStores,
-  sanitizeCookieString,
   libraryStore,
   sessionStore,
   settingsStore,
@@ -61,7 +59,6 @@ let tray: Tray | null = null;
 // On Linux this is set from the StatusNotifier host probe during startup.
 let trayAvailable = true;
 let quitting = false;
-let loginWindow: BrowserWindow | null = null;
 let rendererServer: http.Server | null = null;
 let rendererUrl = '';
 
@@ -1020,99 +1017,6 @@ function normalizeRangeResponse(response: Response, range: string | null): Respo
   return withCors(new Response(stream, { status: 206, headers }));
 }
 
-async function openEmbeddedLoginWindow(): Promise<SessionState> {
-  if (loginWindow) {
-    loginWindow.focus();
-    return ytm.session();
-  }
-  const partition = 'persist:auralis-login';
-  const loginSession = session.fromPartition(partition);
-  const userAgent =
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36';
-  loginSession.setUserAgent(userAgent);
-  loginWindow = new BrowserWindow({
-    width: 560,
-    height: 760,
-    parent: mainWindow || undefined,
-    modal: false,
-    title: 'Sign in to YouTube Music',
-    autoHideMenuBar: true,
-    webPreferences: {
-      partition,
-      nodeIntegration: false,
-      contextIsolation: true,
-      sandbox: true,
-    },
-  });
-  loginWindow.webContents.setUserAgent(userAgent);
-
-  return new Promise<SessionState>((resolve) => {
-    let settled = false;
-    const complete = (state: SessionState) => {
-      if (settled) return;
-      settled = true;
-      resolve(state);
-    };
-    const finish = async () => {
-      try {
-        const cookies = await loginSession.cookies.get({ domain: '.youtube.com' });
-        const names = new Map<string, string>();
-        for (const cookie of cookies) {
-          if (!cookie.name || !cookie.value) continue;
-          if (cookie.domain?.includes('youtube.com')) names.set(cookie.name, cookie.value);
-        }
-        if (!names.has('SAPISID') && !names.has('__Secure-3PAPISID') && !names.has('SID')) return false;
-        const cookie = [...names.entries()].map(([name, value]) => `${name}=${value}`).join('; ');
-        const state = await ytm.setCookies(cookie);
-        broadcast('session-change', state);
-        complete(state);
-        loginWindow?.close();
-        loginWindow = null;
-        return true;
-      } catch {
-        return false;
-      }
-    };
-
-    loginWindow!.webContents.on('did-navigate', async (_event, url) => {
-      if (!/^https:\/\/(music|www)\.youtube\.com\//.test(url)) return;
-      await finish();
-    });
-    loginWindow!.webContents.on('did-redirect-navigation', async (_event, url) => {
-      if (!/^https:\/\/(music|www)\.youtube\.com\//.test(url)) return;
-      await finish();
-    });
-    loginWindow!.on('closed', () => {
-      loginWindow = null;
-      complete(ytm.session());
-    });
-    loginWindow!.loadURL(
-      'https://accounts.google.com/ServiceLogin?service=youtube&passive=true&continue=https%3A%2F%2Fmusic.youtube.com%2F&flowName=GlifWebSignIn',
-    ).catch(() => {
-      loginWindow?.close();
-      complete(ytm.session());
-    });
-  });
-}
-
-/**
- * Linux keeps the old embedded fallback for machines without Chrome, but a
- * real Chrome window avoids Google's "This browser or app may not be secure"
- * block. The normal Chrome profile is never touched.
- */
-async function openLoginWindow(): Promise<SessionState> {
-  if (process.platform === 'linux' && findChrome()) {
-    try {
-      const state = await openChromeLogin();
-      broadcast('session-change', state);
-      return state;
-    } catch (error) {
-      console.warn('[auralis] Chrome sign-in failed; using embedded window:', error);
-    }
-  }
-  return openEmbeddedLoginWindow();
-}
-
 function settingsPatchHandlers() {
   ipcMain.handle('settings:set', (_event, patch: Partial<Settings>) => {
     const previous = settingsStore.get();
@@ -1357,10 +1261,6 @@ function registerIpc() {
     return libraryService.clearDownloads(deleteFiles);
   });
 
-  ipcMain.handle('yt:session', () => ytm.session());
-  ipcMain.handle('yt:set-cookies', (_event, cookie: string) => ytm.setCookies(sanitizeCookieString(cookie)));
-  ipcMain.handle('yt:clear-session', () => ytm.clearSession());
-  ipcMain.handle('yt:login', () => openLoginWindow());
   ipcMain.handle('yt:home', (_event, continuation?: string) => ytm.home(continuation));
   ipcMain.handle('yt:explore', () => ytm.explore());
   ipcMain.handle('yt:charts', () => ytm.charts());
@@ -1533,7 +1433,6 @@ app.on('before-quit', () => {
   flushStores();
   rendererServer?.close();
   rendererServer = null;
-  disposeChromeLogin();
   void discord.clear();
   // A second instance quits before Electron is ready. Calling globalShortcut
   // then throws and shows an error dialog instead of focusing the first window.

@@ -58,10 +58,6 @@ const api: AuralisApi = {
     clearDownloads: (deleteFiles) => invoke('library:clear-downloads', deleteFiles),
   },
   yt: {
-    session: () => invoke('yt:session'),
-    setCookies: (cookie) => invoke('yt:set-cookies', cookie),
-    clearSession: () => invoke('yt:clear-session'),
-    login: () => invoke('yt:login'),
     home: (continuation) => invoke('yt:home', continuation),
     explore: () => invoke('yt:explore'),
     charts: () => invoke('yt:charts'),
@@ -141,7 +137,6 @@ const api: AuralisApi = {
     onMediaKey: (callback) => on('media-key', callback),
     onNavigate: (callback) => on('navigate', callback),
     onLyricsTranslation: (callback) => on('lyrics:translation', callback),
-    onSessionChange: (callback) => on('session-change', callback),
   },
   shell: {
     openPath: (target) => invoke('shell:open-path', target),

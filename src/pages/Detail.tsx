@@ -1,7 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Bell,
-  BellOff,
   Check,
   Download,
   ExternalLink,
@@ -9,12 +7,10 @@ import {
   Link2,
   ListPlus,
   MoreHorizontal,
-  Pencil,
   Play,
   Radio,
   RefreshCw,
   Shuffle,
-  Trash2,
   UserCheck,
   UserPlus,
 } from 'lucide-react';
@@ -27,7 +23,7 @@ import { formatLongDuration, shuffleArray } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { tracksFromPage } from '../lib/actions';
 import { displayArtwork } from '../lib/image';
-import { Artwork, Button, EmptyState, ErrorPanel, IconButton, Modal, PageSkeleton, Spinner } from '../components/primitives';
+import { Artwork, Button, EmptyState, ErrorPanel, IconButton, PageSkeleton, Spinner } from '../components/primitives';
 import { Shelf } from '../components/MediaCard';
 import { TrackList } from '../components/TrackList';
 
@@ -100,12 +96,9 @@ export function DetailPage({
   const [chipLoading, setChipLoading] = useState(false);
   const [downloading, setDownloading] = useState<string | undefined>();
   const [savedCopy, setSavedCopy] = useState(false);
-  const [renameOpen, setRenameOpen] = useState(false);
-  const [renameValue, setRenameValue] = useState('');
   const navigate = useNavStore((state) => state.navigate);
   const navigateEndpoint = useNavStore((state) => state.navigateEndpoint);
   const library = useAppStore((state) => state.library);
-  const session = useAppStore((state) => state.session);
   const toggleSaveAlbum = useAppStore((state) => state.toggleSaveAlbum);
   const toggleSaveArtist = useAppStore((state) => state.toggleSaveArtist);
   const createPlaylist = useAppStore((state) => state.createPlaylist);
@@ -120,7 +113,6 @@ export function DetailPage({
     setContinuation(undefined);
     setSavedCopy(false);
     setPageHeader(data?.header);
-    setRenameValue(data?.header?.title || '');
   }, [data]);
 
   const primaryShelf = useMemo(() => {
@@ -177,7 +169,6 @@ export function DetailPage({
   const meta = metaLine(header, tracks);
   const displayTitle = header?.title || title || (loading ? 'Loading…' : 'Browse');
   const playlistId = (header?.playlistId || header?.browseId || header?.id || id || '').replace(/^VL/, '');
-  const canEditPlaylist = kind === 'playlist' && Boolean(session.hasCookies && playlistId);
   const hasContinuation = Boolean(continuation || data?.continuation);
 
   if (loading && !data) return <PageSkeleton />;
@@ -370,49 +361,6 @@ export function DetailPage({
         ? library.savedArtists.some((artist) => artist.id === (header?.browseId || header?.id))
         : savedCopy;
 
-  const subscribe = async () => {
-    if (!header || !session.hasCookies) {
-      toast('Sign in to subscribe on YouTube Music.', 'info');
-      return;
-    }
-    const channelId = header.browseId || header.id;
-    if (!channelId) return;
-    try {
-      await window.auralis.yt.subscribe(channelId, !header.subscribed);
-      setPageHeader((current) => (current ? { ...current, subscribed: !current.subscribed } : current));
-      toast(header.subscribed ? 'Unsubscribed on YouTube Music.' : 'Subscribed on YouTube Music.', 'success');
-    } catch (err: any) {
-      toast(`Could not update the subscription: ${err?.message || err}`, 'error');
-    }
-  };
-
-  const removePlaylist = () => {
-    if (!playlistId) return;
-    confirmDialog({
-      title: 'Delete this YouTube Music playlist?',
-      message: `“${displayTitle}” will be permanently removed from your account.`,
-      confirmLabel: 'Delete playlist',
-      danger: true,
-      onConfirm: async () => {
-        await window.auralis.yt.deleteYTPlaylist(playlistId);
-        toast('Playlist deleted from YouTube Music.', 'success');
-        navigate({ page: 'library', tab: 'youtube' });
-      },
-    });
-  };
-
-  const renamePlaylist = async () => {
-    if (!playlistId || !renameValue.trim()) return;
-    try {
-      await window.auralis.yt.renameYTPlaylist(playlistId, renameValue.trim());
-      setPageHeader((current) => (current ? { ...current, title: renameValue.trim() } : current));
-      setRenameOpen(false);
-      toast('Playlist renamed.', 'success');
-    } catch (err: any) {
-      toast(`Could not rename the playlist: ${err?.message || err}`, 'error');
-    }
-  };
-
   const showMore = (event: React.MouseEvent) => {
     const items: any[] = [];
     if (tracks.length) {
@@ -420,19 +368,7 @@ export function DetailPage({
       items.push({ label: 'Start radio', icon: Radio, onClick: () => void usePlayerStore.getState().startRadio(tracks[0]) });
       items.push({ separator: true });
     }
-    if (kind === 'artist' && header) {
-      items.push({
-        label: header.subscribed ? 'Unsubscribe on YouTube Music' : 'Subscribe on YouTube Music',
-        icon: header.subscribed ? BellOff : Bell,
-        onClick: () => void subscribe(),
-        disabled: !session.hasCookies,
-      });
-    }
     if (kind === 'playlist') {
-      if (canEditPlaylist) {
-        items.push({ label: 'Rename on YouTube Music', icon: Pencil, onClick: () => setRenameOpen(true) });
-        items.push({ label: 'Delete from YouTube Music', icon: Trash2, danger: true, onClick: removePlaylist });
-      }
       if (tracks.length && !savedCopy) {
         items.push({ label: 'Save as local playlist', icon: ListPlus, onClick: () => void savePlaylistCopy() });
       }
@@ -553,17 +489,6 @@ export function DetailPage({
               >
                 {saveLabel}
               </Button>
-            ) : null}
-            {kind === 'artist' ? (
-              <IconButton
-                label={header.subscribed ? 'Unsubscribe on YouTube Music' : 'Subscribe on YouTube Music'}
-                size="lg"
-                variant="surface"
-                active={Boolean(header.subscribed)}
-                onClick={() => void subscribe()}
-              >
-                {header.subscribed ? <BellOff size={18} /> : <Bell size={18} />}
-              </IconButton>
             ) : null}
             <IconButton
               label={downloading ? `Downloading ${downloading}` : 'Download all'}
@@ -700,32 +625,6 @@ export function DetailPage({
         </div>
       ) : null}
 
-      <Modal
-        open={renameOpen}
-        onClose={() => setRenameOpen(false)}
-        title="Rename playlist"
-        footer={
-          <>
-            <Button variant="ghost" onClick={() => setRenameOpen(false)}>
-              Cancel
-            </Button>
-            <Button variant="primary" onClick={() => void renamePlaylist()} disabled={!renameValue.trim()}>
-              Save
-            </Button>
-          </>
-        }
-      >
-        <label className="field">
-          <span>Name</span>
-          <input
-            autoFocus
-            value={renameValue}
-            maxLength={100}
-            onChange={(event) => setRenameValue(event.target.value)}
-            onKeyDown={(event) => event.key === 'Enter' && void renamePlaylist()}
-          />
-        </label>
-      </Modal>
     </div>
   );
 }

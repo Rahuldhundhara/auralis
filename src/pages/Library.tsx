@@ -14,7 +14,6 @@ import {
   Shuffle,
   Trash2,
   UserRound,
-  CirclePlay,
   LayoutGrid,
   List as ListIcon,
   Search,
@@ -33,7 +32,7 @@ import { Artwork, Button, EmptyState, ErrorPanel, IconButton, PageSkeleton } fro
 import { MediaCard, ShelfGrid } from '../components/MediaCard';
 import { TrackList } from '../components/TrackList';
 
-type LibraryTab = 'playlists' | 'songs' | 'albums' | 'artists' | 'youtube' | 'history' | 'cloud-playlists' | 'recently';
+type LibraryTab = 'playlists' | 'songs' | 'albums' | 'artists'  | 'history' | 'cloud-playlists' | 'recently';
 type ViewMode = 'grid' | 'list';
 
 const TABS: Array<{ id: LibraryTab; label: string; icon: React.ReactNode }> = [
@@ -44,7 +43,6 @@ const TABS: Array<{ id: LibraryTab; label: string; icon: React.ReactNode }> = [
   { id: 'recently', label: 'Recently played', icon: <History size={15} /> },
   { id: 'history', label: 'History', icon: <History size={15} /> },
   { id: 'cloud-playlists', label: 'Cloud playlists', icon: <ListMusic size={15} /> },
-  { id: 'youtube', label: 'YouTube Music', icon: <CirclePlay size={15} /> },
 ];
 
 function playlistCover(playlist?: LocalPlaylist): string | undefined {
@@ -230,86 +228,9 @@ function LibraryTrackTable({ tracks }: { tracks: Track[] }) {
   );
 }
 
-function YouTubeLibrary({ query = '' }: { query?: string }) {
-  const session = useAppStore((state) => state.session);
-  const navigate = useNavStore((state) => state.navigate);
-  const openDialog = useUiStore((state) => state.openDialog);
-  const { data, loading, error, reload } = useAsync(
-    () =>
-      session.hasCookies
-        ? window.auralis.yt.library()
-        : Promise.resolve({ shelves: [] } as Awaited<ReturnType<typeof window.auralis.yt.library>>),
-    [session.hasCookies],
-  );
-
-  const shelves = useMemo(() => {
-    const term = query.trim().toLowerCase();
-    const all = data ? withoutVideos(data.shelves) : [];
-    if (!term) return all;
-    return all
-      .map((shelf) => ({
-        ...shelf,
-        items: shelf.items.filter(
-          (item) =>
-            item.title.toLowerCase().includes(term) ||
-            (item.subtitle || '').toLowerCase().includes(term),
-        ),
-      }))
-      .filter((shelf) => shelf.items.length);
-  }, [data, query]);
-
-  if (!session.hasCookies) {
-    return (
-      <EmptyState
-        icon={<CirclePlay size={28} />}
-        title="Connect your YouTube Music account"
-        message="Sign in to see your playlists, liked music, uploads and listening history from YouTube Music."
-        action={
-          <div className="empty-actions-row">
-            <Button variant="primary" icon={<CirclePlay size={16} />} onClick={() => openDialog({ type: 'cookie' })}>
-              Sign in
-            </Button>
-            <Button variant="outline" icon={<History size={16} />} onClick={() => openDialog({ type: 'cookie' })}>
-              Paste cookies
-            </Button>
-          </div>
-        }
-      />
-    );
-  }
-
-  if (loading && !data) return <PageSkeleton />;
-  if (error && !data) return <ErrorPanel message={error} retry={reload} />;
-
-  return (
-    <div className="youtube-library">
-      <div className="library-subhead">
-        <div>
-          <h2>Your YouTube Music</h2>
-          <p>{session.account?.name ? `Signed in as ${session.account.name}` : 'Your account library'}</p>
-        </div>
-        <div className="library-subhead-actions">
-          <Button variant="ghost" size="sm" icon={<History size={16} />} onClick={() => navigate({ page: 'history' })}>
-            History
-          </Button>
-          <Button variant="outline" size="sm" onClick={reload}>
-            Refresh
-          </Button>
-        </div>
-      </div>
-      {shelves.length ? (
-        <ShelfGrid shelves={shelves} />
-      ) : (
-        <EmptyState icon={<LibraryBig size={26} />} title="Your library is empty" message="Save songs and playlists on YouTube Music and they will appear here." />
-      )}
-    </div>
-  );
-}
-
 export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
   const tab: LibraryTab = initialTab || 'playlists';
   const library = useAppStore((state) => state.library);
-  const session = useAppStore((state) => state.session);
   const cloudLiked = useCloudStore((state) => state.liked);
   const cloudHistory = useCloudStore((state) => state.history);
   const cloudRecent = useCloudStore((state) => state.recent);
@@ -396,10 +317,6 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
     recently: { title: 'Recently played', subtitle: 'Your last 20 songs, synced from your Auralis account.' },
     history: { title: 'History', subtitle: 'Every song you listened to for more than five seconds.' },
     'cloud-playlists': { title: 'Cloud playlists', subtitle: 'Playlists saved to your Auralis account.' },
-    youtube: {
-      title: 'YouTube Music',
-      subtitle: session.account?.name ? `Signed in as ${session.account.name}` : 'Recently played and synced from YouTube Music.',
-    },
   };
 
   const emptyFilter = (
@@ -440,15 +357,6 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
               </button>
               <button type="button" className="library-action-create" onClick={() => openDialog({ type: 'create-playlist' })}>
                 <Plus size={16} /> New playlist
-              </button>
-              <button
-                type="button"
-                className="library-action-history"
-                aria-label="YouTube Music history"
-                title="YouTube Music history"
-                onClick={() => (session.hasCookies ? navigate({ page: 'history' }) : openDialog({ type: 'cookie' }))}
-              >
-                <History size={17} />
               </button>
             </div>
           </div>
@@ -600,7 +508,7 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
             <EmptyState
               icon={<Heart size={27} />}
               title="No liked songs yet"
-              message="Tap the heart on any song to keep it here. Your likes also sync to YouTube Music when you are signed in."
+              message="Tap the heart on any song to keep it here. Your likes also sync to your Auralis account."
               action={
                 <Button variant="primary" icon={<BarChart3 size={16} />} onClick={() => navigate({ page: 'explore' })}>
                   Find music
@@ -729,7 +637,6 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
           </div>
         ) : null}
 
-        {tab === 'youtube' ? <YouTubeLibrary query={filter} /> : null}
       </section>
     </div>
   );

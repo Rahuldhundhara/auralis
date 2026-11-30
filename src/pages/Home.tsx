@@ -216,7 +216,7 @@ function QuickAccess({ recent }: { recent: Track[] }) {
           <button
             type="button"
             className="sync-btn"
-            onClick={() => toast('Synchronizing with YouTube Music library...', 'info')}
+            onClick={() => toast('Syncing your Auralis library...', 'info')}
           >
             Sync YouTube Library
           </button>

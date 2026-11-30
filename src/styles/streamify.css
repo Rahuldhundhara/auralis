@@ -767,6 +767,27 @@ h4 {
   padding-inline: 14px;
 }
 
+.account-chip.profile-chip {
+  gap: 9px;
+  padding: 0 12px 0 4px;
+}
+
+.account-chip.profile-chip .account-avatar {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  border-radius: 50%;
+}
+
+.account-chip.profile-chip .account-avatar-fallback {
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, rgba(52, 211, 153, 0.28), rgba(52, 211, 153, 0.1));
+  color: #8bffcd;
+  font-size: 12px;
+  font-weight: 700;
+}
+
 .account-chip.login-chip svg {
   color: var(--accent);
 }
