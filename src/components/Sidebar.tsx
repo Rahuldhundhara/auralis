@@ -1,10 +1,10 @@
 import {
+  ChevronDown,
+  ChevronUp,
   Compass,
   Home,
   LibraryBig,
   ListMusic,
-  PanelLeftClose,
-  PanelLeftOpen,
   Search,
   Settings,
   UserRound,
@@ -138,9 +138,14 @@ export function Sidebar() {
           active={route.page === 'settings'}
           onClick={() => navigate({ page: 'settings' })}
         />
-        <button type="button" className="sidebar-collapse" onClick={toggleCollapsed} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
-          {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
-          {!collapsed ? <span>Collapse</span> : null}
+        <button
+          type="button"
+          className="sidebar-collapse sidebar-collapse-arrow"
+          onClick={toggleCollapsed}
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        >
+          {collapsed ? <ChevronDown size={20} /> : <ChevronUp size={20} />}
         </button>
       </div>
     </aside>
