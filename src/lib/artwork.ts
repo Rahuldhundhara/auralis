@@ -6,7 +6,7 @@ import { isAndroidShell } from './platform';
  * through untouched, so a missing proxy can never break an image that would
  * otherwise load.
  */
-const PROXY_HOSTS = /(^|\.)(ytimg\.com|googleusercontent\.com|ggpht\.com)$/i;
+const PROXY_HOSTS = /(^|\.)(ytimg\.com|googleusercontent\.com|ggpht\.com|youtube\.com|google\.com|gstatic\.com|googleapis\.com)$/i;
 const PROXIED_PREFIX = 'auralis-media://image/';
 const LOCAL_MEDIA_PREFIX = 'auralis-media://local/';
 

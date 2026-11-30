@@ -63,15 +63,13 @@ export function pageTypeOf(value: Raw): string | undefined {
   );
 }
 
-const THUMBNAIL_MAX = 320;
+const THUMBNAIL_MAX = 720;
 
 /**
  * YouTube's CDN puts the decode size in the URL: the last `=` segment is a
  * list like `w1200-h1200-l90-rj` or `s1200-c-k`, and static video posters use
- * `maxresdefault.jpg` / `hq720.jpg`. Cards render around 180 px, so decoding
- * the 1200 px variant wastes several MB of renderer and GPU memory per image.
- * Clamp at parse time; Now Playing can still request a larger variant from the
- * same URL because only the size parameter changes.
+ * `maxresdefault.jpg` / `hq720.jpg`. Keep a generous size so artwork is sharp
+ * in cards and in the full Now Playing cover; the image proxy caches it once.
  */
 export function optimizedThumbnail(url: string, max = THUMBNAIL_MAX): string {
   let output = url;
@@ -90,14 +88,12 @@ export function optimizedThumbnail(url: string, max = THUMBNAIL_MAX): string {
     });
     if (changed) output = head + next.join('-');
   }
-  // `maxresdefault` is 1280x720 and `sddefault` 640x480. `mqdefault` is
-  // 320x180 and exists for every video, including ones that never got a
-  // max-res poster. A card renders near 180-220 px, so this is the right
-  // decode size; Now Playing asks for `sddefault` from the same URL.
-  output = output.replace(
-    /\/(maxresdefault|hq720|sddefault|hqdefault)\.(jpg|webp)(?=($|[?&]))/i,
-    '/mqdefault.$2',
-  );
+  // Never downgrade a real poster to the tiny 320x180 `mqdefault`. If a
+  // payload only carries the small variant, ask for the high-quality poster
+  // instead — it exists for nearly every video and looks far sharper.
+  if (max >= 480) {
+    output = output.replace(/\/(mqdefault)\.(jpg|webp)(?=($|[?&]))/i, '/hqdefault.$2');
+  }
   return output;
 }
 

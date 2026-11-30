@@ -485,10 +485,10 @@ function isAllowedLocalMedia(filePath: string): boolean {
 
 const IMAGE_CACHE_DIR = path.join(userDataDir(), 'image-cache');
 const IMAGE_CACHE_MAX_FILES = 400;
-const IMAGE_CACHE_VERSION = '2';
+const IMAGE_CACHE_VERSION = '3';
 const IMAGE_MEMORY_MAX_BYTES = 16 * 1024 * 1024;
-const DISK_CACHE_VERSION = '2';
-const IMAGE_HOST_ALLOWLIST = /(^|\.)(ytimg\.com|googleusercontent\.com|ggpht\.com)$/i;
+const DISK_CACHE_VERSION = '3';
+const IMAGE_HOST_ALLOWLIST = /(^|\.)(ytimg\.com|googleusercontent\.com|ggpht\.com|youtube\.com|google\.com|gstatic\.com|googleapis\.com)$/i;
 const imageMemoryCache = new Map<string, { body: Buffer; type: string }>();
 let imageMemoryBytes = 0;
 let imageCacheWrites = 0;
