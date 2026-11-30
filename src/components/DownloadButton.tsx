@@ -40,8 +40,8 @@ export function DownloadButton({ track, size = 'md', className = '' }: DownloadB
   const onClick = (event: ReactMouseEvent<HTMLButtonElement>) => {
     // A download tap must not also play the song underneath the row.
     event.stopPropagation();
-    if (status === 'done' && item?.path) {
-      void window.auralis.app.showItemInFolder(item.path);
+    if (status === 'done') {
+      toast('This song is available in Downloads inside Auralis.', 'info');
       return;
     }
     if (status === 'queued') {

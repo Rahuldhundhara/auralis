@@ -718,7 +718,8 @@ public class MainActivity extends AppCompatActivity {
 
         @android.webkit.JavascriptInterface
         public void showInFolder(String path) {
-            runOnUiThread(() -> showLocalFolder(path));
+            // Downloads stay private to Auralis on Android: never hand a path
+            // to the system file manager.
         }
 
         @android.webkit.JavascriptInterface

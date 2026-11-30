@@ -1224,12 +1224,6 @@ function AboutTab() {
               {appInfo?.userData || '—'}
             </code>
           </div>
-          <div className="is-wide">
-            <span>Downloads</span>
-            <code className="is-path" title={appInfo?.downloadsDir}>
-              {appInfo?.downloadsDir || '—'}
-            </code>
-          </div>
         </div>
         <div className="settings-inline-actions">
           {!isAndroidShell ? (

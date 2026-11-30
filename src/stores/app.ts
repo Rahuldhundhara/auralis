@@ -428,10 +428,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     try {
       const item = await window.auralis.player.download(track);
       await get().refreshLibrary();
-      toast(`Downloaded “${item.track.title}”.`, 'success', {
-        label: 'Show file',
-        onClick: () => window.auralis.app.showItemInFolder(item.path),
-      });
+      toast(`Downloaded “${item.track.title}”. Available in Downloads.`, 'success');
     } catch (error: any) {
       await get().refreshLibrary();
       toast(`Download failed: ${error?.message || error}`, 'error');

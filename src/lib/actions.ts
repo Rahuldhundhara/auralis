@@ -3,7 +3,6 @@ import {
   ArrowUp,
   Disc3,
   Download,
-  FolderCheck,
   Heart,
   HeartOff,
   Link2,
@@ -281,18 +280,15 @@ export function showTrackMenu(track: Track, event: { clientX: number; clientY: n
           },
         ]
       : []),
-    {
-      label: downloaded ? 'Show downloaded file' : 'Download',
-      icon: downloaded ? FolderCheck : Download,
-      onClick: () => {
-        if (downloaded) {
-          const item = app.library.downloads.find((entry) => entry.track.id === track.id && entry.status === 'done');
-          if (item?.path) void window.auralis.app.showItemInFolder(item.path);
-        } else {
-          void app.downloadTrack(track);
-        }
-      },
-    },
+    ...(downloaded
+      ? []
+      : [
+          {
+            label: 'Download',
+            icon: Download,
+            onClick: () => void app.downloadTrack(track),
+          },
+        ]),
     { separator: true },
     ...(track.album?.id
       ? [{ label: 'Go to album', icon: Disc3, onClick: () => openAlbum(track.album?.id) }]

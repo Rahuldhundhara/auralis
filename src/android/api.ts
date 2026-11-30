@@ -182,8 +182,8 @@ const api: AuralisApi = {
       nativeBridge()?.closeApp();
     },
     openExternal: async (url) => openExternal(url),
-    showItemInFolder: async (path) => {
-      if (path) nativeBridge()?.showInFolder(path);
+    showItemInFolder: async () => {
+      // Android keeps downloads inside the app; there is no file manager link.
     },
     chooseFolder: async () => downloadsDir(),
     setBadge: async () => {},
