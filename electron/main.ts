@@ -375,9 +375,15 @@ function createWindow() {
       return {
         action: 'allow',
         overrideBrowserWindowOptions: {
-          width: 520,
-          height: 700,
+          width: 420,
+          height: 560,
+          minWidth: 420,
+          minHeight: 560,
+          resizable: false,
+          title: 'Sign in with Google',
           autoHideMenuBar: true,
+          alwaysOnTop: true,
+          center: true,
           webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: false },
         },
       };

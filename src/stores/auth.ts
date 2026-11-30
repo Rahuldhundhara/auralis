@@ -15,7 +15,7 @@ import {
   type User,
 } from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { auth, db, firebaseConfig } from '../lib/firebase';
+import { auth, db } from '../lib/firebase';
 import { isAndroidShell } from '../lib/platform';
 import { toast } from './ui';
 
@@ -266,25 +266,16 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         return true;
       }
 
-      // Desktop: open the system browser (usually Chrome) so an existing
-      // Google login is reused. The browser posts the ID token back through
-      // the local bridge handled in init().
-      const opened = await window.auralis?.auth?.openGoogle?.({
-        ...firebaseConfig,
-        nonce: crypto.randomUUID(),
+      // Desktop: a small Chrome-style popup owned by the app. It shows only
+      // the saved Gmail accounts and closes itself once one is chosen — no
+      // full browser window is opened.
+      const credential = await signInWithPopup(auth, provider);
+      set({
+        user: profile(credential.user),
+        emailVerified: credential.user.emailVerified,
+        busy: false,
       });
-      if (!opened) {
-        // Older builds without the bridge fall back to the in-app popup.
-        await signInWithPopup(auth, provider);
-      }
-      set({ busy: Boolean(opened) });
-      if (opened) {
-        // The browser flow happens outside the app; never leave the button
-        // stuck if the user closes the tab without finishing sign-in.
-        window.setTimeout(() => {
-          if (get().busy && !get().user) set({ busy: false });
-        }, 180_000);
-      }
+      toast(`Welcome back, ${profile(credential.user).displayName}.`, 'success');
       return true;
     } catch (error) {
       set({ busy: false });
