@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Eye, EyeOff, Globe2, Loader2, Lock, Mail, Music2, Phone, UserRound } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowLeft, ArrowRight, Eye, EyeOff, Globe2, Loader2, Lock, Mail, Music2, UserRound } from 'lucide-react';
 import { useAuthStore } from '../stores/auth';
 import { toast } from '../stores/ui';
 import { Artwork } from '../components/primitives';
@@ -10,19 +10,15 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 type Mode = 'login' | 'signup';
 
 export function AuthPage() {
-  const { signIn, signUp, signInWithGoogle, sendPhoneCode, verifyPhoneCode, sendPasswordReset, configured } = useAuthStore();
+  const { signIn, signUp, signInWithGoogle, sendPasswordReset, configured } = useAuthStore();
   const [mode, setMode] = useState<Mode>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
-  const [phone, setPhone] = useState('');
-  const [code, setCode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [forgot, setForgot] = useState(false);
-  const [phoneStep, setPhoneStep] = useState<'phone' | 'code'>('phone');
   const [busy, setBusy] = useState(false);
-  const recaptchaRef = useRef<HTMLDivElement>(null);
 
   const run = async (action: () => Promise<void>, success: string) => {
     setBusy(true);
@@ -70,26 +66,6 @@ export function AuthPage() {
     void run(() => sendPasswordReset(email), 'Password reset email sent.');
   };
 
-  const requestOtp = () => {
-    if (!/^\+?[0-9]{8,15}$/.test(phone.trim())) {
-      toast('Enter a valid phone number with country code.', 'error');
-      return;
-    }
-    if (!recaptchaRef.current) return;
-    void run(async () => {
-      await sendPhoneCode(phone, recaptchaRef.current!);
-      setPhoneStep('code');
-    }, 'OTP sent.');
-  };
-
-  const confirmOtp = () => {
-    if (!/^\d{6}$/.test(code.trim())) {
-      toast('Enter the 6-digit OTP.', 'error');
-      return;
-    }
-    void run(() => verifyPhoneCode(code), 'Signed in with phone.');
-  };
-
   return (
     <div className="auth-screen">
       <div className="auth-glow" aria-hidden="true" />
@@ -125,21 +101,6 @@ export function AuthPage() {
             </label>
             <button type="button" className="auth-primary" onClick={reset} disabled={busy}>
               {busy ? <Loader2 size={17} className="spin" /> : <ArrowRight size={17} />} Send reset link
-            </button>
-          </div>
-        ) : phoneStep === 'code' ? (
-          <div className="auth-body">
-            <button type="button" className="auth-back" onClick={() => setPhoneStep('phone')}>
-              <ArrowLeft size={15} /> Change number
-            </button>
-            <h2>Enter OTP</h2>
-            <p className="auth-sub">We sent a 6-digit code to {phone}.</p>
-            <label className="auth-field">
-              <Lock size={16} />
-              <input value={code} onChange={(event) => setCode(event.target.value)} placeholder="123456" inputMode="numeric" maxLength={6} />
-            </label>
-            <button type="button" className="auth-primary" onClick={confirmOtp} disabled={busy}>
-              {busy ? <Loader2 size={17} className="spin" /> : <ArrowRight size={17} />} Verify & sign in
             </button>
           </div>
         ) : (
@@ -195,14 +156,6 @@ export function AuthPage() {
               <Globe2 size={18} /> Google
             </button>
 
-            <div className="auth-phone">
-              <label className="auth-field">
-                <Phone size={16} />
-                <input value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+919876543210" inputMode="tel" />
-              </label>
-              <button type="button" className="auth-secondary" onClick={requestOtp} disabled={busy}>Send OTP</button>
-              <div ref={recaptchaRef} className="auth-recaptcha" />
-            </div>
 
             <p className="auth-switch">
               {mode === 'login' ? "Don't have an account?" : 'Already have an account?'}{' '}

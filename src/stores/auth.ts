@@ -4,15 +4,12 @@ import {
   createUserWithEmailAndPassword,
   GoogleAuthProvider,
   onAuthStateChanged,
-  RecaptchaVerifier,
   sendPasswordResetEmail,
   setPersistence,
   signInWithPopup,
   signInWithEmailAndPassword,
-  signInWithPhoneNumber,
   signOut,
   updateProfile,
-  type ConfirmationResult,
   type User,
 } from 'firebase/auth';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
@@ -34,14 +31,11 @@ interface AuthState {
   configured: boolean;
   user: User | null;
   profile: UserProfile | null;
-  confirmation: ConfirmationResult | null;
   error?: string;
   subscribe: () => () => void;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (name: string, email: string, password: string) => Promise<void>;
   signInWithGoogle: () => Promise<void>;
-  sendPhoneCode: (phone: string, container: HTMLElement) => Promise<void>;
-  verifyPhoneCode: (code: string) => Promise<void>;
   sendPasswordReset: (email: string) => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -86,14 +80,11 @@ function message(error: unknown): string {
   return known[code] || (error as Error)?.message || 'Authentication failed.';
 }
 
-let recaptcha: RecaptchaVerifier | null = null;
-
 export const useAuthStore = create<AuthState>((set, get) => ({
   initializing: true,
   configured: firebaseConfigured && Boolean(auth),
   user: null,
   profile: null,
-  confirmation: null,
 
   subscribe: () => {
     if (!auth || !firebaseConfigured) {
@@ -162,34 +153,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  sendPhoneCode: async (phone, container) => {
-    if (!auth) throw new Error('Firebase is not configured.');
-    try {
-      recaptcha?.clear();
-      recaptcha = new RecaptchaVerifier(auth, container, { size: 'invisible' });
-      const confirmation = await signInWithPhoneNumber(auth, phone.trim(), recaptcha);
-      set({ confirmation, error: undefined });
-    } catch (error) {
-      set({ error: message(error) });
-      throw new Error(message(error));
-    }
-  },
-
-  verifyPhoneCode: async (code) => {
-    const confirmation = get().confirmation;
-    if (!confirmation) throw new Error('Request an OTP first.');
-    try {
-      const { user } = await confirmation.confirm(code.trim());
-      const profile = await saveProfile(user, undefined, true);
-      set({ user, profile, confirmation: null, error: undefined });
-      recaptcha?.clear();
-      recaptcha = null;
-    } catch (error) {
-      set({ error: message(error) });
-      throw new Error(message(error));
-    }
-  },
-
   sendPasswordReset: async (email) => {
     if (!auth) throw new Error('Firebase is not configured.');
     try {
@@ -204,8 +167,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   logout: async () => {
     if (!auth) return;
     await signOut(auth);
-    recaptcha?.clear();
-    recaptcha = null;
-    set({ user: null, profile: null, confirmation: null });
+    set({ user: null, profile: null });
   },
 }));
