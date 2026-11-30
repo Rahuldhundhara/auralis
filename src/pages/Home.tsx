@@ -10,7 +10,7 @@ import { toast, useUiStore } from '../stores/ui';
 import { formatDuration, shuffleArray } from '../lib/format';
 import { THOUGHT_INTERVAL_MS, heroThought, thoughtBucket, type HeroThought } from '../lib/heroThought';
 import { heroCopy, paletteVars, useHeroPalette } from '../lib/hero';
-import { proxiedArtwork } from '../lib/artwork';
+import { proxiedArtwork, trackArtwork } from '../lib/artwork';
 import { curateRadioTracks, discoverSeed, onRepeatMix, recommendTracks, tasteProfile, trackKey } from '../lib/taste';
 import { languageSummary, artistMeta } from '../lib/onboarding';
 import { useAsync } from '../lib/useAsync';
@@ -82,7 +82,7 @@ function HomeVibeStage({ thought, heroTrack }: { thought: HeroThought; heroTrack
   const liked = useAppStore((state) => state.library.liked);
   const recent = useAppStore((state) => state.library.recent);
 
-  const art = proxiedArtwork(current?.thumbnail);
+  const art = proxiedArtwork(trackArtwork(current));
   const palette = useHeroPalette(art);
   const copy = heroCopy(current);
 
@@ -153,7 +153,7 @@ function cardsForShelf(tracks: Track[]): Card[] {
     id: track.id,
     title: track.title,
     subtitle: track.artists.map((artist) => artist.name).join(', '),
-    thumbnail: track.thumbnail,
+    thumbnail: trackArtwork(track),
     track,
     artists: track.artists,
   }));
@@ -310,7 +310,7 @@ function QuickAccess() {
             title={`${track.title} — ${track.artists.map((artist) => artist.name).join(', ') || 'YouTube Music'}`}
             onClick={() => usePlayerStore.getState().playQueue(recent, index)}
           >
-            <Artwork src={track.thumbnail} alt={track.title} className="quick-art" />
+            <Artwork src={trackArtwork(track)} alt={track.title} className="quick-art" />
             <span className="quick-text">
               <span className="quick-title">{track.title}</span>
               <span className="quick-artist">

@@ -22,6 +22,7 @@ import { confirmDialog, toast, useUiStore } from '../stores/ui';
 import { formatBytes, formatDate, formatDuration, shuffleArray } from '../lib/format';
 import { isAndroidShell } from '../lib/platform';
 import { Artwork, Button, EmptyState, IconButton } from '../components/primitives';
+import { trackArtwork } from '../lib/artwork';
 
 type Filter = 'all' | 'done' | 'active' | 'failed';
 
@@ -277,7 +278,7 @@ export function DownloadsPage() {
                   disabled={item.status !== 'done'}
                 >
                   <div className="download-art-wrap">
-                    <Artwork src={item.track.thumbnail} alt={item.track.title} className="download-art" />
+                    <Artwork src={trackArtwork(item.track)} alt={item.track.title} className="download-art" />
                     {item.status === 'done' ? (
                       <span className="download-play">
                         <Play size={16} fill="currentColor" />

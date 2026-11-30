@@ -9,6 +9,7 @@ import { useAsync } from '../lib/useAsync';
 import { openCard, playCard } from '../lib/actions';
 import { formatDuration } from '../lib/format';
 import { isAndroidShell } from '../lib/platform';
+import { trackArtwork } from '../lib/artwork';
 import { voiceSearchAvailable } from '../android/voice';
 import { Artwork, Button, Chips, EmptyState, ErrorPanel, IconButton, PageSkeleton } from '../components/primitives';
 import { Shelf, MediaCard } from '../components/MediaCard';
@@ -40,7 +41,7 @@ function TopResult({ card }: { card: Card }) {
   };
   return (
     <div className="top-result" onClick={() => (card.track ? play() : openCard(card))} role="button" tabIndex={0}>
-      <Artwork src={card.thumbnail} alt={card.title} round={round} className="top-result-art" />
+      <Artwork src={trackArtwork(card)} alt={card.title} round={round} className="top-result-art" />
       <div className="top-result-text">
         <span className="eyebrow">Top result</span>
         <h2>{card.title}</h2>
@@ -263,7 +264,7 @@ export function SearchPage({ q, filter: initialFilter }: { q?: string; filter?: 
           {filter === 'All' || filter === 'Videos' ? (
             results.videos.length ? (
               <Shelf
-                shelf={{ title: 'Videos', items: results.videos.map((track) => ({ type: 'video', id: track.id, title: track.title, subtitle: track.artists.map((a) => a.name).join(', '), thumbnail: track.thumbnail, track: { ...track, isVideo: true } })) }}
+                shelf={{ title: 'Videos', items: results.videos.map((track) => ({ type: 'video', id: track.id, title: track.title, subtitle: track.artists.map((a) => a.name).join(', '), thumbnail: trackArtwork(track), track: { ...track, isVideo: true } })) }}
                 radioOnPlay
               />
             ) : null

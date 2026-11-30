@@ -17,7 +17,7 @@ import { usePlayerStore, currentPlaybackPosition } from '../stores/player';
 import { useUiStore } from '../stores/ui';
 import { artistsLine, formatDuration, formatLongDuration } from '../lib/format';
 import { isAndroidShell } from '../lib/platform';
-import { proxiedArtwork, sizedArtwork } from '../lib/artwork';
+import { proxiedArtwork, sizedArtwork, trackArtwork } from '../lib/artwork';
 import { downloadTrackAction, toggleLikeTrack } from '../lib/actions';
 import { Artwork, Button, IconButton } from './primitives';
 import { SeekBar, TransportControls, VolumeControl } from './PlayerBar';
@@ -139,7 +139,7 @@ export function NowPlaying() {
 
   if (!open || !current) return null;
   const downloaded = downloads.some((item) => item.track.id === current.id && item.status === 'done');
-  const artworkSrc = proxiedArtwork(nowPlayingArtwork(current.thumbnail));
+  const artworkSrc = proxiedArtwork(nowPlayingArtwork(trackArtwork(current)));
 
   return (
     <div className="now-playing" role="dialog" aria-modal="true" aria-label="Now playing">

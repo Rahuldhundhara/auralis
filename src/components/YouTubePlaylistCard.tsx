@@ -4,6 +4,7 @@ import type { Card } from '@shared/types';
 import { useNavStore } from '../stores/nav';
 import { playYouTubePlaylist } from '../lib/youtube';
 import { Artwork } from './primitives';
+import { trackArtwork } from '../lib/artwork';
 
 export function YouTubePlaylistCard({ card, onOpen }: { card: Card; onOpen?: (card: Card) => void }) {
   const navigate = useNavStore((state) => state.navigate);
@@ -28,7 +29,7 @@ export function YouTubePlaylistCard({ card, onOpen }: { card: Card; onOpen?: (ca
     <article className="media-card media-card-grid yt-playlist-card">
       <div className="card-art-wrap">
         <button type="button" className="card-art-button" onClick={open} title={card.title} aria-label={`Open ${card.title}`}>
-          <Artwork src={card.thumbnail} alt={card.title} className="card-art" />
+          <Artwork src={trackArtwork(card)} alt={card.title} className="card-art" />
         </button>
         <button
           type="button"

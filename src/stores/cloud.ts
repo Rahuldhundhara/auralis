@@ -14,6 +14,7 @@ import {
 } from 'firebase/firestore';
 import type { LocalPlaylist, Track } from '@shared/types';
 import { db } from '../lib/firebase';
+import { trackArtwork } from '../lib/artwork';
 
 /**
  * Cloud library mirrored in Firestore.
@@ -91,7 +92,7 @@ function toTrack(data: SongDoc, fallbackId: string): Track {
     type: 'song',
     title: data.songName || 'Untitled',
     artists: artistsOf(data.artist),
-    thumbnail: data.imageUrl,
+    thumbnail: trackArtwork({ id: fallbackId, thumbnail: data.imageUrl }),
     duration: 0,
     source: 'youtube',
   };

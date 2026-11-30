@@ -29,6 +29,7 @@ import { isAndroidShell } from '../lib/platform';
 import { useDelayedFlag } from '../lib/useDelayedFlag';
 import { showTrackMenu, toggleLikeTrack } from '../lib/actions';
 import { Artwork, IconButton, Range } from './primitives';
+import { trackArtwork } from '../lib/artwork';
 
 export function MiniProgress() {
   const position = usePlayerStore((state) => state.position);
@@ -266,7 +267,7 @@ export function PlayerTrackInfo({ track, compact = false }: { track: Track; comp
         }}
         title="Open now playing"
       >
-        <Artwork src={track.thumbnail} alt={track.title} className="player-art" />
+        <Artwork src={trackArtwork(track)} alt={track.title} className="player-art" />
         <span className="player-art-expand">
           <ChevronUp size={18} />
         </span>
