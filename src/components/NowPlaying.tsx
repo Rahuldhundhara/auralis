@@ -30,77 +30,6 @@ function nowPlayingArtwork(src?: string): string | undefined {
   return sizedArtwork(src, isAndroidShell ? 960 : 640);
 }
 
-function NowPlayingAbout() {
-  const current = usePlayerStore((state) => state.current);
-  const duration = usePlayerStore((state) => state.duration);
-  const settings = useAppStore((state) => state.settings);
-  const radio = usePlayerStore((state) => state.radio);
-  const navigate = useNavStore((state) => state.navigate);
-  if (!current) return null;
-  return (
-    <div className="np-about">
-      <div className="np-about-grid">
-        <div>
-          <span className="np-about-label">Album</span>
-          <span className="np-about-value">{current.album?.name || 'Single'}</span>
-        </div>
-        <div>
-          <span className="np-about-label">Artists</span>
-          <span className="np-about-value">
-            {current.artists?.length
-              ? current.artists.map((artist, index) => (
-                  <span key={`${artist.name}-${index}`}>
-                    <button
-                      type="button"
-                      className="text-link"
-                      onClick={() => artist.id && navigate({ page: 'artist', id: artist.id })}
-                    >
-                      {artist.name}
-                    </button>
-                    {index < current.artists.length - 1 ? ', ' : ''}
-                  </span>
-                ))
-              : 'Unknown artist'}
-          </span>
-        </div>
-        <div>
-          <span className="np-about-label">Duration</span>
-          <span className="np-about-value">{formatLongDuration(duration || current.duration) || '—'}</span>
-        </div>
-        <div>
-          <span className="np-about-label">Audio quality</span>
-          <span className="np-about-value">{settings.audioQuality === 'auto' ? 'Automatic' : settings.audioQuality}</span>
-        </div>
-        <div>
-          <span className="np-about-label">Source</span>
-          <span className="np-about-value">{current.localPath ? 'Downloaded file' : 'YouTube Music'}</span>
-        </div>
-        <div>
-          <span className="np-about-label">Video ID</span>
-          <span className="np-about-value is-mono">{current.id}</span>
-        </div>
-      </div>
-      <div className="np-about-actions">
-        <Button
-          variant="outline"
-          icon={<ExternalLink size={16} />}
-          onClick={() => void window.auralis.app.openExternal(`https://music.youtube.com/watch?v=${current.id}`)}
-        >
-          Open on YouTube Music
-        </Button>
-        {radio ? (
-          <span className="np-radio-badge">
-            <Radio size={14} /> Playing from radio
-          </span>
-        ) : null}
-      </div>
-      <p className="np-about-note">
-        Auralis streams audio through yt-dlp and never hosts music. Support the artists you love by listening on official
-        platforms.
-      </p>
-    </div>
-  );
-}
 
 export function NowPlaying() {
   const open = useUiStore((state) => state.nowPlayingOpen);
@@ -121,7 +50,7 @@ export function NowPlaying() {
   const [videoUrl, setVideoUrl] = useState<string | undefined>();
   const videoRef = useRef<HTMLVideoElement>(null);
 
-  const tabIds = ['lyrics', 'queue', 'about'] as const;
+  const tabIds = ['lyrics', 'queue'] as const;
   const focusTab = (id: (typeof tabIds)[number]) => {
     setTab(id);
     document.getElementById(`np-tab-${id}`)?.focus();
@@ -368,18 +297,6 @@ export function NowPlaying() {
             >
               <ListMusic size={16} /> Queue <span className="np-tab-count">{Math.max(0, queue.length - index - 1)}</span>
             </button>
-            <button
-              type="button"
-              role="tab"
-              id="np-tab-about"
-              aria-selected={tab === 'about'}
-              aria-controls="np-tabpanel-about"
-              tabIndex={tab === 'about' ? 0 : -1}
-              className={tab === 'about' ? 'is-active' : ''}
-              onClick={() => setTab('about')}
-            >
-              <Info size={16} /> Details
-            </button>
           </div>
           <div
             className="np-panel"
@@ -389,7 +306,6 @@ export function NowPlaying() {
           >
             {tab === 'lyrics' ? <LyricsPanel track={current} active /> : null}
             {tab === 'queue' ? <QueueList compact /> : null}
-            {tab === 'about' ? <NowPlayingAbout /> : null}
           </div>
         </section>
       </div>

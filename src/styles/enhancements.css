@@ -1,0 +1,238 @@
+/* Sidebar collapse: compact arrow right next to the Auralis logo. */
+.sidebar-brand .sidebar-collapse-arrow {
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  margin-left: auto;
+  padding: 0;
+  border-radius: 8px;
+}
+
+.sidebar.is-collapsed .sidebar-brand {
+  gap: 6px;
+  padding-inline: 2px;
+}
+
+.sidebar.is-collapsed .sidebar-brand .sidebar-collapse-arrow {
+  margin-left: 0;
+  width: 26px;
+  flex-basis: 26px;
+}
+
+/* Performance: heavy backdrop blur on many large surfaces is the main source
+   of jank. Keep the glass look with much cheaper blur radii. */
+:root {
+  --glass-blur: 12px;
+  --glass-blur-strong: 14px;
+  --glass-blur-lg: 16px;
+  --glass-saturate: 1.08;
+}
+
+.vibe-backdrop {
+  filter: blur(20px) saturate(1.08);
+  transform: scale(1.06);
+}
+
+.np-panel,
+.top-bar,
+.queue-drawer {
+  backdrop-filter: blur(8px);
+}
+
+/* Subtle interface polish. Colours/theme tokens are untouched. */
+
+.library-page .library-stats {
+  gap: 10px;
+}
+
+.library-stat {
+  transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+}
+
+.library-stat:hover {
+  transform: translateY(-2px);
+  border-color: rgba(var(--accent-rgb), 0.4);
+  background: rgba(var(--accent-rgb), 0.08);
+}
+
+.library-tabs {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  padding-top: 6px;
+  padding-bottom: 6px;
+  backdrop-filter: blur(16px);
+}
+
+.library-tab {
+  transition: color 0.16s ease, background 0.16s ease;
+}
+
+.media-card,
+.quick-card,
+.local-card {
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.media-card:hover,
+.quick-card:hover,
+.local-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
+}
+
+.vibe-actions button,
+.auth-card button {
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.vibe-actions button:hover,
+.auth-card button:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+}
+
+.sidebar-account-avatar,
+.account-avatar {
+  object-fit: cover;
+  border-radius: 50%;
+}
+
+/* Top bar: Auralis (green) · compact centered search · Music (white) */
+.top-bar {
+  justify-content: center;
+}
+
+.top-bar .top-nav-buttons,
+.top-bar .top-actions {
+  flex: 1 1 0;
+}
+
+.top-bar .top-actions {
+  margin-left: 0;
+  justify-content: flex-end;
+}
+
+.top-bar .top-search {
+  flex: 0 0 30%;
+  max-width: none;
+  margin: 0 auto;
+}
+
+/* Home hero Queue button: clearly visible on the dark artwork panel. */
+.vibe-radio {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(var(--accent-rgb), 0.55);
+  color: #ffffff;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+.vibe-radio svg {
+  color: var(--accent);
+}
+
+.vibe-radio:hover {
+  background: rgba(var(--accent-rgb), 0.17);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+/* Queue drawer: solid, readable surface instead of a washed-out glass panel. */
+.drawer-layer {
+  top: var(--topbar-h);
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(6px);
+}
+
+.queue-drawer {
+  width: min(470px, 96vw);
+  background: #0b0e12;
+  backdrop-filter: none;
+  box-shadow: -24px 0 80px rgba(0, 0, 0, 0.6);
+}
+
+[data-theme='light'] .queue-drawer {
+  background: #fbfaff;
+}
+
+.queue-list {
+  padding: 14px;
+}
+
+.queue-section-head {
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.queue-row {
+  min-height: 60px;
+}
+
+.queue-row .queue-title {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.queue-row .queue-artist {
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.queue-now {
+  padding: 16px;
+}
+
+/* Home hero: a faint Auralis reflection on the glass, cropped at top-left. */
+.vibe-brand {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translate(0, -6%) rotate(-1deg);
+  font-family: 'Bricolage Grotesque', sans-serif;
+  font-size: clamp(96px, 17vw, 280px);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  background: linear-gradient(
+    100deg,
+    rgba(var(--accent-rgb), 0.1) 0%,
+    rgba(255, 255, 255, 0.08) 50%,
+    rgba(var(--accent-rgb), 0.07) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: blur(2.5px);
+  opacity: 0.3;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Search suggestions: solid dark surface so they read clearly over artwork. */
+.search-popover {
+  background: #0b0e12;
+  border-color: rgba(255, 255, 255, 0.12);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+  backdrop-filter: none;
+}
+
+.search-suggestion:hover,
+.search-suggestion.is-active {
+  background: rgba(var(--accent-rgb), 0.14);
+}
+
+@media (max-width: 900px) {
+  .top-bar .top-search {
+    flex: 1 1 0;
+    margin: 0;
+  }
+}

@@ -14,6 +14,7 @@ import {
   Tray,
 } from 'electron';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { SessionState, Settings, Track } from '../shared/types';
@@ -24,12 +25,6 @@ import { lyricsService } from './services/lyrics';
 import { lastfm } from './services/lastfm';
 import { discord } from './services/discord';
 import { recognition } from './services/shazam';
-import {
-  clearChromeLoginProfile,
-  disposeChromeLogin,
-  findChrome,
-  openChromeLogin,
-} from './services/chromeLogin';
 import { libraryService, setLibraryChangeHandler } from './services/library';
 import {
   DEFAULT_SETTINGS,
@@ -47,10 +42,172 @@ const APP_ID = 'com.auralis.music';
 const isDev = !process.env.AURALIS_FORCE_PROD && (Boolean(process.env.AURALIS_DEV) || !app.isPackaged);
 const devUrl = 'http://localhost:5173';
 
+/**
+ * Firebase Auth requires a real HTTP origin. The packaged app normally loads
+ * from file://, which Firebase rejects as an unauthorised domain and where
+ * popup/persistent sign-in is unreliable. Serve the built bundle from
+ * 127.0.0.1 instead; fall back to file:// if the server cannot start.
+ */
+const STATIC_MIME: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.svg': 'image/svg+xml',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.ico': 'image/x-icon',
+};
+
+const AUTH_PORT = 41799;
+let authOrigin: string | null = null;
+
+export interface FirebaseWebConfig {
+  apiKey: string;
+  authDomain: string;
+  projectId: string;
+  storageBucket: string;
+  messagingSenderId: string;
+  appId: string;
+}
+
+/** One pending Google sign-in; the nonce stops a random local page from posting a token. */
+let pendingGoogleAuth: { nonce: string; config: FirebaseWebConfig } | null = null;
+
+/**
+ * Page opened in the user's real browser. Firebase's redirect runs THERE, so
+ * an account already signed into Chrome is reused. The page then hands the
+ * Google ID token back to the local server, which forwards it to the renderer.
+ */
+function googleAuthCallbackPage(config: FirebaseWebConfig): string {
+  return `<!doctype html>
+<html><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://www.gstatic.com https://apis.google.com https://*.google.com; style-src 'self' 'unsafe-inline'; connect-src 'self' https://*.googleapis.com https://securetoken.googleapis.com https://identitytoolkit.googleapis.com; frame-src https://accounts.google.com https://apis.google.com https://www.gstatic.com https://*.firebaseapp.com;">
+<title>Signing in to Auralis</title></head>
+<body style="font:15px system-ui;background:#090b0e;color:#f2f5f7;padding:32px">
+<p id="status">Use the button below to continue with the Google account already signed in here.</p>
+<button id="continue" style="padding:10px 16px;border-radius:10px;border:1px solid #10b981;background:#10b981;color:#04140d;font-weight:700;cursor:pointer">Continue with Google</button>
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-app.js';
+import { getAuth, GoogleAuthProvider, signInWithPopup } from 'https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js';
+const config = ${JSON.stringify(config)};
+const nonce = new URLSearchParams(location.search).get('nonce') || '';
+const app = initializeApp(config);
+const auth = getAuth(app);
+const status = document.getElementById('status');
+const button = document.getElementById('continue');
+button.addEventListener('click', async () => {
+  button.disabled = true;
+  status.textContent = 'Opening Google…';
+  try {
+    // A real browser popup uses the account already signed into Chrome and
+    // keeps the opener handle, so the redirect-result loop is avoided.
+    const result = await signInWithPopup(auth, new GoogleAuthProvider());
+    const credential = GoogleAuthProvider.credentialFromResult(result);
+    if (!credential || !credential.idToken) throw new Error('No Google credential returned.');
+    const res = await fetch('/__/auth/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nonce, token: credential.idToken }),
+    });
+    status.textContent = res.ok ? 'Signed in. You can close this tab and return to Auralis.' : 'Could not hand the sign-in back to Auralis.';
+  } catch (error) {
+    button.disabled = false;
+    status.textContent = 'Google sign-in failed: ' + (error && error.message ? error.message : String(error));
+  }
+});
+</script></body></html>`;
+}
+
+async function startLocalRendererServer(): Promise<void> {
+  if (authOrigin) return;
+  const root = path.join(__dirname, '..', 'dist');
+  const hasBundle = fs.existsSync(path.join(root, 'index.html'));
+
+  const server = http.createServer((request, response) => {
+    try {
+      const url = new URL(request.url || '/', 'http://localhost');
+      const pathname = decodeURIComponent(url.pathname);
+
+      if (pathname === '/__/auth/start' && request.method === 'GET') {
+        const state = pendingGoogleAuth;
+        const nonce = url.searchParams.get('nonce') || '';
+        if (!state || !nonce || state.nonce !== nonce) {
+          response.writeHead(400).end('Invalid sign-in request');
+          return;
+        }
+        response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+        response.end(googleAuthCallbackPage(state.config));
+        return;
+      }
+
+      if (pathname === '/__/auth/token' && request.method === 'POST') {
+        const chunks: Buffer[] = [];
+        request.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
+        request.on('end', () => {
+          try {
+            const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { nonce?: string; token?: string };
+            if (!pendingGoogleAuth || !body.nonce || body.nonce !== pendingGoogleAuth.nonce || !body.token) {
+              response.writeHead(403).end('Forbidden');
+              return;
+            }
+            const token = body.token;
+            pendingGoogleAuth = null;
+            broadcast('auth:google-token', token);
+            response.writeHead(200).end('ok');
+          } catch {
+            response.writeHead(400).end('Bad request');
+          }
+        });
+        return;
+      }
+
+      if (!hasBundle) {
+        response.writeHead(404).end('Not found');
+        return;
+      }
+      const relative = pathname === '/' ? 'index.html' : pathname.replace(/^[/\\]+/, '');
+      const full = path.resolve(root, relative);
+      if (!full.startsWith(root)) {
+        response.writeHead(403).end('Forbidden');
+        return;
+      }
+      fs.readFile(full, (error, body) => {
+        if (error) {
+          response.writeHead(404).end('Not found');
+          return;
+        }
+        response.writeHead(200, {
+          'Content-Type': STATIC_MIME[path.extname(full).toLowerCase()] || 'application/octet-stream',
+          'Cache-Control': 'no-cache',
+        });
+        response.end(body);
+      });
+    } catch {
+      response.writeHead(400).end('Bad request');
+    }
+  });
+
+  await new Promise<void>((resolve) => {
+    server.once('error', () => resolve());
+    // Fixed port keeps both the app origin and the browser callback stable.
+    server.listen(AUTH_PORT, '127.0.0.1', () => {
+      const address = server.address();
+      if (address && typeof address === 'object') authOrigin = `http://127.0.0.1:${address.port}`;
+      server.unref();
+      resolve();
+    });
+  });
+}
+
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let quitting = false;
-let loginWindow: BrowserWindow | null = null;
 
 app.setAppUserModelId(APP_ID);
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
@@ -212,12 +369,32 @@ function createWindow() {
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    // Firebase's Google sign-in needs a real popup that can postMessage back
+    // to the renderer. Everything else still goes to the system browser.
+    if (/^https:\/\//i.test(url) && /(firebaseapp\.com|google\.com|firebaseio\.com)/i.test(url)) {
+      return {
+        action: 'allow',
+        overrideBrowserWindowOptions: {
+          width: 420,
+          height: 560,
+          minWidth: 420,
+          minHeight: 560,
+          resizable: false,
+          title: 'Sign in with Google',
+          autoHideMenuBar: true,
+          alwaysOnTop: true,
+          center: true,
+          webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: false },
+        },
+      };
+    }
     void openExternal(url);
     return { action: 'deny' };
   });
   mainWindow.webContents.on('will-navigate', (event, url) => {
     const current = mainWindow?.webContents.getURL() || '';
-    if (url !== current && !url.startsWith(devUrl) && !url.startsWith('file://')) {
+    const allowed = [devUrl, authOrigin].filter(Boolean) as string[];
+    if (url !== current && !allowed.some((base) => url.startsWith(base)) && !url.startsWith('file://')) {
       event.preventDefault();
       void openExternal(url);
     }
@@ -230,6 +407,8 @@ function createWindow() {
     if (process.env.AURALIS_DEVTOOLS === '1') {
       mainWindow.webContents.openDevTools({ mode: 'detach' });
     }
+  } else if (authOrigin) {
+    void mainWindow.loadURL(authOrigin);
   } else {
     void mainWindow.loadFile(path.join(__dirname, '..', 'dist', 'index.html'));
   }
@@ -306,10 +485,10 @@ function isAllowedLocalMedia(filePath: string): boolean {
 
 const IMAGE_CACHE_DIR = path.join(userDataDir(), 'image-cache');
 const IMAGE_CACHE_MAX_FILES = 400;
-const IMAGE_CACHE_VERSION = '2';
+const IMAGE_CACHE_VERSION = '3';
 const IMAGE_MEMORY_MAX_BYTES = 16 * 1024 * 1024;
-const DISK_CACHE_VERSION = '2';
-const IMAGE_HOST_ALLOWLIST = /(^|\.)(ytimg\.com|googleusercontent\.com|ggpht\.com)$/i;
+const DISK_CACHE_VERSION = '3';
+const IMAGE_HOST_ALLOWLIST = /(^|\.)(ytimg\.com|googleusercontent\.com|ggpht\.com|youtube\.com|google\.com|gstatic\.com|googleapis\.com)$/i;
 const imageMemoryCache = new Map<string, { body: Buffer; type: string }>();
 let imageMemoryBytes = 0;
 let imageCacheWrites = 0;
@@ -585,130 +764,6 @@ async function clearLoginPartition(): Promise<void> {
   }
 }
 
-async function openEmbeddedLoginWindow(): Promise<SessionState> {
-  if (loginWindow) {
-    loginWindow.focus();
-    return ytm.session();
-  }
-  const partition = LOGIN_PARTITION;
-  const loginSession = session.fromPartition(partition);
-  const userAgent =
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36';
-  loginSession.setUserAgent(userAgent);
-  loginWindow = new BrowserWindow({
-    width: 560,
-    height: 760,
-    parent: mainWindow || undefined,
-    modal: false,
-    title: 'Sign in to YouTube Music',
-    autoHideMenuBar: true,
-    webPreferences: {
-      partition,
-      nodeIntegration: false,
-      contextIsolation: true,
-      sandbox: true,
-    },
-  });
-  loginWindow.webContents.setUserAgent(userAgent);
-
-  return new Promise<SessionState>((resolve) => {
-    let settled = false;
-    let pending: Promise<boolean> | null = null;
-    let poller: NodeJS.Timeout | undefined;
-    const complete = (state: SessionState) => {
-      if (settled) return;
-      settled = true;
-      if (poller) clearInterval(poller);
-      resolve(state);
-    };
-    // Reads the YouTube auth cookies from the login partition and, once they
-    // exist, adopts them as the app session. Runs on every navigation, on a
-    // short poll (Google's flow finishes with client-side routing, so a
-    // navigation event alone is not reliable) and once when the window
-    // closes.
-    const finish = (): Promise<boolean> => {
-      if (settled) return Promise.resolve(false);
-      if (pending) return pending;
-      pending = (async () => {
-        try {
-          const cookies = await loginSession.cookies.get({});
-          const names = new Map<string, string>();
-          for (const cookie of cookies) {
-            if (!cookie.name || !cookie.value) continue;
-            if (cookie.domain?.includes('youtube.com')) names.set(cookie.name, cookie.value);
-          }
-          if (!names.has('SAPISID') && !names.has('__Secure-3PAPISID') && !names.has('SID')) return false;
-          const cookie = [...names.entries()].map(([name, value]) => `${name}=${value}`).join('; ');
-          const state = await ytm.setCookies(cookie);
-          // The app session now owns these cookies. Dropping the copy in the
-          // login partition keeps a later sign-out from silently signing the
-          // same account back in when the window is reopened.
-          await clearLoginPartition();
-          broadcast('session-change', state);
-          complete(state);
-          loginWindow?.close();
-          loginWindow = null;
-          return true;
-        } catch {
-          return false;
-        } finally {
-          pending = null;
-        }
-      })();
-      return pending;
-    };
-
-    const isYoutube = (url: string) => /^https:\/\/([a-z0-9-]+\.)*youtube\.com\//i.test(url);
-    loginWindow!.webContents.on('did-navigate', (_event, url) => {
-      if (isYoutube(url)) void finish();
-    });
-    loginWindow!.webContents.on('did-navigate-in-page', (_event, url) => {
-      if (isYoutube(url)) void finish();
-    });
-    loginWindow!.webContents.on('did-redirect-navigation', (_event, url) => {
-      if (isYoutube(url)) void finish();
-    });
-    poller = setInterval(() => {
-      void finish();
-    }, 1500);
-    loginWindow!.on('closed', () => {
-      void (async () => {
-        // The listener has to outlive the window: a user can close it right
-        // after the redirect, and the cookies are still readable.
-        const done = await finish().catch(() => false);
-        loginWindow = null;
-        if (!done) complete(ytm.session());
-      })();
-    });
-    loginWindow!.loadURL(
-      'https://accounts.google.com/ServiceLogin?service=youtube&passive=true&continue=https%3A%2F%2Fmusic.youtube.com%2F&flowName=GlifWebSignIn',
-    ).catch(() => {
-      loginWindow?.close();
-      complete(ytm.session());
-    });
-  });
-}
-
-/**
- * Sign-in entry point. On a desktop with Chrome installed, a real Chrome
- * window opens with a profile owned by Auralis; the user signs in to Google
- * there and Auralis copies only the YouTube cookies into the app session.
- * The embedded window is a fallback for machines without Chrome.
- */
-async function openLoginWindow(): Promise<SessionState> {
-  if (!findChrome()) return openEmbeddedLoginWindow();
-  try {
-    const state = await openChromeLogin();
-    if (state.hasCookies) {
-      await clearLoginPartition();
-      broadcast('session-change', state);
-    }
-    return state;
-  } catch (error) {
-    console.warn('[auralis] Chrome sign-in failed, using the embedded window', error);
-    return openEmbeddedLoginWindow();
-  }
-}
 
 function settingsPatchHandlers() {
   ipcMain.handle('settings:set', (_event, patch: Partial<Settings>) => {
@@ -783,6 +838,24 @@ function registerIpc() {
   });
   ipcMain.handle('app:close', () => mainWindow?.close());
   ipcMain.handle('app:open-external', (_event, url: string) => openExternal(url));
+  ipcMain.handle('auth:open-google', async (_event, payload: FirebaseWebConfig & { nonce: string }) => {
+    if (!authOrigin) await startLocalRendererServer();
+    if (!authOrigin || !payload?.apiKey || !payload?.nonce) return false;
+    pendingGoogleAuth = {
+      nonce: payload.nonce,
+      config: {
+        apiKey: payload.apiKey,
+        authDomain: payload.authDomain,
+        projectId: payload.projectId,
+        storageBucket: payload.storageBucket,
+        messagingSenderId: payload.messagingSenderId,
+        appId: payload.appId,
+      },
+    };
+    const callback = `${authOrigin}/__/auth/start?nonce=${encodeURIComponent(payload.nonce)}`;
+    await shell.openExternal(callback);
+    return true;
+  });
   ipcMain.handle('app:show-item', (_event, target: string) => {
     if (target && fs.existsSync(target)) shell.showItemInFolder(target);
   });
@@ -868,10 +941,8 @@ function registerIpc() {
   ipcMain.handle('yt:set-cookies', (_event, cookie: string) => ytm.setCookies(sanitizeCookieString(cookie)));
   ipcMain.handle('yt:clear-session', async () => {
     await clearLoginPartition();
-    await clearChromeLoginProfile();
     return ytm.clearSession();
   });
-  ipcMain.handle('yt:login', () => openLoginWindow());
   ipcMain.handle('yt:home', (_event, continuation?: string) => ytm.home(continuation));
   ipcMain.handle('yt:explore', () => ytm.explore());
   ipcMain.handle('yt:charts', () => ytm.charts());
@@ -973,6 +1044,30 @@ async function bootstrap() {
   app.on('second-instance', () => showWindow());
   if (!settingsStore.get().hardwareAcceleration) app.disableHardwareAcceleration();
   await app.whenReady();
+
+  // Firebase's Google sign-in popup must keep its opener handle across the
+  // accounts.google.com redirect. Google sends Cross-Origin-Opener-Policy,
+  // which severs that handle and makes Firebase's `window.closed` check fail
+  // with "Cross-Origin-Opener-Policy policy would block the window.closed
+  // call". Strip COOP/COEP only on the auth domains, never on app/API hosts.
+  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+    const headers = { ...(details.responseHeaders || {}) };
+    let host = '';
+    try {
+      host = new URL(details.url).hostname;
+    } catch {
+      // Malformed URL: leave the headers untouched.
+    }
+    if (/(^|\.)(firebaseapp\.com|google\.com|gstatic\.com)$/i.test(host)) {
+      for (const name of Object.keys(headers)) {
+        if (/^cross-origin-(opener|embedder)-policy(-report-only)?$/i.test(name)) {
+          delete headers[name];
+        }
+      }
+    }
+    callback({ responseHeaders: headers });
+  });
+
   // safeStorage is only usable after the app is ready on Windows. The
   // Innertube client copies the session when the module is imported, so
   // refresh it here — otherwise a valid encrypted cookie looks signed out
@@ -993,6 +1088,7 @@ async function bootstrap() {
   registerIpc();
   setLibraryChangeHandler((data) => broadcast('library-change', data));
   libraryService.reconcileDownloads();
+  await startLocalRendererServer();
   createWindow();
   createTray();
   registerShortcuts();
@@ -1008,7 +1104,6 @@ async function bootstrap() {
 
 app.on('before-quit', () => {
   quitting = true;
-  disposeChromeLogin();
   flushStores();
   void discord.clear();
   // A second instance quits before Electron is ready. Calling globalShortcut

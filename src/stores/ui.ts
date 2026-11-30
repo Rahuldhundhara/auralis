@@ -25,9 +25,6 @@ export type DialogState =
       danger?: boolean;
       onConfirm: () => void | Promise<void>;
     }
-  | { type: 'recognition' }
-  | { type: 'cookie' }
-  | { type: 'yt-playlist'; track: Track }
   | { type: 'eq' };
 
 export interface Toast {
@@ -45,9 +42,9 @@ interface UiState {
   setQueueOpen: (value: boolean) => void;
   nowPlayingOpen: boolean;
   setNowPlayingOpen: (value: boolean) => void;
-  nowPlayingTab: 'lyrics' | 'queue' | 'about';
-  setNowPlayingTab: (tab: 'lyrics' | 'queue' | 'about') => void;
-  openNowPlaying: (tab?: 'lyrics' | 'queue' | 'about') => void;
+  nowPlayingTab: 'lyrics' | 'queue';
+  setNowPlayingTab: (tab: 'lyrics' | 'queue') => void;
+  openNowPlaying: (tab?: 'lyrics' | 'queue') => void;
 
   onboardingOpen: boolean;
   setOnboardingOpen: (value: boolean) => void;

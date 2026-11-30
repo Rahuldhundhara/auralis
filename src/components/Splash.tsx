@@ -28,7 +28,7 @@ const LAYERS: Array<{ src: string; className: string }> = [
   { src: letter6, className: 'splash-layer splash-letter splash-letter6' },
 ];
 
-export function Splash() {
+export function Splash({ caption }: { caption?: string }) {
   return (
     <div className="splash" role="status" aria-label="Auralis is starting">
       <div className="splash-stage" aria-hidden="true">
@@ -44,7 +44,7 @@ export function Splash() {
         ))}
         <div className="splash-scan" />
       </div>
-      <p className="splash-caption">Warming up your library…</p>
+      <p className="splash-caption">{caption ?? 'Warming up your library…'}</p>
     </div>
   );
 }

@@ -105,6 +105,7 @@ let prefetchTimer: number | undefined;
 let prefetchIdle: number | undefined;
 let shuffleBackup: { queue: Track[]; index: number } | null = null;
 let errorRetries = 0;
+let resolveFailures = 0;
 let mediaHandlersBound = false;
 let lastNativeSync = 0;
 
@@ -661,6 +662,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       const stream = await window.auralis.player.resolve(playableTrack(track));
       if (token !== loadToken || get().current?.id !== track.id) return;
       audioContext?.resume().catch(() => {});
+      resolveFailures = 0;
       el.src = stream.url;
       el.playbackRate = settings.playbackRate || 1;
       el.volume = settings.muted ? 0 : settings.volume;
@@ -681,12 +683,22 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       }
     } catch (error: any) {
       if (token !== loadToken) return;
+      resolveFailures += 1;
+      const nextTrack = get().queue[get().index + 1];
+      if (nextTrack && resolveFailures <= 3) {
+        // YouTube occasionally returns videos that exist in metadata but have
+        // since been removed. Move on instead of leaving a raw yt-dlp error.
+        set({ loading: false, playing: false, error: undefined });
+        useUiStore.getState().toast(`“${track.title}” is unavailable. Playing the next song.`, 'info');
+        get().next();
+        return;
+      }
       set({
         loading: false,
         playing: false,
-        error: error?.message || 'Could not resolve this track.',
+        error: 'This song is unavailable right now. Try another track.',
       });
-      useUiStore.getState().toast(`Could not play “${track.title}”: ${error?.message || error}`, 'error');
+      useUiStore.getState().toast('This song is unavailable right now. Try another track.', 'error');
     }
   };
 

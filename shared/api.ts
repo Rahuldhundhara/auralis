@@ -162,6 +162,18 @@ export interface AuralisApi {
     onNavigate(cb: (path: string) => void): () => void;
     onLyricsTranslation(cb: (payload: { lineIndex: number; text: string }) => void): () => void;
     onSessionChange(cb: (state: SessionState) => void): () => void;
+    onGoogleToken(cb: (token: string) => void): () => void;
+  };
+  auth: {
+    openGoogle(payload: {
+      apiKey: string;
+      authDomain: string;
+      projectId: string;
+      storageBucket: string;
+      messagingSenderId: string;
+      appId: string;
+      nonce: string;
+    }): Promise<boolean>;
   };
   shell: {
     openPath(path: string): Promise<string>;

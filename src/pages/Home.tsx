@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Pause, Play, Radio, RotateCw } from 'lucide-react';
+import { ListMusic, Pause, Play, RotateCw } from 'lucide-react';
 import type { Card, Shelf as ShelfType, Track } from '@shared/types';
 import { useAppStore } from '../stores/app';
 import { useNavStore } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
-import { toast } from '../stores/ui';
+import { toast, useUiStore } from '../stores/ui';
 import { formatDuration, shuffleArray } from '../lib/format';
 import { THOUGHT_INTERVAL_MS, heroThought, thoughtBucket, type HeroThought } from '../lib/heroThought';
 import { heroCopy, paletteVars, useHeroPalette } from '../lib/hero';
@@ -33,10 +33,7 @@ function YourArtists() {
     thumbnail: artist.thumbnail,
     round: true,
   }));
-  const count = `${artists.length} ${artists.length === 1 ? 'artist' : 'artists'}`;
-  const subtitle = labels ? `${count} picked from ${labels}` : `${count} picked for your Home shelf`;
-
-  return <Shelf shelf={{ title: 'Your artists', subtitle, items }} />;
+  return <Shelf shelf={{ title: 'Your artists', items }} />;
 }
 
 /** Re-render the thought exactly when the ten-minute slot turns over. */
@@ -77,10 +74,9 @@ function greetingFor(hour: number): string {
 function HomeVibeStage({ thought, heroTrack }: { thought: HeroThought; heroTrack?: Track }) {
   const current = usePlayerStore((state) => state.current);
   const playing = usePlayerStore((state) => state.playing);
-  const radioMode = usePlayerStore((state) => state.radio);
   const toggle = usePlayerStore((state) => state.toggle);
-  const startRadio = usePlayerStore((state) => state.startRadio);
   const navigate = useNavStore((state) => state.navigate);
+  const setQueueOpen = useUiStore((state) => state.setQueueOpen);
   const liked = useAppStore((state) => state.library.liked);
   const recent = useAppStore((state) => state.library.recent);
 
@@ -88,16 +84,7 @@ function HomeVibeStage({ thought, heroTrack }: { thought: HeroThought; heroTrack
   const palette = useHeroPalette(art);
   const copy = heroCopy(current);
 
-  const tagline = current
-    ? playing
-      ? radioMode
-        ? 'Live radio · no plan'
-        : 'Now in rotation'
-      : 'Paused, mood intact'
-    : 'Ready when you are';
   const title = current ? copy.title : greetingFor(new Date().getHours());
-  const artistsLine = current ? copy.artists : thought.text;
-  const albumLine = current ? copy.album : undefined;
 
   const shuffleLibrary = () => {
     const pool = liked.length ? liked : recent;
@@ -118,6 +105,7 @@ function HomeVibeStage({ thought, heroTrack }: { thought: HeroThought; heroTrack
         {art ? <img key={art} src={art} alt="" decoding="async" draggable={false} /> : null}
       </div>
       <span className="vibe-glow" aria-hidden="true" />
+      <div className="vibe-brand" aria-hidden="true">Auralis</div>
       <div className="vibe-row">
         <div className="vibe-art">
           {art ? (
@@ -127,14 +115,9 @@ function HomeVibeStage({ thought, heroTrack }: { thought: HeroThought; heroTrack
           )}
         </div>
         <div className="vibe-copy">
-          <p className="vibe-tagline">{tagline}</p>
           <h1 className="vibe-title" title={title}>
             {title}
           </h1>
-          <p className="vibe-artists" title={artistsLine}>
-            {artistsLine || 'YouTube Music'}
-          </p>
-          {albumLine ? <p className="vibe-album">From &ldquo;{albumLine}&rdquo;</p> : null}
           <div className="vibe-actions">
             <button
               type="button"
@@ -148,14 +131,11 @@ function HomeVibeStage({ thought, heroTrack }: { thought: HeroThought; heroTrack
             <button
               type="button"
               className="vibe-radio"
-              onClick={() => {
-                if (current) startRadio(current);
-                else if (heroTrack) startRadio(heroTrack);
-                else navigate({ page: 'explore' });
-              }}
+              onClick={() => setQueueOpen(true)}
+              title="Open playing queue"
             >
-              <Radio size={16} />
-              Start radio
+              <ListMusic size={16} />
+              Queue
             </button>
           </div>
         </div>
@@ -211,7 +191,6 @@ function MadeForYou() {
         if (fresh.length < 6) return;
         const shelf: ShelfType = {
           title: 'Discover mix',
-          subtitle: 'New picks from your taste, refreshed daily',
           items: cardsForShelf(fresh),
         };
         discoverCache = { shelf, at: Date.now() };
@@ -228,7 +207,7 @@ function MadeForYou() {
 
   return (
     <div className="made-for-you">
-      {repeat ? <Shelf shelf={{ title: repeat.title, subtitle: repeat.subtitle, items: cardsForShelf(repeat.tracks) }} /> : null}
+      {repeat ? <Shelf shelf={{ title: repeat.title, items: cardsForShelf(repeat.tracks) }} /> : null}
       {discover ? <Shelf shelf={discover} /> : null}
     </div>
   );
@@ -263,7 +242,6 @@ function QuickAccess() {
             <h2>Jump back in</h2>
             <span className="quick-chip">Recent</span>
           </div>
-          <p className="quick-subtitle">Pick up right where you left your headphones.</p>
         </div>
         <div className="quick-heading-actions">
           <IconButton

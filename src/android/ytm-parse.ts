@@ -62,7 +62,7 @@ export function pageTypeOf(value: Raw): string | undefined {
   );
 }
 
-const THUMBNAIL_TARGET = 512;
+const THUMBNAIL_TARGET = 720;
 
 function capImageUrl(url: string): string {
   // YouTube Music image URLs end with a size directive such as

@@ -4,7 +4,6 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  Cloud,
   Disc3,
   Download,
   ExternalLink,
@@ -37,6 +36,7 @@ import {
 } from 'lucide-react';
 import type { LastFmState, Settings, ThemeMode } from '@shared/types';
 import { useAppStore } from '../stores/app';
+import { useAuthStore } from '../stores/auth';
 import { useNavStore, type SettingsTab } from '../stores/nav';
 import { confirmDialog, toast, useUiStore } from '../stores/ui';
 import { formatBytes, formatDate } from '../lib/format';
@@ -44,21 +44,6 @@ import { proxiedArtwork } from '../lib/artwork';
 import { TRANSLATION_LANGUAGES } from '../lib/languages';
 import { languageSummary } from '../lib/onboarding';
 import { isAndroidShell } from '../lib/platform';
-import {
-  applySnapshot,
-  backendHealth,
-  cloudConfig,
-  cloudSignIn,
-  cloudSignOut,
-  cloudSignUp,
-  cloudUser,
-  fetchSnapshot,
-  formatSyncTime,
-  lastSyncedAt,
-  pushSnapshot,
-  saveCloudConfig,
-  syncNow,
-} from '../lib/cloud';
 import { Button, IconButton, Range } from '../components/primitives';
 
 const TABS: Array<{ id: SettingsTab; label: string; icon: ReactNode }> = [
@@ -67,10 +52,9 @@ const TABS: Array<{ id: SettingsTab; label: string; icon: ReactNode }> = [
   { id: 'playback', label: 'Playback & EQ', icon: <AudioLines size={17} /> },
   { id: 'lyrics', label: 'Lyrics', icon: <Music2 size={17} /> },
   { id: 'downloads', label: 'Downloads', icon: <Download size={17} /> },
-  { id: 'integrations', label: 'Integrations', icon: <Link2 size={17} /> },
-  { id: 'cloud', label: 'Cloud sync', icon: <Cloud size={17} /> },
+
   { id: 'account', label: 'Account', icon: <UserRound size={17} /> },
-  { id: 'about', label: 'About', icon: <ShieldCheck size={17} /> },
+
 ];
 
 const LANGUAGES = [
@@ -625,13 +609,6 @@ function PlaybackTab() {
         </div>
       </SettingsCard>
 
-      <SettingsCard title="Player behaviour" description="Small touches that keep listening effortless." icon={<Play size={19} />}>
-        <SettingRow label="Queue is remembered" description="Your queue, position and repeat mode survive a restart.">
-          <span className="setting-static">
-            <Check size={15} /> Enabled
-          </span>
-        </SettingRow>
-      </SettingsCard>
     </>
   );
 }
@@ -906,448 +883,46 @@ function DownloadsTab() {
   );
 }
 
-function IntegrationsTab() {
-  const settings = useAppStore((state) => state.settings);
-  const update = useAppStore((state) => state.updateSettings);
-  const session = useAppStore((state) => state.session);
-  const [lastfmState, setLastfmState] = useState<LastFmState | undefined>();
-  const [auth, setAuth] = useState<{ token: string; url: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const refreshLastfm = async () => {
-    try {
-      setLastfmState(await window.auralis.lastfm.state());
-    } catch {
-      setLastfmState(undefined);
-    }
-  };
-
-  useEffect(() => {
-    void refreshLastfm();
-  }, [settings.lastfm.sessionKey, settings.lastfm.apiKey, settings.lastfm.apiSecret]);
-
-  const saveLastfm = (patch: Partial<Settings['lastfm']>) => {
-    void update({ lastfm: { ...settings.lastfm, ...patch } });
-  };
-
-  const beginAuth = async () => {
-    setBusy(true);
-    try {
-      const result = await window.auralis.lastfm.beginAuth();
-      setAuth(result);
-      await window.auralis.app.openExternal(result.url);
-      toast('Authorize Auralis in your browser, then press “Finish connection”.', 'info');
-    } catch (error: any) {
-      toast(`Could not start Last.fm auth: ${error?.message || error}`, 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const completeAuth = async () => {
-    if (!auth) return;
-    setBusy(true);
-    try {
-      const state = await window.auralis.lastfm.completeAuth(auth.token);
-      setLastfmState(state);
-      setAuth(null);
-      await refreshLastfm();
-      toast('Last.fm connected.', 'success');
-    } catch (error: any) {
-      toast(`Last.fm authorization failed: ${error?.message || error}`, 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const disconnect = async () => {
-    try {
-      const state = await window.auralis.lastfm.disconnect();
-      setLastfmState(state);
-      await refreshLastfm();
-      toast('Last.fm disconnected.', 'success');
-    } catch (error: any) {
-      toast(`Could not disconnect Last.fm: ${error?.message || error}`, 'error');
-    }
-  };
-
-  return (
-    <>
-      <SettingsCard
-        title="Last.fm"
-        description="Scrobble plays and show a now-playing update on your Last.fm profile. Use your own API credentials."
-        icon={<Music2 size={19} />}
-      >
-        <div className="integration-status">
-          <span className={`status-dot ${lastfmState?.authenticated ? 'is-online' : ''}`} />
-          <div>
-            <strong>{lastfmState?.authenticated ? `Connected as ${lastfmState.username || settings.lastfm.username}` : lastfmState?.configured ? 'Credentials saved, not connected' : 'Not configured'}</strong>
-            <span>Create an API account at last.fm/api/account/create to get a key and secret.</span>
-          </div>
-          <Button variant="ghost" size="sm" icon={<ExternalLink size={14} />} onClick={() => void window.auralis.app.openExternal('https://www.last.fm/api/account/create')}>
-            Get keys
-          </Button>
-        </div>
-        <SettingRow label="Enable scrobbling" description="Only plays that pass the threshold are sent to Last.fm.">
-          <Toggle checked={settings.lastfm.enabled} disabled={!lastfmState?.authenticated} onChange={(value) => saveLastfm({ enabled: value })} />
-        </SettingRow>
-        <SettingRow label="API key" stacked>
-          <TextSetting value={settings.lastfm.apiKey} placeholder="Last.fm API key" onSave={(value) => saveLastfm({ apiKey: value })} />
-        </SettingRow>
-        <SettingRow label="Shared secret" stacked>
-          <TextSetting type="password" value={settings.lastfm.apiSecret} placeholder="Last.fm shared secret" onSave={(value) => saveLastfm({ apiSecret: value })} />
-        </SettingRow>
-        <SettingRow label="Now playing" description="Show the current song on your profile as soon as it starts.">
-          <Toggle checked={settings.lastfm.nowPlaying} onChange={(value) => saveLastfm({ nowPlaying: value })} />
-        </SettingRow>
-        <SettingRow label="Scrobble after" description="Portion of a song that must be played before it is scrobbled.">
-          <Select value={String(settings.scrobbleThreshold)} onChange={(value) => void update({ scrobbleThreshold: Number(value) })}>
-            <option value="0.25">25%</option>
-            <option value="0.5">50%</option>
-            <option value="0.75">75%</option>
-            <option value="0.9">90%</option>
-          </Select>
-        </SettingRow>
-        <div className="settings-inline-actions">
-          {!lastfmState?.authenticated ? (
-            auth ? (
-              <Button variant="primary" size="sm" icon={<Check size={15} />} onClick={() => void completeAuth()} disabled={busy}>
-                Finish connection
-              </Button>
-            ) : (
-              <Button variant="primary" size="sm" icon={<LogIn size={15} />} onClick={() => void beginAuth()} disabled={busy || !lastfmState?.configured}>
-                Connect Last.fm
-              </Button>
-            )
-          ) : (
-            <Button variant="outline" size="sm" icon={<LogOut size={15} />} onClick={() => void disconnect()}>
-              Disconnect
-            </Button>
-          )}
-          {auth ? (
-            <Button variant="ghost" size="sm" icon={<ExternalLink size={14} />} onClick={() => void window.auralis.app.openExternal(auth.url)}>
-              Open authorization page
-            </Button>
-          ) : null}
-        </div>
-      </SettingsCard>
-
-      {!isAndroidShell ? (
-        <SettingsCard
-          title="Discord Rich Presence"
-          description="Show the song you are listening to on your Discord profile. Create your own Discord application first."
-          icon={<Disc3 size={19} />}
-        >
-          <SettingRow label="Enable Rich Presence" description="Updates when a new song starts or playback pauses.">
-            <Toggle checked={settings.discord.enabled} onChange={(value) => void update({ discord: { ...settings.discord, enabled: value } })} />
-          </SettingRow>
-          <SettingRow label="Discord application ID" stacked>
-            <TextSetting
-              value={settings.discord.appId}
-              placeholder="123456789012345678"
-              onSave={(value) => void update({ discord: { ...settings.discord, appId: value } })}
-            />
-          </SettingRow>
-          <SettingRow label="Show buttons" description="Add an “Open in Auralis” button when Discord supports it.">
-            <Toggle checked={settings.discord.showButtons} onChange={(value) => void update({ discord: { ...settings.discord, showButtons: value } })} />
-          </SettingRow>
-          <div className="settings-inline-actions">
-            <Button variant="ghost" size="sm" icon={<ExternalLink size={14} />} onClick={() => void window.auralis.app.openExternal('https://discord.com/developers/applications')}>
-              Discord Developer Portal
-            </Button>
-          </div>
-          <p className="settings-footnote">Discord must be running on this PC. Rich Presence connects locally and never sends your listening data to Auralis.</p>
-        </SettingsCard>
-      ) : null}
-
-      <SettingsCard title="YouTube Music account" description="Your Google session unlocks likes, playlists and history sync." icon={<CirclePlay size={19} />}>
-        <div className="integration-status">
-          <span className={`status-dot ${session.hasCookies ? 'is-online' : ''}`} />
-          <div>
-            <strong>{session.hasCookies ? session.account?.name || 'Connected to YouTube Music' : 'Not connected'}</strong>
-            <span>{session.hasCookies ? 'Likes and playlist changes sync to your account.' : 'Auralis works without an account; local features stay fully available.'}</span>
-          </div>
-        </div>
-        <div className="settings-inline-actions">
-          <Button variant="outline" size="sm" onClick={() => useUiStore.getState().openDialog({ type: 'cookie' })}>
-            {session.hasCookies ? 'Manage session' : 'Connect account'}
-          </Button>
-          {session.hasCookies ? (
-            <Button variant="ghost" size="sm" onClick={() => useNavStore.getState().navigate({ page: 'settings', tab: 'account' })}>
-              Account details
-            </Button>
-          ) : null}
-        </div>
-      </SettingsCard>
-    </>
-  );
-}
-
-function CloudTab() {
-  const [config, setConfig] = useState(cloudConfig);
-  const [account, setAccount] = useState<Awaited<ReturnType<typeof cloudUser>>>(null);
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
-  const [apiOnline, setApiOnline] = useState(false);
-
-  useEffect(() => {
-    let alive = true;
-    void Promise.all([cloudUser().catch(() => null), backendHealth()]).then(([user, healthy]) => {
-      if (!alive) return;
-      setAccount(user);
-      setApiOnline(healthy);
-    });
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  const run = async (label: string, action: () => Promise<void>) => {
-    if (busy) return;
-    setBusy(true);
-    setMessage('');
-    try {
-      await action();
-      setMessage(`${label} complete.`);
-    } catch (cause) {
-      setMessage(cause instanceof Error ? cause.message : String(cause));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const changeConfig = (patch: Partial<ReturnType<typeof cloudConfig>>) => {
-    setConfig(saveCloudConfig(patch));
-  };
-
-  return (
-    <>
-      <SettingsCard
-        title="Cloud sync"
-        description="Optional. Your YouTube Music session stays separate; downloads stay on this device."
-        icon={<Cloud size={19} />}
-      >
-        {account ? (
-          <>
-            <SettingRow label="Signed in as" description={account.email || account.id}>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={busy}
-                onClick={() =>
-                  void run('Sign out', async () => {
-                    await cloudSignOut();
-                    setAccount(null);
-                  })
-                }
-              >
-                <LogOut size={15} /> Sign out
-              </Button>
-            </SettingRow>
-            <SettingRow label="Last synced" description={formatSyncTime(lastSyncedAt())} />
-            <div className="settings-inline-actions">
-              <Button
-                variant="primary"
-                size="sm"
-                icon={<RefreshCw size={15} />}
-                disabled={busy}
-                onClick={() => void run('Sync', async () => void (await syncNow()))}
-              >
-                Sync now
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                icon={<Upload size={15} />}
-                disabled={busy}
-                onClick={() => void run('Upload', async () => void (await pushSnapshot()))}
-              >
-                Upload
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                icon={<Download size={15} />}
-                disabled={busy}
-                onClick={() =>
-                  void run('Download', async () => {
-                    const remote = await fetchSnapshot();
-                    if (!remote) throw new Error('No cloud data yet. Upload first.');
-                    await applySnapshot(remote.snapshot);
-                  })
-                }
-              >
-                Download
-              </Button>
-            </div>
-          </>
-        ) : (
-          <>
-            <SettingRow label="Email" description="Use your Supabase Auth account.">
-              <input
-                className="text-input"
-                type="email"
-                value={email}
-                placeholder="you@example.com"
-                autoComplete="email"
-                onChange={(event) => setEmail(event.target.value)}
-              />
-            </SettingRow>
-            <SettingRow label="Password">
-              <input
-                className="text-input"
-                type="password"
-                value={password}
-                placeholder="••••••••"
-                autoComplete="current-password"
-                onChange={(event) => setPassword(event.target.value)}
-              />
-            </SettingRow>
-            <div className="settings-inline-actions">
-              <Button
-                variant="primary"
-                size="sm"
-                icon={<LogIn size={15} />}
-                disabled={busy || !email || !password}
-                onClick={() =>
-                  void run('Sign in', async () => {
-                    setAccount(await cloudSignIn(email, password));
-                  })
-                }
-              >
-                Sign in
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={busy || !email || !password}
-                onClick={() =>
-                  void run('Account created', async () => {
-                    setAccount(await cloudSignUp(email, password));
-                  })
-                }
-              >
-                Create account
-              </Button>
-            </div>
-          </>
-        )}
-        {message ? <p className="setting-description">{message}</p> : null}
-      </SettingsCard>
-
-      <SettingsCard
-        title="Your own backend"
-        description="Point Auralis at your Supabase project and VPS API. Publishable keys are safe to keep here."
-        icon={<Terminal size={19} />}
-      >
-        <SettingRow label="Supabase URL" description={config.url}>
-          <TextSetting value={config.url} placeholder="https://your-project.supabase.co" onSave={(url) => changeConfig({ url })} />
-        </SettingRow>
-        <SettingRow label="Publishable key" description="Stored only in this app.">
-          <TextSetting
-            value={config.anonKey}
-            type="password"
-            placeholder="sb_publishable_…"
-            onSave={(anonKey) => changeConfig({ anonKey })}
-          />
-        </SettingRow>
-        <SettingRow label="Backend API URL" description={apiOnline ? 'Backend reachable' : 'Backend not configured or offline'}>
-          <TextSetting value={config.apiUrl} placeholder="http://your-vps:8787" onSave={(apiUrl) => changeConfig({ apiUrl })} />
-        </SettingRow>
-      </SettingsCard>
-    </>
-  );
-}
-
 function AccountTab() {
-  const session = useAppStore((state) => state.session);
-  const login = useAppStore((state) => state.login);
-  const clearSession = useAppStore((state) => state.clearSession);
   const library = useAppStore((state) => state.library);
   const openDialog = useUiStore((state) => state.openDialog);
-  const [busy, setBusy] = useState(false);
+  const firebaseUser = useAuthStore((state) => state.user);
+  const firebaseLogout = useAuthStore((state) => state.logout);
 
-  const signIn = async () => {
-    setBusy(true);
-    try {
-      await login();
-    } catch (error: any) {
-      toast(`Sign in failed: ${error?.message || error}`, 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const signOut = () => {
+  const firebaseSignOut = () => {
     confirmDialog({
-      title: 'Sign out of YouTube Music?',
-      message: `Your local library, playlists and downloads stay on this ${isAndroidShell ? 'device' : 'PC'}. Synced likes will stop updating.`,
+      title: 'Sign out of Auralis?',
+      message: 'Your local library, downloads and YouTube Music session stay on this device. You will need your email and password to sign in again.',
       confirmLabel: 'Sign out',
       danger: true,
       onConfirm: async () => {
-        await clearSession();
+        await firebaseLogout();
       },
     });
   };
 
   return (
     <>
-      <SettingsCard title="YouTube Music" description="Auralis opens a real Chrome window for Google sign-in and stores only the YouTube cookies it needs." icon={<CirclePlay size={19} />}>
-        {session.hasCookies ? (
-          <div className="account-card">
-            {session.account?.thumbnailUrl ? (
-              <img src={proxiedArtwork(session.account.thumbnailUrl)} alt="" className="account-card-avatar" />
+      <SettingsCard title="Your account" description="Signed in with Firebase. Your session stays active after you close the app." icon={<UserRound size={19} />}>
+        <div className="account-card">
+          <span className="account-card-avatar account-card-fallback">
+            {firebaseUser?.photoURL ? (
+              <img src={firebaseUser.photoURL} alt="" className="account-card-avatar" />
             ) : (
-              <span className="account-card-avatar account-card-fallback">
-                <UserRound size={30} />
-              </span>
+              (firebaseUser?.displayName || 'A').slice(0, 1).toUpperCase()
             )}
-            <div className="account-card-copy">
-              <span className="eyebrow">Connected account</span>
-              <h2>{session.account?.name || 'YouTube Music'}</h2>
-              <p>
-                {session.account?.channelHandle || session.account?.email || 'Your session is active'}
-                {session.account?.channelId ? ` · ${session.account.channelId}` : ''}
-              </p>
-            </div>
-            <div className="account-card-actions">
-              <Button variant="outline" size="sm" icon={<ExternalLink size={15} />} onClick={() => openDialog({ type: 'cookie' })}>
-                Manage
-              </Button>
-              <Button variant="ghost" size="sm" icon={<LogOut size={15} />} onClick={signOut}>
-                Sign out
-              </Button>
-            </div>
+          </span>
+          <div className="account-card-copy">
+            <span className="eyebrow">Auralis account</span>
+            <h2>{firebaseUser?.displayName || 'Listener'}</h2>
+            <p>{firebaseUser?.email || 'Signed in'}</p>
           </div>
-        ) : (
-          <div className="account-empty">
-            <span className="account-empty-icon">
-              <CirclePlay size={30} />
-            </span>
-            <div>
-              <h2>Connect your YouTube Music account</h2>
-              <p>
-                Sign in with the Google account you already use in Chrome. Auralis opens a Chrome window for the
-                sign-in and never sees your password.
-              </p>
-            </div>
-            <div className="account-empty-actions">
-              <Button
-                variant="primary"
-                icon={<LogIn size={16} />}
-                onClick={() => void signIn()}
-                disabled={busy}
-              >
-                {busy ? 'Waiting for sign in…' : 'Sign in with Google'}
-              </Button>
-              <Button variant="ghost" onClick={() => openDialog({ type: 'cookie' })} disabled={busy}>
-                Paste cookies
-              </Button>
-            </div>
+          <div className="account-card-actions">
+            <Button variant="danger" size="sm" icon={<LogOut size={15} />} onClick={firebaseSignOut}>
+              Sign out
+            </Button>
           </div>
-        )}
+        </div>
       </SettingsCard>
 
       <SettingsCard title="Local library" description={`Auralis keeps this data on your ${isAndroidShell ? 'device' : 'PC'}, even without an account.`} icon={<HardDrive size={19} />}>
@@ -1403,120 +978,6 @@ function AccountTab() {
   );
 }
 
-function AboutTab() {
-  const appInfo = useAppStore((state) => state.appInfo);
-  const [updating, setUpdating] = useState(false);
-
-  const updateYtdlp = async () => {
-    setUpdating(true);
-    try {
-      const message = await window.auralis.player.ytdlpUpdate();
-      toast(message || 'yt-dlp updated.', 'success');
-      const info = await window.auralis.app.info();
-      useAppStore.setState({ appInfo: info });
-    } catch (error: any) {
-      toast(`Could not update yt-dlp: ${error?.message || error}`, 'error');
-    } finally {
-      setUpdating(false);
-    }
-  };
-
-  return (
-    <>
-      <section className="about-hero">
-        <div className="about-logo">
-          <img src="./icon.png" alt="Auralis" />
-        </div>
-        <div>
-          <span className="eyebrow">{isAndroidShell ? 'Auralis for Android' : 'Auralis for Windows'}</span>
-          <h1>Auralis</h1>
-          <p>A calm, local-first {isAndroidShell ? 'Android' : 'desktop'} client for YouTube Music. Built with an independent brand and GPL-licensed code.</p>
-          <span className="about-version">Version {appInfo?.version || '1.0.0'} · GPL-3.0-or-later</span>
-        </div>
-      </section>
-
-      <SettingsCard title="Build details" description="Runtime versions and local storage locations." icon={<Terminal size={19} />}>
-        <div className="about-grid">
-          <div>
-            <span>{isAndroidShell ? 'Runtime' : 'Electron'}</span>
-            <code>{appInfo?.electron || '—'}</code>
-          </div>
-          <div>
-            <span>Chromium</span>
-            <code>{appInfo?.chrome || '—'}</code>
-          </div>
-          <div>
-            <span>Platform</span>
-            <code>{appInfo?.platform || (isAndroidShell ? 'android' : 'win32')}</code>
-          </div>
-          <div>
-            <span>yt-dlp</span>
-            <code>{appInfo?.ytDlpVersion || 'bundled'}</code>
-          </div>
-          <div>
-            <span>ffmpeg</span>
-            <code>{appInfo?.ffmpegAvailable ? 'Available' : 'Not found'}</code>
-          </div>
-          <div>
-            <span>User data</span>
-            <code className="is-path" title={appInfo?.userData}>
-              {appInfo?.userData || '—'}
-            </code>
-          </div>
-          <div className="is-wide">
-            <span>Downloads</span>
-            <code className="is-path" title={appInfo?.downloadsDir}>
-              {appInfo?.downloadsDir || '—'}
-            </code>
-          </div>
-        </div>
-        <div className="settings-inline-actions">
-          <Button variant="outline" size="sm" icon={<FolderOpen size={15} />} onClick={() => void window.auralis.shell.openPath(appInfo?.userData || '')}>
-            Open data folder
-          </Button>
-          <Button variant="outline" size="sm" icon={<Terminal size={15} />} onClick={() => void updateYtdlp()} disabled={updating}>
-            {updating ? 'Updating yt-dlp…' : 'Update yt-dlp'}
-          </Button>
-        </div>
-      </SettingsCard>
-
-      <SettingsCard title="Credits" description="Auralis stands on the shoulders of open tools." icon={<Music2 size={19} />}>
-        <div className="credits-list">
-          <div>
-            <strong>{isAndroidShell ? 'Android WebView, React & Vite' : 'Electron, React & Vite'}</strong>
-            <span>The {isAndroidShell ? 'Android shell' : 'desktop shell'} and interface runtime.</span>
-          </div>
-          <div>
-            <strong>yt-dlp & ffmpeg</strong>
-            <span>Audio resolution, downloads, decoding and captions.</span>
-          </div>
-          <div>
-            <strong>Shazam fingerprinting</strong>
-            <span>On-device song identification from a TypeScript port of the Shazam algorithm.</span>
-          </div>
-          <div>
-            <strong>YouTube Music</strong>
-            <span>Music catalogue and streaming. Auralis is not affiliated with YouTube or Google.</span>
-          </div>
-        </div>
-        <div className="settings-inline-actions">
-          <Button variant="ghost" size="sm" icon={<ExternalLink size={14} />} onClick={() => void window.auralis.app.openExternal('https://music.youtube.com')}>
-            YouTube Music
-          </Button>
-          <Button variant="ghost" size="sm" icon={<ExternalLink size={14} />} onClick={() => void window.auralis.app.openExternal('https://www.gnu.org/licenses/gpl-3.0.html')}>
-            GPL-3.0 license
-          </Button>
-        </div>
-      </SettingsCard>
-
-      <div className="about-footer">
-        <span>Made for {isAndroidShell ? 'Android' : 'Windows'} · {formatDate(Date.now())}</span>
-        <span>Support the artists you love by listening on official platforms.</span>
-      </div>
-    </>
-  );
-}
-
 export function SettingsPage({ tab: initialTab }: { tab?: SettingsTab }) {
   const tab: SettingsTab = TABS.some((entry) => entry.id === initialTab) ? (initialTab as SettingsTab) : 'general';
   const navigate = useNavStore((state) => state.navigate);
@@ -1563,10 +1024,7 @@ export function SettingsPage({ tab: initialTab }: { tab?: SettingsTab }) {
           {tab === 'playback' ? <PlaybackTab /> : null}
           {tab === 'lyrics' ? <LyricsTab /> : null}
           {tab === 'downloads' ? <DownloadsTab /> : null}
-          {tab === 'integrations' ? <IntegrationsTab /> : null}
-          {tab === 'cloud' ? <CloudTab /> : null}
           {tab === 'account' ? <AccountTab /> : null}
-          {tab === 'about' ? <AboutTab /> : null}
         </div>
       </div>
     </div>
@@ -1579,8 +1037,8 @@ const TAB_DESCRIPTIONS: Record<SettingsTab, string> = {
   playback: 'Streaming quality, volume, speed and the ten-band equalizer.',
   lyrics: 'Provider order, translations and lyric keys.',
   downloads: 'Offline storage, quality and network proxy.',
+  cloud: 'Optional cloud sync.',
   integrations: 'Last.fm, Discord and your YouTube Music session.',
-  cloud: 'Optional Supabase sign-in and library sync across devices.',
   account: 'Your connected account and local library.',
   about: 'Versions, bundled tools and open-source credits.',
 };
