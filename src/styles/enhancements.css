@@ -96,6 +96,24 @@
   margin: 0 auto;
 }
 
+/* Home hero Queue button: clearly visible on the dark artwork panel. */
+.vibe-radio {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(var(--accent-rgb), 0.55);
+  color: #ffffff;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+}
+
+.vibe-radio svg {
+  color: var(--accent);
+}
+
+.vibe-radio:hover {
+  background: rgba(var(--accent-rgb), 0.17);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
 /* Queue drawer: solid, readable surface instead of a washed-out glass panel. */
 .drawer-layer {
   top: var(--topbar-h);
