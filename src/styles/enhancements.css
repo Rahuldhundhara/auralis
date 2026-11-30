@@ -72,24 +72,6 @@
   justify-content: flex-end;
 }
 
-.top-brand-auralis,
-.top-brand-music {
-  flex: 0 0 auto;
-  font-family: 'Bricolage Grotesque', sans-serif;
-  font-size: 23px;
-  font-weight: 800;
-  letter-spacing: -0.035em;
-  user-select: none;
-}
-
-.top-brand-auralis {
-  color: var(--accent);
-}
-
-.top-brand-music {
-  color: #ffffff;
-}
-
 .top-bar .top-search {
   flex: 0 0 30%;
   max-width: none;
@@ -175,18 +157,19 @@
   font-weight: 800;
   line-height: 1;
   letter-spacing: 0.035em;
+  text-transform: uppercase;
   white-space: nowrap;
   background: linear-gradient(
-    100deg,
-    rgba(var(--accent-rgb), 0.62) 0%,
-    rgba(255, 255, 255, 0.52) 52%,
-    rgba(var(--accent-rgb), 0.42) 100%
+    90deg,
+    rgba(var(--accent-rgb), 0.16) 0%,
+    rgba(255, 255, 255, 0.13) 55%,
+    rgba(var(--accent-rgb), 0.12) 100%
   );
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: blur(3px);
-  opacity: 0.9;
+  filter: blur(1.5px);
+  opacity: 0.85;
   pointer-events: none;
   user-select: none;
 }
@@ -205,11 +188,6 @@
 }
 
 @media (max-width: 900px) {
-  .top-brand-auralis,
-  .top-brand-music {
-    display: none;
-  }
-
   .top-bar .top-search {
     flex: 1 1 0;
     margin: 0;
