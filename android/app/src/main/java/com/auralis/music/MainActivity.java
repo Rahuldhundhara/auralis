@@ -53,6 +53,7 @@ import org.json.JSONObject;
 import java.io.File;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Locale;
 
 public class MainActivity extends AppCompatActivity {
     private static final String TAG = "AuralisMain";
@@ -507,6 +508,16 @@ public class MainActivity extends AppCompatActivity {
         String host = uri.getHost();
         if ("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme)) {
             if (LOCAL_HOST.equals(host) || "localhost".equalsIgnoreCase(host)) return false;
+            // Firebase Auth / Google OAuth redirects must stay inside the
+            // WebView, otherwise sign-in opens Chrome and never comes back.
+            String lower = host == null ? "" : host.toLowerCase(Locale.ROOT);
+            if (lower.endsWith(".firebaseapp.com")
+                    || lower.endsWith(".web.app")
+                    || lower.endsWith(".google.com")
+                    || lower.equals("google.com")
+                    || lower.endsWith(".gstatic.com")) {
+                return false;
+            }
             openExternal(uri.toString());
             return true;
         }

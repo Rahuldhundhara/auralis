@@ -36,6 +36,25 @@ function isLocalOrigin(url: URL): boolean {
 }
 
 /**
+ * Firebase Auth (especially Google sign-in) needs cookies and OAuth redirects.
+ * Routing those through the native proxy strips the session cookies and breaks
+ * the redirect handler with auth/internal-error, so let the browser talk to
+ * Google/Firebase directly. These endpoints already allow browser CORS.
+ */
+function isAuthOrigin(url: URL): boolean {
+  const host = url.hostname.toLowerCase();
+  return (
+    host.endsWith('.googleapis.com') ||
+    host === 'googleapis.com' ||
+    host.endsWith('.google.com') ||
+    host === 'google.com' ||
+    host.endsWith('.firebaseapp.com') ||
+    host.endsWith('.web.app') ||
+    host.endsWith('.firebaseio.com')
+  );
+}
+
+/**
  * Remote fetches are sent through the native OkHttp proxy. This is what makes
  * the desktop Innertube code work inside a WebView without CORS problems.
  */
@@ -53,7 +72,7 @@ export function installFetchProxy() {
     if (url.protocol !== 'http:' && url.protocol !== 'https:') {
       return originalFetch(input as RequestInfo, init);
     }
-    if (isLocalOrigin(url)) {
+    if (isLocalOrigin(url) || isAuthOrigin(url)) {
       return originalFetch(input as RequestInfo, init);
     }
 

@@ -11,6 +11,7 @@ import {
   signInWithPopup,
   signInWithRedirect,
   signOut,
+  sendEmailVerification,
   updateProfile,
   GoogleAuthProvider,
   type Auth,
@@ -33,6 +34,7 @@ export interface AuralisUser {
   uid: string;
   name: string;
   email: string;
+  verified: boolean;
 }
 
 let app: FirebaseApp | null = null;
@@ -74,6 +76,7 @@ function mapUser(user: User | null): AuralisUser | null {
     uid: user.uid,
     name: user.displayName || user.email?.split('@')[0] || 'Listener',
     email: user.email || '',
+    verified: user.emailVerified || user.providerData.some((provider) => provider.providerId === 'google.com'),
   };
 }
 
@@ -100,6 +103,7 @@ export async function signUpWithEmail(name: string, email: string, password: str
   const credential = await createUserWithEmailAndPassword(firebaseAuth, email, password);
   await updateProfile(credential.user, { displayName: name.trim() });
   await ensureUserDoc(credential.user, name.trim());
+  await sendEmailVerification(credential.user);
   return mapUser(credential.user)!;
 }
 
@@ -145,6 +149,26 @@ export async function sendReset(email: string): Promise<void> {
 export async function signOutFirebase(): Promise<void> {
   const { auth: firebaseAuth } = getFirebase();
   await signOut(firebaseAuth);
+}
+
+/** Re-read the Firebase user so a verification click can be detected. */
+export async function refreshUser(): Promise<AuralisUser | null> {
+  const { auth: firebaseAuth } = getFirebase();
+  const user = firebaseAuth.currentUser;
+  if (!user) return null;
+  await user.reload();
+  await ensureUserDoc(user);
+  return mapUser(firebaseAuth.currentUser);
+}
+
+export async function syncCurrentUserDoc(): Promise<void> {
+  const { auth: firebaseAuth } = getFirebase();
+  if (firebaseAuth.currentUser) await ensureUserDoc(firebaseAuth.currentUser);
+}
+
+export async function resendVerification(): Promise<void> {
+  const { auth: firebaseAuth } = getFirebase();
+  if (firebaseAuth.currentUser) await sendEmailVerification(firebaseAuth.currentUser);
 }
 
 export function watchAuth(callback: (user: AuralisUser | null) => void): () => void {

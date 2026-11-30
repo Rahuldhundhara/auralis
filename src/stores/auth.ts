@@ -7,12 +7,15 @@ import {
   signOutFirebase,
   signUpWithEmail,
   sendReset,
+  refreshUser,
+  resendVerification,
+  syncCurrentUserDoc,
   watchAuth,
   type AuralisUser,
 } from '../lib/firebase';
 import { toast } from './ui';
 
-export type AuthStatus = 'checking' | 'signedOut' | 'signedIn';
+export type AuthStatus = 'checking' | 'signedOut' | 'unverified' | 'signedIn';
 
 interface AuthState {
   status: AuthStatus;
@@ -23,6 +26,8 @@ interface AuthState {
   signup: (name: string, email: string, password: string) => Promise<void>;
   google: () => Promise<void>;
   reset: (email: string) => Promise<void>;
+  resend: () => Promise<void>;
+  checkVerification: () => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -39,6 +44,7 @@ function message(error: any): string {
   if (code.includes('weak-password')) return 'Password must be at least 6 characters.';
   if (code.includes('network-request-failed')) return 'No internet connection. Check your connection and retry.';
   if (code.includes('popup-blocked')) return 'Google sign-in was blocked. Try again.';
+  if (code.includes('internal-error')) return 'Google sign-in could not start. Try again in a moment.';
   return error?.message || 'Something went wrong. Please try again.';
 }
 
@@ -56,9 +62,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         return;
       }
       const redirected = await resumeRedirect().catch(() => null);
-      if (redirected) set({ status: 'signedIn', user: redirected, ready: true });
+      if (redirected) set({ status: redirected.verified ? 'signedIn' : 'unverified', user: redirected, ready: true });
       unsubscribe = watchAuth((user) => {
-        set({ status: user ? 'signedIn' : 'signedOut', user, ready: true });
+        if (user) void syncCurrentUserDoc().catch(() => {});
+        set({
+          status: user ? (user.verified ? 'signedIn' : 'unverified') : 'signedOut',
+          user,
+          ready: true,
+        });
       });
       // watchAuth emits the current user immediately.
       await new Promise((resolve) => window.setTimeout(resolve, 350));
@@ -72,8 +83,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   login: async (email, password) => {
     try {
       const user = await signInWithEmail(email.trim(), password);
-      set({ status: 'signedIn', user });
-      toast(`Welcome back, ${user.name}.`, 'success');
+      set({ status: user.verified ? 'signedIn' : 'unverified', user });
+      toast(
+        user.verified
+          ? `Welcome back, ${user.name}.`
+          : `Verify your email (${user.email}) before continuing.`,
+        user.verified ? 'success' : 'info',
+      );
     } catch (error: any) {
       toast(message(error), 'error');
       throw error;
@@ -83,8 +99,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   signup: async (name, email, password) => {
     try {
       const user = await signUpWithEmail(name, email, password);
-      set({ status: 'signedIn', user });
-      toast(`Account created for ${user.email}.`, 'success');
+      set({ status: 'unverified', user });
+      toast(`Account created. Check ${user.email} for the verification link.`, 'success');
     } catch (error: any) {
       toast(message(error), 'error');
       throw error;
@@ -95,7 +111,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const user = await signInWithGoogle();
       if (user) {
-        set({ status: 'signedIn', user });
+        set({ status: user.verified ? 'signedIn' : 'unverified', user });
         toast(`Signed in as ${user.name}.`, 'success');
       }
       // A null result means a redirect is in progress; the auth watcher
@@ -113,6 +129,30 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     } catch (error: any) {
       toast(message(error), 'error');
       throw error;
+    }
+  },
+
+  resend: async () => {
+    try {
+      await resendVerification();
+      toast('Verification email sent again.', 'success');
+    } catch (error: any) {
+      toast(message(error), 'error');
+    }
+  },
+
+  checkVerification: async () => {
+    try {
+      const user = await refreshUser();
+      if (!user) {
+        set({ status: 'signedOut', user: null });
+        return;
+      }
+      set({ status: user.verified ? 'signedIn' : 'unverified', user });
+      if (user.verified) toast('Email verified. Welcome to Auralis.', 'success');
+      else toast('Still not verified. Open the link in your email and try again.', 'info');
+    } catch (error: any) {
+      toast(message(error), 'error');
     }
   },
 

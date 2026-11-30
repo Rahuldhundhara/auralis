@@ -300,7 +300,7 @@ export default function App() {
     );
   }
 
-  if (authStatus === 'signedOut') {
+  if (authStatus === 'signedOut' || authStatus === 'unverified') {
     return (
       <div className="app-shell is-onboarding">
         <AuthPage />

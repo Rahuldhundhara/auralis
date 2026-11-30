@@ -77,9 +77,17 @@ users/{uid}
   createdAt:  <server timestamp>
 ```
 
-Google sign-ins reuse the same document. The session is kept by Firebase Auth
-in local WebView storage, so the app opens directly to Home after a restart.
-Logging out is in **Settings → Account → Your Auralis account → Log out**.
+Google sign-ins reuse the same document. Email/password accounts must verify
+their address before the app unlocks: signup sends a Firebase verification
+email, and the app shows a "Check your email" screen with **Resend** and
+**I verified my email — continue** buttons. Google accounts are already
+verified by Google. The session is kept by Firebase Auth in local WebView
+storage, so the app opens directly to Home after a restart. Logging out is in
+**Settings → Account → Your Auralis account → Log out**.
+
+For Google sign-in to work inside the WebView, the app allows the Firebase
+Auth OAuth redirects to stay in the WebView and the renderer CSP permits
+`apis.google.com` / `accounts.google.com`. Do not remove those entries.
 
 ## 4. Screens
 

@@ -318,9 +318,12 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
   Downloads." with no file action; Downloads page contains no path or folder
   buttons and no show-in-folder entries in the row menu.
 - Firebase auth verified end to end: signup created a Firebase Auth user and a
-  Firestore `users/{uid}` doc, login succeeded, logout returned to Login, and a
-  force-stop/restart went straight to Home. Validation toasts and both auth
-  screens were checked on the emulator. Test account was removed afterwards.
+  Firestore `users/{uid}` doc with name/email/uid/createdAt, login succeeded,
+  logout returned to Login, and a force-stop/restart went straight to Home.
+  Email verification now gates access until the address is confirmed; Google
+  sign-in reaches the Google account screen with the official four-colour mark
+  after allowing its OAuth redirects in the WebView. Test accounts were
+  removed afterwards.
 - Signed release APK/AAB rebuilt from the final sources: `versionCode=10004`,
   `versionName=1.0.4`, `package=com.auralis.music`, certificate unchanged.
 - Real screenshots are in [docs/screenshots](screenshots).
@@ -343,8 +346,8 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `Auralis-1.0.4-android.apk` | 105416260 | `E839EADCDAF2F7119FFE71D2553AC40B23A0EEBCE2484D7741A94543899532C1` |
-| `Auralis-1.0.4-android.aab` | 104994351 | `5E7E783287227D2DF5411904F88F2BD74AE7C8852DDEE8A7C860B3F9B2009F6F` |
+| `Auralis-1.0.4-android.apk` | 105417408 | `CEA318588BE74F0CA0B0ED8C44379B26C17740D8ED764D90EC9A8DC1727C94B1` |
+| `Auralis-1.0.4-android.aab` | 104995518 | `D7742C1C2ECCA61FA874A813B6BB93E8514E0B9B0F4691B8505948B213E1FD81` |
 
 The APK is signed with the existing Auralis release key
 (certificate SHA-256 `5ce12bd4bc70bca6e7f1bf455b597ddebd1da7499c079dde354b02765264b875`)
