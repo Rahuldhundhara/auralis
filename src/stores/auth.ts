@@ -2,11 +2,12 @@ import { create } from 'zustand';
 import {
   browserLocalPersistence,
   createUserWithEmailAndPassword,
+  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
   sendPasswordResetEmail,
   setPersistence,
-  signInWithPopup,
+  signInWithRedirect,
   signInWithEmailAndPassword,
   signOut,
   updateProfile,
@@ -93,6 +94,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
     let active = true;
     void setPersistence(auth, browserLocalPersistence).catch(() => undefined);
+    void getRedirectResult(auth).catch(() => undefined);
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       if (!active) return;
       if (!user) {
@@ -144,9 +146,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
-      const { user } = await signInWithPopup(auth, provider);
-      const profile = await saveProfile(user, undefined, true);
-      set({ user, profile, error: undefined });
+      // Redirect works reliably inside Electron's localhost renderer; popup
+      // windows lose their opener relationship and fail with internal-error.
+      await signInWithRedirect(auth, provider);
     } catch (error) {
       set({ error: message(error) });
       throw new Error(message(error));

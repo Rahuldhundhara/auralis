@@ -57,7 +57,7 @@ export function AuthPage() {
     void run(() => signIn(email, password), 'Signed in successfully.');
   };
 
-  const google = () => void run(signInWithGoogle, 'Signed in with Google.');
+  const google = () => void run(signInWithGoogle, 'Redirecting to Google…');
   const reset = () => {
     if (!EMAIL_RE.test(email.trim())) {
       toast('Enter a valid email address.', 'error');
