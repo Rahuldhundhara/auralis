@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <strong>Windows 1.1.3</strong> · Android 1.0.3 · <strong>Linux 1.0.2</strong> · GPL-3.0-or-later
+  <strong>Windows 1.2.0</strong> · Android 1.0.3 · <strong>Linux 1.0.2</strong> · GPL-3.0-or-later
 </p>
 
 <p align="center">
@@ -36,10 +36,7 @@ Auralis is a complete desktop front end for YouTube Music. It talks to the same 
 | **Now Playing** | Queue-first panel, full-screen artwork, accessible tabs, synced lyrics and original/translated language switching |
 | **Lyrics** | Seven providers, including BetterLyrics, LyricsPlus, LRCLIB, KuGou and YouTube, plus optional DeepL/OpenAI translation with your own key |
 | **Library** | Likes, local playlists, saved albums and artists, recently played, history and search history; account playlists are merged under **From YouTube Music** |
-| **YouTube Music** | Signed-in account history and every account playlist in a songs-only view, with private playlists and inline track lists |
 | **Downloads** | Offline audio downloads with live progress, cancel, delete and auto-download for liked songs |
-| **Integrations** | YouTube Music account, Last.fm scrobbling, Discord Rich Presence and Shazam recognition |
-| **Cloud sync** | Optional Supabase Auth sign-in and private settings/library sync across devices; YouTube Music session and downloads stay local — see [docs/CLOUD.md](docs/CLOUD.md) |
 | **Desktop** | Frameless window, animated cold-start logo, tray icon, close-to-tray, keyboard shortcuts and Windows media controls; the separate Linux 1.0.2 builds add MPRIS |
 | **Look and feel** | Smoked-glass shell over flat content, bundled Manrope and Bricolage Grotesque, emerald default accent, dark/black/light/system themes, eight accent colours, 10-band EQ with presets and bass boost |
 
@@ -63,8 +60,8 @@ Download the latest Windows x64 build from the [GitHub Releases page](https://gi
 
 | Build | File | Use it when |
 | --- | --- | --- |
-| Installer | [`Auralis-Setup-1.1.3.exe`](https://github.com/Rahuldhundhara/auralis/releases/latest/download/Auralis-Setup-1.1.3.exe) | You want Start menu and desktop shortcuts, and an uninstaller |
-| Portable | [`Auralis-Portable-1.1.3.exe`](https://github.com/Rahuldhundhara/auralis/releases/latest/download/Auralis-Portable-1.1.3.exe) | You want a single executable that does not need installation |
+| Installer | [`Auralis-Setup-1.2.0.exe`](https://github.com/Rahuldhundhara/auralis/releases/latest/download/Auralis-Setup-1.2.0.exe) | You want Start menu and desktop shortcuts, and an uninstaller |
+| Portable | [`Auralis-Portable-1.2.0.exe`](https://github.com/Rahuldhundhara/auralis/releases/latest/download/Auralis-Portable-1.2.0.exe) | You want a single executable that does not need installation |
 
 The installer is per-user by default, so it does not need administrator rights. Both builds are self-contained: Electron provides the runtime and the audio tools travel inside the app, so no separate browser runtime is required.
 
@@ -106,22 +103,23 @@ for Wayland, keyring, sandbox and troubleshooting details.
 
 ### First run
 
-1. Sign in with Google on the welcome screen. Auralis opens a separate, visible Chrome window for the Google form and then reads the session from its dedicated profile; the app cannot be used without an account. Sign out from **Settings → Account** to return to this screen.
-2. Pick a few languages and artists in the taste setup. It is skippable, and **Settings → Music preferences → Edit preferences** reopens it with your current picks.
+1. Create a free Firebase account, then sign in on the welcome screen with email/password (verify your inbox once) or with Google. Google opens a compact sign-in popup and reuses your saved Google login; no YouTube Music login is needed.
+2. Pick a few languages (including Haryanvi) and artists in the taste setup. It is skippable, and **Settings → Music preferences → Edit preferences** reopens it with your current picks.
 3. Open **Settings → Appearance** and choose a theme and accent.
-4. Open **Settings → Downloads** to manage offline audio. The Windows default is `%USERPROFILE%\Music\Auralis` (configurable); the separate Linux 1.0.2 build stores downloads under `${XDG_CONFIG_HOME:-~/.config}/Auralis/offline`.
-5. Configure Last.fm and Discord under **Settings → Integrations** if you use them.
-6. Start typing in the search bar, open **YouTube Music**, or pick something from Home or Explore.
+4. Open **Settings → Downloads** to manage offline audio and the network proxy. The Windows default is `%USERPROFILE%\Music\Auralis` (configurable).
+5. Start typing in the search bar, or pick something from Home or Explore.
 
-Every section runs on the signed-in session: Home, Search, the cloud library, account history and private playlists. There is no anonymous mode; `AURALIS_SKIP_LOGIN=1` exists only as a local QA bypass.
+Your Firebase account only stores your name, email and UID in Firestore. Downloads and your local library always stay on this device.
 
-### YouTube Music account section
+### What's new in 1.2.0
 
-The **YouTube Music** item in the sidebar opens a songs-only view of the signed-in account:
-
-- **History** lists recently played songs. Official music videos, UGC clips and podcast episodes are excluded.
-- **Playlists** lists every playlist in the account, including private playlists, and opens each one inline. The track list stops at the playlist's real track count, so YouTube's recommendation tail never gets appended.
-- The same playlists appear in **Library → Playlists** under **From YouTube Music** and are deduplicated against local playlists by their YouTube id. Official music videos are kept in playlists, while UGC clips and episodes are filtered out.
+- Firebase Authentication replaces the YouTube Music sign-in gate: free email/password with verification, plus Google via a compact popup that reuses your saved Google login.
+- Sign-in identity (name and photo) appears in the top bar and sidebar. The YouTube Music account flow and the Identify feature have been removed.
+- Settings simplified: Cloud sync, Integrations and About removed; Network lives under Downloads; Player behaviour removed.
+- Library rebuilt with Playlists, Liked songs, Albums, Artists, Downloads and Recently played tabs.
+- Onboarding offers 25 Indian languages, including Haryanvi. The Home hero carries a soft blurred Auralis reflection.
+- Artwork is sharper: thumbnails are no longer downscaled to 320 px, and old low-res URLs are upgraded automatically.
+- Smoother interface with cheaper blur and a compact left/right sidebar collapse arrow.
 
 ### What's new in 1.1.3
 
