@@ -31,7 +31,7 @@ function VaultSidePattern() {
         </linearGradient>
         <linearGradient id="vault-pattern-stroke" x1="0" y1="1" x2="1" y2="0">
           <stop offset="0%" stopColor="#2ee39a" stopOpacity="0.05" />
-          <stop offset="52%" stopColor="#5cf0ad" stopOpacity="0.5" />
+          <stop offset="52%" stopColor="#5cf0ad" stopOpacity="0.7" />
           <stop offset="100%" stopColor="#2ee39a" stopOpacity="0.12" />
         </linearGradient>
       </defs>
@@ -102,39 +102,41 @@ function VaultFolderArt() {
         transform="rotate(-12 232 182)"
       />
 
-      <path
-        className="vault-folder-back"
-        d="M112 108 L182 108 L202 126 L348 126 Q364 126 366 142 L352 226 Q349 242 332 242 L130 242 Q114 242 111 226 L98 142 Q96 126 112 126 Z"
-        fill="#0a2419"
-        stroke="url(#vault-folder-edge)"
-        strokeOpacity="0.35"
-        strokeWidth="1.2"
-      />
-
-      <g className="vault-folder-body">
+      <g className="vault-folder-stack" transform="rotate(-6 206 190)">
         <path
-          d="M86 122 L156 122 L176 140 L322 140 Q338 140 340 156 L326 240 Q323 256 306 256 L104 256 Q88 256 85 240 L72 156 Q70 140 86 140 Z"
-          fill="url(#vault-folder-face)"
+          className="vault-folder-back"
+          d="M112 108 L182 108 L202 126 L348 126 Q364 126 366 142 L352 226 Q349 242 332 242 L130 242 Q114 242 111 226 L98 142 Q96 126 112 126 Z"
+          fill="#0a2419"
           stroke="url(#vault-folder-edge)"
-          strokeWidth="1.5"
+          strokeOpacity="0.45"
+          strokeWidth="1.2"
         />
-        <path
-          d="M86 142 L326 142 Q338 142 340 156 L326 240 Q323 255 306 255 L104 255 Q88 255 85 240 L72 156 Q70 142 86 142 Z"
-          fill="rgba(46, 227, 154, 0.06)"
-        />
+
+        <g className="vault-folder-body">
+          <path
+            d="M86 122 L156 122 L176 140 L322 140 Q338 140 340 156 L326 240 Q323 256 306 256 L104 256 Q88 256 85 240 L72 156 Q70 140 86 140 Z"
+            fill="url(#vault-folder-face)"
+            stroke="url(#vault-folder-edge)"
+            strokeWidth="1.6"
+          />
+          <path
+            d="M86 142 L326 142 Q338 142 340 156 L326 240 Q323 255 306 255 L104 255 Q88 255 85 240 L72 156 Q70 142 86 142 Z"
+            fill="rgba(46, 227, 154, 0.09)"
+          />
+        </g>
+
+        <circle className="vault-arrow-glow" cx="206" cy="198" r="52" fill="url(#vault-folder-halo)" />
+
+        <g className="vault-folder-arrow">
+          <path d="M206 172 L206 224" />
+          <path d="M185 203 L206 224 L227 203" />
+        </g>
       </g>
 
-      <circle className="vault-arrow-glow" cx="206" cy="198" r="46" fill="url(#vault-folder-halo)" />
-
-      <g className="vault-folder-arrow">
-        <path d="M206 172 L206 224" />
-        <path d="M185 203 L206 224 L227 203" />
-      </g>
-
-      <g className="vault-note vault-note-top" transform="translate(322 52)">
+      <g className="vault-note vault-note-top" transform="translate(316 38) scale(1.25)">
         <path d="M8 2 V22 A5 5 0 1 1 5 17 V6 L20 2 V18 A5 5 0 1 1 17 13 V0 Z" fill="url(#vault-note-fill)" />
       </g>
-      <g className="vault-note vault-note-bottom" transform="translate(344 214)">
+      <g className="vault-note vault-note-bottom" transform="translate(340 210) scale(1.15)">
         <path d="M6 2 V19 A5 5 0 1 1 3 15 V5 L17 1 V16 A5 5 0 1 1 14 12 V-1 Z" fill="url(#vault-note-fill)" />
       </g>
     </svg>
@@ -282,7 +284,7 @@ export function VaultPage() {
         <div className="vault-header-content">
           <span className="vault-eyebrow">YOUR OFFLINE MUSIC</span>
           <h1 className="vault-title">
-            Download<span>s</span>
+            Down<span>loads</span>
           </h1>
           <p className="vault-subtitle">Your downloaded songs, ready to play anytime.</p>
           <div className="vault-actions">
