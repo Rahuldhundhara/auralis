@@ -5,12 +5,13 @@ import { useAppStore } from '../stores/app';
 import { useNavStore } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
 import { useCloudStore } from '../stores/cloud';
+import type { CloudSignals } from '../lib/taste';
 import { toast, useUiStore } from '../stores/ui';
 import { formatDuration, shuffleArray } from '../lib/format';
 import { THOUGHT_INTERVAL_MS, heroThought, thoughtBucket, type HeroThought } from '../lib/heroThought';
 import { heroCopy, paletteVars, useHeroPalette } from '../lib/hero';
 import { proxiedArtwork } from '../lib/artwork';
-import { curateRadioTracks, discoverSeed, onRepeatMix, tasteProfile, trackKey } from '../lib/taste';
+import { curateRadioTracks, discoverSeed, onRepeatMix, recommendTracks, tasteProfile, trackKey } from '../lib/taste';
 import { languageSummary, artistMeta } from '../lib/onboarding';
 import { useAsync } from '../lib/useAsync';
 import { tracksFromPage } from '../lib/actions';
@@ -173,14 +174,52 @@ function MadeForYou() {
   const [discover, setDiscover] = useState<ShelfType | null>(() =>
     discoverCache && Date.now() - discoverCache.at < DISCOVER_TTL_MS ? discoverCache.shelf : null,
   );
+  const [forYou, setForYou] = useState<ShelfType | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const profile = useMemo(() => tasteProfile(library), [library]);
+  const cloudLiked = useCloudStore((state) => state.liked);
+  const cloudHistory = useCloudStore((state) => state.history);
+  const cloudRecent = useCloudStore((state) => state.recent);
+  const cloudSkipped = useCloudStore((state) => state.skipped);
+  const cloudSignals = useMemo<CloudSignals>(
+    () => ({ liked: cloudLiked, history: cloudHistory, recent: cloudRecent, skipped: cloudSkipped }),
+    [cloudLiked, cloudHistory, cloudRecent, cloudSkipped],
+  );
+  const profile = useMemo(() => tasteProfile(library, cloudSignals), [library, cloudSignals]);
   const repeat = onRepeatMix(profile);
+
+  // "For you": collect radio from the listener's strongest artists and rank
+  // the results by their profile affinity, so the shelf matches their taste.
+  useEffect(() => {
+    if (forYou || loading || !profile.topArtists.length) return;
+    setLoading(true);
+    void (async () => {
+      const pools = [...cloudLiked, ...cloudHistory];
+      const seeds = profile.topArtists
+        .map((artist) => pools.find((track) => track.artists[0]?.name.toLowerCase() === artist.name))
+        .filter((track): track is Track => Boolean(track?.id))
+        .slice(0, 4);
+      if (!seeds.length) {
+        setLoading(false);
+        return;
+      }
+      try {
+        const pages = await Promise.all(
+          seeds.map((seed) => window.auralis.yt.next({ videoId: seed.id, playlistId: `RDAMVM${seed.id}` }).catch(() => null)),
+        );
+        const ranked = recommendTracks(pages.flatMap((page) => page?.tracks || []), profile, 12);
+        if (ranked.length >= 4) setForYou({ title: 'For you', items: cardsForShelf(ranked) });
+      } catch {
+        // Optional shelf; silence keeps Home clean.
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, [forYou, loading, profile, cloudLiked, cloudHistory]);
 
   useEffect(() => {
     if (discover || loading) return;
-    const seed = discoverSeed(profile);
+    const seed = discoverSeed(profile, cloudSignals);
     if (!seed) return;
     setLoading(true);
     void (async () => {
@@ -204,10 +243,11 @@ function MadeForYou() {
     })();
   }, [profile, discover, loading]);
 
-  if (!repeat && !discover) return null;
+  if (!repeat && !discover && !forYou) return null;
 
   return (
     <div className="made-for-you">
+      {forYou ? <Shelf shelf={forYou} /> : null}
       {repeat ? <Shelf shelf={{ title: repeat.title, items: cardsForShelf(repeat.tracks) }} /> : null}
       {discover ? <Shelf shelf={discover} /> : null}
     </div>
