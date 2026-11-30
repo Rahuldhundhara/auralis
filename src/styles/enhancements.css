@@ -152,9 +152,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  transform: translate(-8%, -22%) rotate(-1.5deg);
+  transform: translate(0, -6%) rotate(-1deg);
   font-family: 'Bricolage Grotesque', sans-serif;
-  font-size: clamp(110px, 21vw, 340px);
+  font-size: clamp(96px, 17vw, 280px);
   font-weight: 800;
   line-height: 1;
   letter-spacing: 0.035em;
