@@ -222,6 +222,9 @@ polish pass that shipped in the published artifacts.
 - Small artist names under a song title are plain text everywhere (track rows,
   mini player and full player). Tapping them plays the song instead of opening
   an artist profile.
+- Toasts are no longer wide stacked bars. Android now shows one compact pill
+  at the bottom centre for ~2.6 seconds; the next announcement only appears
+  after the current one finishes, so they never overlap.
 - **Copy a Spotify playlist:** paste a public `open.spotify.com/playlist/…`
   link in **Library → Copy Spotify playlist** (or **New playlist → Copy from
   Spotify**). The playlist name, order, song titles and artists are kept; each
@@ -291,6 +294,9 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
   copied with 50 songs in order, original titles/artists preserved, playback
   resolved to m4a, and a second import updated the same playlist instead of
   creating a duplicate.
+- Toast queue verified with three rapid actions: only one 153×33 px pill was
+  visible at a time, each lasting ~2.6 s, with the next appearing only after
+  the previous one was gone.
 - Signed release APK/AAB rebuilt from the final sources: `versionCode=10004`,
   `versionName=1.0.4`, `package=com.auralis.music`, certificate unchanged.
 - Real screenshots are in [docs/screenshots](screenshots).
@@ -313,8 +319,8 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `Auralis-1.0.4-android.apk` | 105309071 | `D3D5331B3493144057C3107087F1B7123D79C542453361D49D4055D5445E7F28` |
-| `Auralis-1.0.4-android.aab` | 104887039 | `39943A2D4158C2CE2082A1E9F9EABB1C3F797226A1E8657F9CD014A628B2887C` |
+| `Auralis-1.0.4-android.apk` | 105309263 | `069D5B3D1F4B8F6BD979AF6B8D9E086A554D740D0EA6DF75F6D17AC4643EFE5E` |
+| `Auralis-1.0.4-android.aab` | 104887249 | `4BBDAEACE60BA18386E686F8D66FC7AD44421461877F203626C58247060C7FB2` |
 
 The APK is signed with the existing Auralis release key
 (certificate SHA-256 `5ce12bd4bc70bca6e7f1bf455b597ddebd1da7499c079dde354b02765264b875`)
@@ -345,3 +351,4 @@ and `aapt` reports `versionCode=10004`, `versionName=1.0.4`,
 19. [Mini player with progress glow](screenshots/1.0.4-20-mini-player-glow.png)
 20. [Download icon with circular progress](screenshots/1.0.4-21-download-progress.png)
 21. [Spotify playlist copied into Auralis](screenshots/1.0.4-22-spotify-import.png)
+22. [Compact bottom-centre toast](screenshots/1.0.4-23-toast.png)

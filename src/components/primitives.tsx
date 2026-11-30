@@ -326,32 +326,31 @@ import { useUiStore } from '../stores/ui';
 export function Toasts() {
   const toasts = useUiStore((state) => state.toasts);
   const dismiss = useUiStore((state) => state.dismissToast);
-  if (!toasts.length) return null;
+  const item = toasts[0];
+  if (!item) return null;
   return createPortal(
     <div className="toast-stack" role="status" aria-live="polite">
-      {toasts.map((item) => (
-        <div className={`toast toast-${item.kind}`} key={item.id}>
-          <div className="toast-icon">
-            {item.kind === 'success' ? <Check size={16} /> : item.kind === 'error' ? <AlertCircle size={16} /> : item.kind === 'info' ? <Info size={16} /> : <Sparkles size={16} />}
-          </div>
-          <span>{item.message}</span>
-          {item.action ? (
-            <button
-              type="button"
-              className="toast-action"
-              onClick={() => {
-                item.action?.onClick();
-                dismiss(item.id);
-              }}
-            >
-              {item.action.label}
-            </button>
-          ) : null}
-          <button type="button" className="toast-close" aria-label="Dismiss" onClick={() => dismiss(item.id)}>
-            <X size={14} />
-          </button>
+      <div className={`toast toast-${item.kind}`} key={item.id}>
+        <div className="toast-icon">
+          {item.kind === 'success' ? <Check size={16} /> : item.kind === 'error' ? <AlertCircle size={16} /> : item.kind === 'info' ? <Info size={16} /> : <Sparkles size={16} />}
         </div>
-      ))}
+        <span>{item.message}</span>
+        {item.action ? (
+          <button
+            type="button"
+            className="toast-action"
+            onClick={() => {
+              item.action?.onClick();
+              dismiss(item.id);
+            }}
+          >
+            {item.action.label}
+          </button>
+        ) : null}
+        <button type="button" className="toast-close" aria-label="Dismiss" onClick={() => dismiss(item.id)}>
+          <X size={14} />
+        </button>
+      </div>
     </div>,
     document.body,
   );

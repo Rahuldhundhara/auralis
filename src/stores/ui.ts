@@ -64,8 +64,25 @@ interface UiState {
 }
 
 let toastCounter = 0;
+let toastTimer: number | undefined;
 
-export const useUiStore = create<UiState>((set, get) => ({
+export const useUiStore = create<UiState>((set, get) => {
+  // Only one announcement is visible at a time. When it expires the next one
+  // takes its place, so messages never stack on top of each other.
+  const armToast = () => {
+    if (toastTimer) window.clearTimeout(toastTimer);
+    const active = get().toasts[0];
+    if (!active) {
+      toastTimer = undefined;
+      return;
+    }
+    toastTimer = window.setTimeout(() => {
+      toastTimer = undefined;
+      get().dismissToast(active.id);
+    }, active.action ? 3500 : 2600);
+  };
+
+  return {
   sidebarCollapsed: false,
   setSidebarCollapsed: (value) => set({ sidebarCollapsed: value }),
 
@@ -80,10 +97,15 @@ export const useUiStore = create<UiState>((set, get) => ({
   toasts: [],
   toast: (message, kind = 'info', action) => {
     const id = `toast_${++toastCounter}`;
-    set((state) => ({ toasts: [...state.toasts.slice(-4), { id, message, kind, action }] }));
-    window.setTimeout(() => get().dismissToast(id), action ? 7000 : 4200);
+    const wasEmpty = get().toasts.length === 0;
+    set((state) => ({ toasts: [...state.toasts, { id, message, kind, action }].slice(-20) }));
+    if (wasEmpty) armToast();
   },
-  dismissToast: (id) => set((state) => ({ toasts: state.toasts.filter((toast) => toast.id !== id) })),
+  dismissToast: (id) => {
+    const wasActive = get().toasts[0]?.id === id;
+    set((state) => ({ toasts: state.toasts.filter((toast) => toast.id !== id) }));
+    if (wasActive) armToast();
+  },
 
   menu: null,
   openMenu: (x, y, items) => set({ menu: { x, y, items } }),
@@ -92,7 +114,8 @@ export const useUiStore = create<UiState>((set, get) => ({
   dialog: null,
   openDialog: (dialog) => set({ dialog }),
   closeDialog: () => set({ dialog: null }),
-}));
+  };
+});
 
 export function toast(message: string, kind: Toast['kind'] = 'info', action?: Toast['action']) {
   useUiStore.getState().toast(message, kind, action);
