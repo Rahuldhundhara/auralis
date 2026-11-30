@@ -3,7 +3,6 @@ import {
   collection,
   deleteDoc,
   doc,
-  limit,
   onSnapshot,
   orderBy,
   query,
@@ -156,8 +155,8 @@ export const useCloudStore = create<CloudState>((set, get) => ({
     };
 
     watch(`users/${uid}/likedSongs`, (liked) => set({ liked, ready: true }));
-    watch(`users/${uid}/history`, (history) => set({ history }), (ref) => query(ref, orderBy('playedAt', 'desc'), limit(200)));
-    watch(`users/${uid}/recentSongs`, (recent) => set({ recent }), (ref) => query(ref, orderBy('playedAt', 'desc'), limit(20)));
+    watch(`users/${uid}/history`, (history) => set({ history }), (ref) => query(ref, orderBy('playedAt', 'desc')));
+    watch(`users/${uid}/recentSongs`, (recent) => set({ recent }), (ref) => query(ref, orderBy('playedAt', 'desc')));
     watch(`users/${uid}/skippedSongs`, (skipped) => set({ skipped }));
 
     unsubs.push(
