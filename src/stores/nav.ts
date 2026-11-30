@@ -2,14 +2,12 @@ import { create } from 'zustand';
 import type { NavEndpoint } from '@shared/types';
 
 export type SettingsTab =
+  | 'account'
   | 'general'
   | 'appearance'
   | 'playback'
   | 'lyrics'
-  | 'downloads'
-  | 'integrations'
-  | 'account'
-  | 'about';
+  | 'downloads';
 
 export type Route =
   | { page: 'home' }
@@ -24,7 +22,6 @@ export type Route =
   | { page: 'library'; tab?: 'playlists' | 'songs' | 'albums' | 'artists' | 'youtube' }
   | { page: 'liked' }
   | { page: 'vault' }
-  | { page: 'recent' }
   | { page: 'history' }
   | { page: 'local'; id: string }
   | { page: 'settings'; tab?: SettingsTab };

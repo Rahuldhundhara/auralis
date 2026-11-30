@@ -2716,36 +2716,50 @@ h1, h2, h3, span, div {
    ========================================================================== */
 
 .top-search .search-field {
+  height: 48px;
+  border: 1px solid rgba(151, 226, 190, 0.14);
   background:
-    linear-gradient(90deg, rgba(52, 211, 153, 0.06), transparent 48%),
-    linear-gradient(180deg, rgba(16, 20, 26, 0.84), rgba(10, 13, 17, 0.8));
-  border-color: rgba(255, 255, 255, 0.075);
+    linear-gradient(100deg, rgba(39, 92, 70, 0.16), transparent 46%),
+    linear-gradient(180deg, #0c100e 0%, #090c0b 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.035),
+    0 10px 26px -18px rgba(0, 0, 0, 0.9);
   backdrop-filter: none;
+  transition: border-color 180ms ease, box-shadow 180ms ease, background 180ms ease;
 }
 
 .top-search .search-field:hover {
-  border-color: rgba(52, 211, 153, 0.26);
+  border-color: rgba(76, 222, 154, 0.34);
   background:
-    linear-gradient(90deg, rgba(52, 211, 153, 0.08), transparent 48%),
-    linear-gradient(180deg, rgba(18, 24, 30, 0.9), rgba(10, 14, 18, 0.86));
+    linear-gradient(100deg, rgba(39, 92, 70, 0.2), transparent 46%),
+    linear-gradient(180deg, #0e1311 0%, #0a0e0c 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 0 0 3px rgba(52, 211, 153, 0.06),
+    0 0 22px -10px rgba(52, 211, 153, 0.4);
 }
 
 .top-search .search-field:focus-within,
 .top-search .search-field.is-open {
-  border-color: rgba(52, 211, 153, 0.52);
-  background: rgba(12, 16, 20, 0.96);
-  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.1), 0 14px 34px -24px rgba(0, 0, 0, 0.95);
+  border-color: rgba(76, 222, 154, 0.62);
+  background:
+    linear-gradient(100deg, rgba(39, 92, 70, 0.22), transparent 46%),
+    linear-gradient(180deg, #0d1210 0%, #0a0d0c 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    0 0 0 3px rgba(52, 211, 153, 0.12),
+    0 0 30px -10px rgba(52, 211, 153, 0.55);
 }
 
 .top-search .search-icon {
-  color: rgba(110, 231, 183, 0.62);
-  transition: color 160ms ease, transform 160ms ease;
+  color: #62d9a5;
+  transition: color 180ms ease, transform 180ms ease;
 }
 
 .top-search .search-field:hover .search-icon,
 .top-search .search-field:focus-within .search-icon {
-  color: #6ee7b7;
-  transform: scale(1.05);
+  color: #8bffcd;
+  transform: scale(1.06);
 }
 
 .search-tagline {
@@ -2753,14 +2767,15 @@ h1, h2, h3, span, div {
   left: 44px;
   right: 104px;
   top: 50%;
-  height: 20px;
+  height: 22px;
   transform: translateY(-50%);
   pointer-events: none;
-  font-size: 12.5px;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 450;
   font-style: italic;
-  letter-spacing: 0.005em;
-  color: rgba(237, 246, 242, 0.68);
+  letter-spacing: 0.012em;
+  color: rgba(226, 241, 234, 0.62);
+  line-height: 22px;
   white-space: nowrap;
   overflow: hidden;
 }
@@ -2770,7 +2785,7 @@ h1, h2, h3, span, div {
   inset: 0;
   display: block;
   width: 100%;
-  line-height: 20px;
+  line-height: 22px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

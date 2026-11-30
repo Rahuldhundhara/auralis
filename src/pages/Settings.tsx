@@ -4,7 +4,6 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  Disc3,
   Download,
   ExternalLink,
   FolderOpen,
@@ -12,7 +11,6 @@ import {
   HardDrive,
   Languages,
   LayoutPanelLeft,
-  Link2,
   ListMusic,
   LogIn,
   LogOut,
@@ -25,7 +23,6 @@ import {
   Settings2,
   ShieldCheck,
   Sun,
-  Terminal,
   Trash2,
   UserRound,
   CirclePlay,
@@ -41,14 +38,12 @@ import { Artwork, Button, IconButton, Range } from '../components/primitives';
 import { EQ_PRESETS, applyPreset } from '../lib/eqPresets';
 
 const TABS: Array<{ id: SettingsTab; label: string; icon: ReactNode }> = [
+  { id: 'account', label: 'Account', icon: <UserRound size={17} /> },
   { id: 'general', label: 'General', icon: <Settings2 size={17} /> },
   { id: 'appearance', label: 'Appearance', icon: <Palette size={17} /> },
   { id: 'playback', label: 'Playback & EQ', icon: <AudioLines size={17} /> },
   { id: 'lyrics', label: 'Lyrics', icon: <Music2 size={17} /> },
   { id: 'downloads', label: 'Downloads', icon: <Download size={17} /> },
-  { id: 'integrations', label: 'Integrations', icon: <Link2 size={17} /> },
-  { id: 'account', label: 'Account', icon: <UserRound size={17} /> },
-  { id: 'about', label: 'About', icon: <ShieldCheck size={17} /> },
 ];
 
 const LANGUAGES = [
@@ -747,7 +742,6 @@ function DownloadsTab() {
   const library = useAppStore((state) => state.library);
   const update = useAppStore((state) => state.updateSettings);
   const clearDownloads = useAppStore((state) => state.clearDownloads);
-  const openDialog = useUiStore((state) => state.openDialog);
   const done = library.downloads.filter((item) => item.status === 'done');
   const total = library.downloads.reduce((sum, item) => sum + (item.size || 0), 0);
 
@@ -781,7 +775,7 @@ function DownloadsTab() {
         </SettingRow>
         <div className="settings-inline-actions">
           <Button variant="outline" size="sm" icon={<Download size={15} />} onClick={() => useNavStore.getState().navigate({ page: 'vault' })}>
-            Open Vault Core
+            Open downloads
           </Button>
           <Button
             variant="danger"
@@ -803,192 +797,6 @@ function DownloadsTab() {
           >
             Clear downloads
           </Button>
-        </div>
-      </SettingsCard>
-
-      <SettingsCard title="Network" description="A proxy is used by yt-dlp for streaming and downloads." icon={<Link2 size={19} />}>
-        <SettingRow label="Proxy URL" description="Example: http://127.0.0.1:7890 or socks5://127.0.0.1:1080" stacked>
-          <TextSetting
-            value={settings.proxy}
-            placeholder="Leave empty for a direct connection"
-            onSave={(value) => void update({ proxy: value })}
-          />
-        </SettingRow>
-        <p className="settings-footnote">Changes apply to the next track you play or download.</p>
-      </SettingsCard>
-    </>
-  );
-}
-
-function IntegrationsTab() {
-  const settings = useAppStore((state) => state.settings);
-  const update = useAppStore((state) => state.updateSettings);
-  const session = useAppStore((state) => state.session);
-  const [lastfmState, setLastfmState] = useState<LastFmState | undefined>();
-  const [auth, setAuth] = useState<{ token: string; url: string } | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const refreshLastfm = async () => {
-    try {
-      setLastfmState(await window.auralis.lastfm.state());
-    } catch {
-      setLastfmState(undefined);
-    }
-  };
-
-  useEffect(() => {
-    void refreshLastfm();
-  }, [settings.lastfm.sessionKey, settings.lastfm.apiKey, settings.lastfm.apiSecret]);
-
-  const saveLastfm = (patch: Partial<Settings['lastfm']>) => {
-    void update({ lastfm: { ...settings.lastfm, ...patch } });
-  };
-
-  const beginAuth = async () => {
-    setBusy(true);
-    try {
-      const result = await window.auralis.lastfm.beginAuth();
-      setAuth(result);
-      await window.auralis.app.openExternal(result.url);
-      toast('Authorize Auralis in your browser, then press “Finish connection”.', 'info');
-    } catch (error: any) {
-      toast(`Could not start Last.fm auth: ${error?.message || error}`, 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const completeAuth = async () => {
-    if (!auth) return;
-    setBusy(true);
-    try {
-      const state = await window.auralis.lastfm.completeAuth(auth.token);
-      setLastfmState(state);
-      setAuth(null);
-      await refreshLastfm();
-      toast('Last.fm connected.', 'success');
-    } catch (error: any) {
-      toast(`Last.fm authorization failed: ${error?.message || error}`, 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const disconnect = async () => {
-    try {
-      const state = await window.auralis.lastfm.disconnect();
-      setLastfmState(state);
-      await refreshLastfm();
-      toast('Last.fm disconnected.', 'success');
-    } catch (error: any) {
-      toast(`Could not disconnect Last.fm: ${error?.message || error}`, 'error');
-    }
-  };
-
-  return (
-    <>
-      <SettingsCard
-        title="Last.fm"
-        description="Scrobble plays and show a now-playing update on your Last.fm profile. Use your own API credentials."
-        icon={<Music2 size={19} />}
-      >
-        <div className="integration-status">
-          <span className={`status-dot ${lastfmState?.authenticated ? 'is-online' : ''}`} />
-          <div>
-            <strong>{lastfmState?.authenticated ? `Connected as ${lastfmState.username || settings.lastfm.username}` : lastfmState?.configured ? 'Credentials saved, not connected' : 'Not configured'}</strong>
-            <span>Create an API account at last.fm/api/account/create to get a key and secret.</span>
-          </div>
-          <Button variant="ghost" size="sm" icon={<ExternalLink size={14} />} onClick={() => void window.auralis.app.openExternal('https://www.last.fm/api/account/create')}>
-            Get keys
-          </Button>
-        </div>
-        <SettingRow label="Enable scrobbling" description="Only plays that pass the threshold are sent to Last.fm.">
-          <Toggle checked={settings.lastfm.enabled} disabled={!lastfmState?.authenticated} onChange={(value) => saveLastfm({ enabled: value })} />
-        </SettingRow>
-        <SettingRow label="API key" stacked>
-          <TextSetting value={settings.lastfm.apiKey} placeholder="Last.fm API key" onSave={(value) => saveLastfm({ apiKey: value })} />
-        </SettingRow>
-        <SettingRow label="Shared secret" stacked>
-          <TextSetting type="password" value={settings.lastfm.apiSecret} placeholder="Last.fm shared secret" onSave={(value) => saveLastfm({ apiSecret: value })} />
-        </SettingRow>
-        <SettingRow label="Now playing" description="Show the current song on your profile as soon as it starts.">
-          <Toggle checked={settings.lastfm.nowPlaying} onChange={(value) => saveLastfm({ nowPlaying: value })} />
-        </SettingRow>
-        <SettingRow label="Scrobble after" description="Portion of a song that must be played before it is scrobbled.">
-          <Select value={String(settings.scrobbleThreshold)} onChange={(value) => void update({ scrobbleThreshold: Number(value) })}>
-            <option value="0.25">25%</option>
-            <option value="0.5">50%</option>
-            <option value="0.75">75%</option>
-            <option value="0.9">90%</option>
-          </Select>
-        </SettingRow>
-        <div className="settings-inline-actions">
-          {!lastfmState?.authenticated ? (
-            auth ? (
-              <Button variant="primary" size="sm" icon={<Check size={15} />} onClick={() => void completeAuth()} disabled={busy}>
-                Finish connection
-              </Button>
-            ) : (
-              <Button variant="primary" size="sm" icon={<LogIn size={15} />} onClick={() => void beginAuth()} disabled={busy || !lastfmState?.configured}>
-                Connect Last.fm
-              </Button>
-            )
-          ) : (
-            <Button variant="outline" size="sm" icon={<LogOut size={15} />} onClick={() => void disconnect()}>
-              Disconnect
-            </Button>
-          )}
-          {auth ? (
-            <Button variant="ghost" size="sm" icon={<ExternalLink size={14} />} onClick={() => void window.auralis.app.openExternal(auth.url)}>
-              Open authorization page
-            </Button>
-          ) : null}
-        </div>
-      </SettingsCard>
-
-      <SettingsCard
-        title="Discord Rich Presence"
-        description="Show the song you are listening to on your Discord profile. Create your own Discord application first."
-        icon={<Disc3 size={19} />}
-      >
-        <SettingRow label="Enable Rich Presence" description="Updates when a new song starts or playback pauses.">
-          <Toggle checked={settings.discord.enabled} onChange={(value) => void update({ discord: { ...settings.discord, enabled: value } })} />
-        </SettingRow>
-        <SettingRow label="Discord application ID" stacked>
-          <TextSetting
-            value={settings.discord.appId}
-            placeholder="123456789012345678"
-            onSave={(value) => void update({ discord: { ...settings.discord, appId: value } })}
-          />
-        </SettingRow>
-        <SettingRow label="Show buttons" description="Add an “Open in Auralis” button when Discord supports it.">
-          <Toggle checked={settings.discord.showButtons} onChange={(value) => void update({ discord: { ...settings.discord, showButtons: value } })} />
-        </SettingRow>
-        <div className="settings-inline-actions">
-          <Button variant="ghost" size="sm" icon={<ExternalLink size={14} />} onClick={() => void window.auralis.app.openExternal('https://discord.com/developers/applications')}>
-            Discord Developer Portal
-          </Button>
-        </div>
-        <p className="settings-footnote">Discord must be running on this PC. Rich Presence connects locally and never sends your listening data to Auralis.</p>
-      </SettingsCard>
-
-      <SettingsCard title="YouTube Music account" description="Your Google session unlocks likes, playlists and history sync." icon={<CirclePlay size={19} />}>
-        <div className="integration-status">
-          <span className={`status-dot ${session.hasCookies ? 'is-online' : ''}`} />
-          <div>
-            <strong>{session.hasCookies ? session.account?.name || 'Connected to YouTube Music' : 'Not connected'}</strong>
-            <span>{session.hasCookies ? 'Likes and playlist changes sync to your account.' : 'Auralis works without an account; local features stay fully available.'}</span>
-          </div>
-        </div>
-        <div className="settings-inline-actions">
-          <Button variant="outline" size="sm" onClick={() => useUiStore.getState().openDialog({ type: 'cookie' })}>
-            {session.hasCookies ? 'Manage session' : 'Connect account'}
-          </Button>
-          {session.hasCookies ? (
-            <Button variant="ghost" size="sm" onClick={() => useNavStore.getState().navigate({ page: 'settings', tab: 'account' })}>
-              Account details
-            </Button>
-          ) : null}
         </div>
       </SettingsCard>
     </>
@@ -1132,120 +940,6 @@ function AccountTab() {
   );
 }
 
-function AboutTab() {
-  const appInfo = useAppStore((state) => state.appInfo);
-  const [updating, setUpdating] = useState(false);
-
-  const updateYtdlp = async () => {
-    setUpdating(true);
-    try {
-      const message = await window.auralis.player.ytdlpUpdate();
-      toast(message || 'yt-dlp updated.', 'success');
-      const info = await window.auralis.app.info();
-      useAppStore.setState({ appInfo: info });
-    } catch (error: any) {
-      toast(`Could not update yt-dlp: ${error?.message || error}`, 'error');
-    } finally {
-      setUpdating(false);
-    }
-  };
-
-  return (
-    <>
-      <section className="about-hero">
-        <div className="about-logo">
-          <img src="./icon.png" alt="Auralis" />
-        </div>
-        <div>
-          <span className="eyebrow">Auralis for {platformName()}</span>
-          <h1>Auralis</h1>
-          <p>A calm, local-first desktop client for YouTube Music. Built with an independent brand and GPL-licensed code.</p>
-          <span className="about-version">Version {appInfo?.version || '1.0.0'} · GPL-3.0-or-later</span>
-        </div>
-      </section>
-
-      <SettingsCard title="Build details" description="Runtime versions and local storage locations." icon={<Terminal size={19} />}>
-        <div className="about-grid">
-          <div>
-            <span>Electron</span>
-            <code>{appInfo?.electron || '—'}</code>
-          </div>
-          <div>
-            <span>Chromium</span>
-            <code>{appInfo?.chrome || '—'}</code>
-          </div>
-          <div>
-            <span>Platform</span>
-            <code>{appInfo?.platform || platformId()}</code>
-          </div>
-          <div>
-            <span>yt-dlp</span>
-            <code>{appInfo?.ytDlpVersion || 'bundled'}</code>
-          </div>
-          <div>
-            <span>ffmpeg</span>
-            <code>{appInfo?.ffmpegAvailable ? 'Available' : 'Not found'}</code>
-          </div>
-          <div>
-            <span>User data</span>
-            <code className="is-path" title={appInfo?.userData}>
-              {appInfo?.userData || '—'}
-            </code>
-          </div>
-          <div className="is-wide">
-            <span>Downloads</span>
-            <code className="is-path" title={appInfo?.downloadsDir}>
-              {appInfo?.downloadsDir || '—'}
-            </code>
-          </div>
-        </div>
-        <div className="settings-inline-actions">
-          <Button variant="outline" size="sm" icon={<FolderOpen size={15} />} onClick={() => void window.auralis.shell.openPath(appInfo?.userData || '')}>
-            Open data folder
-          </Button>
-          <Button variant="outline" size="sm" icon={<Terminal size={15} />} onClick={() => void updateYtdlp()} disabled={updating}>
-            {updating ? 'Updating yt-dlp…' : 'Update yt-dlp'}
-          </Button>
-        </div>
-      </SettingsCard>
-
-      <SettingsCard title="Credits" description="Auralis stands on the shoulders of open tools." icon={<Music2 size={19} />}>
-        <div className="credits-list">
-          <div>
-            <strong>Electron, React & Vite</strong>
-            <span>The desktop shell and interface runtime.</span>
-          </div>
-          <div>
-            <strong>yt-dlp & ffmpeg</strong>
-            <span>Audio resolution, downloads, decoding and captions.</span>
-          </div>
-          <div>
-            <strong>Shazam fingerprinting</strong>
-            <span>On-device song identification from a TypeScript port of the Shazam algorithm.</span>
-          </div>
-          <div>
-            <strong>YouTube Music</strong>
-            <span>Music catalogue and streaming. Auralis is not affiliated with YouTube or Google.</span>
-          </div>
-        </div>
-        <div className="settings-inline-actions">
-          <Button variant="ghost" size="sm" icon={<ExternalLink size={14} />} onClick={() => void window.auralis.app.openExternal('https://music.youtube.com')}>
-            YouTube Music
-          </Button>
-          <Button variant="ghost" size="sm" icon={<ExternalLink size={14} />} onClick={() => void window.auralis.app.openExternal('https://www.gnu.org/licenses/gpl-3.0.html')}>
-            GPL-3.0 license
-          </Button>
-        </div>
-      </SettingsCard>
-
-      <div className="about-footer">
-        <span>Made for {platformName()} · {formatDate(Date.now())}</span>
-        <span>Support the artists you love by listening on official platforms.</span>
-      </div>
-    </>
-  );
-}
-
 export function SettingsPage({ tab: initialTab }: { tab?: SettingsTab }) {
   const tab: SettingsTab = TABS.some((entry) => entry.id === initialTab) ? (initialTab as SettingsTab) : 'general';
   const navigate = useNavStore((state) => state.navigate);
@@ -1291,9 +985,7 @@ export function SettingsPage({ tab: initialTab }: { tab?: SettingsTab }) {
           {tab === 'playback' ? <PlaybackTab /> : null}
           {tab === 'lyrics' ? <LyricsTab /> : null}
           {tab === 'downloads' ? <DownloadsTab /> : null}
-          {tab === 'integrations' ? <IntegrationsTab /> : null}
           {tab === 'account' ? <AccountTab /> : null}
-          {tab === 'about' ? <AboutTab /> : null}
         </div>
       </div>
     </div>
@@ -1301,12 +993,10 @@ export function SettingsPage({ tab: initialTab }: { tab?: SettingsTab }) {
 }
 
 const TAB_DESCRIPTIONS: Record<SettingsTab, string> = {
+  account: 'Your connected account and local library.',
   general: `Language, region, startup and ${platformName()} behaviour.`,
   appearance: 'Theme, accent colour and sidebar layout.',
   playback: 'Streaming quality, volume, speed and the ten-band equalizer.',
   lyrics: 'Provider order, translations and lyric keys.',
-  downloads: 'Offline storage, quality and network proxy.',
-  integrations: 'Last.fm, Discord and your YouTube Music session.',
-  account: 'Your connected account and local library.',
-  about: 'Versions, bundled tools and open-source credits.',
+  downloads: 'Offline storage and download management.',
 };

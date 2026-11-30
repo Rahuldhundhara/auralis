@@ -3,9 +3,7 @@ import { Clock3, Search, X } from 'lucide-react';
 import type { SearchSuggestion } from '@shared/types';
 import { useAppStore } from '../stores/app';
 import { useNavStore } from '../stores/nav';
-import { usePlayerStore } from '../stores/player';
 import { IconButton, Spinner } from './primitives';
-import { taglinesForTrack } from '../lib/vibeTagline';
 
 const suggestionCache = new Map<string, { items: SearchSuggestion[]; at: number }>();
 const SUGGESTION_TTL = 5 * 60_000;
@@ -19,16 +17,9 @@ function rememberSuggestions(query: string, items: SearchSuggestion[]) {
 }
 
 const VIBE_TAGLINES = [
-  'Lost in the rhythm...',
-  'Let the music find you.',
-  'Your mood. Your music.',
-  'Find your next favourite song.',
-  'Some songs just understand.',
-  'Discover sounds beyond the ordinary.',
-  'A new vibe is waiting.',
-  'Press play. Feel everything.',
-  "What's your next soundtrack?",
-  'Every mood has a melody.',
+  'Search songs, artists and albums...',
+  'Find your next vibe...',
+  'Discover something new...',
 ];
 
 export function SearchField({
@@ -47,7 +38,6 @@ export function SearchField({
   const route = useNavStore((state) => state.entries[state.index]);
   const navigate = useNavStore((state) => state.navigate);
   const history = useAppStore((state) => state.library.searchHistory);
-  const currentTrack = usePlayerStore((state) => state.current);
   const [value, setValue] = useState(route.page === 'search' ? route.q || '' : '');
   const [open, setOpen] = useState(false);
   const [suggestions, setSuggestions] = useState<SearchSuggestion[]>([]);
@@ -74,7 +64,7 @@ export function SearchField({
     return () => window.removeEventListener('mousedown', handler);
   }, []);
 
-  const taglinePool = currentTrack ? taglinesForTrack(currentTrack) : VIBE_TAGLINES;
+  const taglinePool = VIBE_TAGLINES;
   const activeTagline = taglinePool[taglineIndex % taglinePool.length];
   const [tagView, setTagView] = useState<{ current: string; previous: string | null; tick: number }>(() => ({
     current: activeTagline,
@@ -97,10 +87,6 @@ export function SearchField({
     }, 560);
     return () => window.clearTimeout(timer);
   }, [tagView.previous, tagView.tick]);
-
-  useEffect(() => {
-    setTaglineIndex(0);
-  }, [currentTrack?.id]);
 
   useEffect(() => {
     if (open || focused || value.trim()) return;

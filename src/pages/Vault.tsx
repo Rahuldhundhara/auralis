@@ -188,9 +188,7 @@ export function VaultPage() {
           <span className="vault-eyebrow">
             <UsersRound size={13} /> OFFLINE LISTENING
           </span>
-          <h1 className="vault-title">
-            Vault <span>Core</span>
-          </h1>
+          <h1 className="vault-title">Downloads</h1>
           <p className="vault-subtitle">Your downloaded songs, always with you.</p>
           <div className="vault-stats">
             <div className="vault-stat">
@@ -199,7 +197,7 @@ export function VaultPage() {
               </span>
               <div>
                 <strong>{done.length}</strong>
-                <span>Songs in vault</span>
+                <span>Songs downloaded</span>
               </div>
             </div>
             <div className="vault-stat">
@@ -228,7 +226,7 @@ export function VaultPage() {
               disabled={!done.length}
               onClick={() => done.length && usePlayerStore.getState().playQueue(done.map((item) => item.track), 0)}
             >
-              Play vault
+              Play
             </Button>
             <Button
               variant="secondary"
@@ -368,7 +366,7 @@ export function VaultPage() {
       ) : (
         <EmptyState
           icon={<Download size={28} />}
-          title="Vault Core is empty"
+          title="No downloads yet"
           message="Use Download from any song's three-dot menu. Finished downloads appear here automatically and play offline."
           action={
             <Button variant="primary" onClick={() => navigate({ page: 'explore' })}>

@@ -1,8 +1,7 @@
 import { useEffect, useRef } from 'react';
 import {
-  Clock3,
   Compass,
-  HardDrive,
+  Download,
   Home,
   LibraryBig,
   ListMusic,
@@ -232,10 +231,19 @@ export function Sidebar() {
         <span className="sidebar-brand-mark">
           <img src={logo} alt="Auralis" className="sidebar-brand-logo" />
         </span>
-        <span>
+        <span className="sidebar-brand-copy">
           <span className="sidebar-brand-name">Auralis</span>
-          <span className="sidebar-brand-sub">Hi-Fi Audio</span>
+          <span className="sidebar-brand-sub">Music</span>
         </span>
+        <button
+          type="button"
+          className="sidebar-brand-toggle"
+          onClick={toggleCollapsed}
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        >
+          {collapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+        </button>
       </div>
       <div className="sidebar-top">
         <nav className="sidebar-section">
@@ -260,31 +268,24 @@ export function Sidebar() {
             active={route.page === 'podcasts'}
             onClick={() => navigate({ page: 'podcasts' })}
           />
+        </nav>
+
+        <nav className="sidebar-section">
+          {!collapsed ? <span className="sidebar-section-title">Collection</span> : null}
+          <NavItem
+            icon={<Download size={18} />}
+            label="Downloads"
+            collapsed={collapsed}
+            active={route.page === 'vault'}
+            className="nav-downloads"
+            onClick={() => navigate({ page: 'vault' })}
+          />
           <NavItem
             icon={<LibraryBig size={18} />}
             label="Library"
             collapsed={collapsed}
             active={route.page === 'library'}
             onClick={() => navigate({ page: 'library' })}
-          />
-        </nav>
-
-        <nav className="sidebar-section">
-          {!collapsed ? <span className="sidebar-section-title">Collection</span> : null}
-          <NavItem
-            icon={<HardDrive size={18} />}
-            label="Vault Core"
-            collapsed={collapsed}
-            active={route.page === 'vault'}
-            className="nav-vault"
-            onClick={() => navigate({ page: 'vault' })}
-          />
-          <NavItem
-            icon={<Clock3 size={18} />}
-            label="Recently Played"
-            collapsed={collapsed}
-            active={route.page === 'recent'}
-            onClick={() => navigate({ page: 'recent' })}
           />
         </nav>
       </div>
@@ -352,10 +353,6 @@ export function Sidebar() {
             {!collapsed ? <span>Settings</span> : null}
           </button>
         </div>
-        <button type="button" className="sidebar-collapse" onClick={toggleCollapsed} title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
-          {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
-          {!collapsed ? <span>Collapse</span> : null}
-        </button>
         {!collapsed ? (
           <div className="sidebar-signature">
             <img src={logo} alt="" className="sidebar-signature-logo" />

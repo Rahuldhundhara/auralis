@@ -30,7 +30,7 @@ import { DetailPage } from './pages/Detail';
 import { LibraryPage } from './pages/Library';
 import { LikedPage } from './pages/Liked';
 import { VaultPage } from './pages/Vault';
-import { RecentPage, HistoryPage } from './pages/Recent';
+import { HistoryPage } from './pages/History';
 import { LocalPlaylistPage } from './pages/LocalPlaylist';
 import { SettingsPage } from './pages/Settings';
 
@@ -116,8 +116,6 @@ function RouteView({ route }: { route: Route }) {
       return <LikedPage />;
     case 'vault':
       return <VaultPage />;
-    case 'recent':
-      return <RecentPage />;
     case 'history':
       return <HistoryPage />;
     case 'local':
@@ -148,7 +146,6 @@ const KEEP_ALIVE_PAGES = new Set<Route['page']>([
   'library',
   'liked',
   'vault',
-  'recent',
   'history',
   'settings',
 ]);
@@ -212,7 +209,6 @@ export default function App() {
       else if (path === '/explore') nav.navigate({ page: 'explore' });
       else if (path === '/downloads' || path === '/constellations' || path === '/vault') nav.navigate({ page: 'vault' });
       else if (path === '/liked') nav.navigate({ page: 'liked' });
-      else if (path === '/recent') nav.navigate({ page: 'recent' });
       else if (path === '/settings') nav.navigate({ page: 'settings' });
     });
 

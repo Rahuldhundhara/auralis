@@ -219,9 +219,6 @@ function QuickAccess({ recent }: { recent: Track[] }) {
           >
             Sync YouTube Library
           </button>
-          <button type="button" className="see-all-link" onClick={() => navigate({ page: 'recent' })}>
-            See all ({items.length})
-          </button>
           <Button variant="ghost" size="sm" icon={<Sparkles size={15} />} onClick={createMix}>
             Create a Mix
           </Button>

@@ -742,7 +742,7 @@ function attachAudioListeners() {
       loading: false,
       buffering: false,
       playing: false,
-      error: 'Could not play this track. Try a different audio quality or update yt-dlp in Settings → About.',
+      error: 'Could not play this track. Try a different audio quality in Settings → Playback & EQ.',
     });
     useUiStore.getState().toast(`Playback failed for “${state.current.title}”.`, 'error');
   });
