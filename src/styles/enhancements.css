@@ -102,22 +102,28 @@
 /* Top bar: Auralis (green) · compact centered search · Music (white) */
 .top-bar {
   justify-content: center;
+  padding-right: clamp(6px, 1vw, 14px);
 }
 
-.top-bar .top-nav-buttons,
-.top-bar .top-actions {
+.top-bar .top-nav-buttons {
   flex: 1 1 0;
 }
 
 .top-bar .top-actions {
+  flex: 1 1 0;
   margin-left: 0;
+  margin-right: clamp(-30px, -1.5vw, -10px);
   justify-content: flex-end;
 }
 
 .top-bar .top-search {
-  flex: 0 0 30%;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(30%, 460px);
+  flex: none;
   max-width: none;
-  margin: 0 auto;
+  margin: 0;
 }
 
 /* Home hero Queue button: clearly visible on the dark artwork panel. */
@@ -232,7 +238,14 @@
 
 @media (max-width: 900px) {
   .top-bar .top-search {
+    position: static;
+    transform: none;
+    width: auto;
     flex: 1 1 0;
     margin: 0;
+  }
+
+  .top-bar .top-actions {
+    margin-right: 0;
   }
 }
