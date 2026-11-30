@@ -1,0 +1,189 @@
+import type { Track } from '@shared/types';
+import { useAppStore } from '../stores/app';
+import { useNavStore } from '../stores/nav';
+import { toast } from '../stores/ui';
+
+export interface SpotifySong {
+  title: string;
+  artist: string;
+  durationMs?: number;
+}
+
+interface SpotifyPlaylist {
+  id: string;
+  name: string;
+  cover?: string;
+  tracks: SpotifySong[];
+}
+
+/** Accepts open.spotify.com/playlist/<id> links and spotify:playlist:<id> URIs. */
+export function spotifyPlaylistId(input: string): string | undefined {
+  const value = input.trim();
+  const web = value.match(/open\.spotify\.com\/playlist\/([A-Za-z0-9]+)/i);
+  if (web) return web[1];
+  const uri = value.match(/spotify:playlist:([A-Za-z0-9]+)/i);
+  return uri ? uri[1] : undefined;
+}
+
+function songFromEmbed(entry: any): SpotifySong | undefined {
+  const title = String(entry?.title || '').trim();
+  if (!title) return undefined;
+  return {
+    title,
+    artist: String(entry?.subtitle || '').trim(),
+    durationMs: Number(entry?.duration) || undefined,
+  };
+}
+
+function songFromApi(track: any): SpotifySong | undefined {
+  const title = String(track?.name || '').trim();
+  if (!title) return undefined;
+  return {
+    title,
+    artist: (Array.isArray(track?.artists) ? track.artists : [])
+      .map((artist: any) => String(artist?.name || '').trim())
+      .filter(Boolean)
+      .join(', '),
+    durationMs: Number(track?.duration_ms) || undefined,
+  };
+}
+
+/**
+ * Spotify's public embed page carries the playlist name, cover, first 50 songs
+ * and an anonymous access token. We use that token to page through the rest of
+ * the playlist; if Spotify throttles the API we still import the songs we got.
+ */
+export async function fetchSpotifyPlaylist(
+  url: string,
+  onProgress?: (message: string) => void,
+): Promise<SpotifyPlaylist> {
+  const id = spotifyPlaylistId(url);
+  if (!id) throw new Error('That does not look like a Spotify playlist link.');
+
+  onProgress?.('Reading the Spotify playlist…');
+  const response = await fetch(`https://open.spotify.com/embed/playlist/${id}`);
+  if (!response.ok) throw new Error(`Spotify returned ${response.status}. Check the link and try again.`);
+  const html = await response.text();
+  const nextMatch = html.match(/__NEXT_DATA__[^>]*>([\s\S]*?)<\/script>/);
+  if (!nextMatch) throw new Error('Spotify did not return playlist data for that link.');
+  let data: any;
+  try {
+    data = JSON.parse(nextMatch[1]);
+  } catch {
+    throw new Error('Could not read the Spotify playlist data.');
+  }
+  const state = data?.props?.pageProps?.state || {};
+  const entity = state?.data?.entity;
+  if (!entity || !Array.isArray(entity.trackList)) {
+    throw new Error('This link is not a public Spotify playlist.');
+  }
+
+  const tracks: SpotifySong[] = [];
+  for (const entry of entity.trackList) {
+    const song = songFromEmbed(entry);
+    if (song) tracks.push(song);
+  }
+
+  const token = state?.settings?.session?.accessToken;
+  if (token && tracks.length >= 50) {
+    onProgress?.('Loading the rest of the playlist…');
+    let offset = tracks.length;
+    for (let page = 0; page < 40; page += 1) {
+      try {
+        const res = await fetch(
+          `https://api.spotify.com/v1/playlists/${id}/tracks?limit=100&offset=${offset}` +
+            `&fields=items(track(id,name,artists,duration_ms)),next,total`,
+          { headers: { Authorization: `Bearer ${token}` } },
+        );
+        if (!res.ok) break;
+        const body = await res.json();
+        const items = Array.isArray(body?.items) ? body.items : [];
+        for (const item of items) {
+          const song = songFromApi(item?.track);
+          if (song) tracks.push(song);
+        }
+        if (!body?.next || items.length === 0) break;
+        offset += items.length;
+      } catch {
+        break;
+      }
+    }
+  }
+
+  return {
+    id,
+    name: String(entity.name || entity.title || 'Spotify playlist').trim(),
+    cover: entity?.coverArt?.sources?.[0]?.url || undefined,
+    tracks,
+  };
+}
+
+/**
+ * Resolve every Spotify song on YouTube Music, keep the original order, and
+ * save the result as a local playlist. Re-importing the same link refreshes
+ * the existing playlist instead of creating a duplicate.
+ */
+export async function importSpotifyPlaylist(
+  url: string,
+  onProgress?: (message: string) => void,
+): Promise<{ name: string; tracks: number; found: number }> {
+  const playlist = await fetchSpotifyPlaylist(url, onProgress);
+  if (!playlist.tracks.length) throw new Error('That playlist has no songs to copy.');
+
+  const resolved: Array<Track | undefined> = new Array(playlist.tracks.length);
+  let cursor = 0;
+  let done = 0;
+  const workers = Array.from({ length: 3 }, async () => {
+    for (;;) {
+      const index = cursor;
+      cursor += 1;
+      if (index >= playlist.tracks.length) return;
+      const song = playlist.tracks[index];
+      try {
+        const queries = [
+          `${song.title} ${song.artist}`.trim(),
+          song.artist ? `${song.title} ${song.artist.split(',')[0].trim()}`.trim() : song.title,
+          song.title,
+        ];
+        let match: Track | undefined;
+        for (const query of queries) {
+          const results = await window.auralis.yt.search(query, 'songs');
+          match = (results?.songs || []).find((track) => Boolean(track?.id));
+          if (match) break;
+        }
+        if (match) {
+          // Keep the Spotify names so the copied playlist looks the same, but
+          // use the matched YouTube video id/artwork so every song can play.
+          resolved[index] = {
+            ...match,
+            title: song.title,
+            artists: song.artist
+              ? song.artist.split(',').map((name) => ({ name: name.trim() })).filter((artist) => artist.name)
+              : match.artists,
+            source: 'youtube',
+            type: 'song',
+          };
+        }
+      } catch {
+        // A single unmatched song should not fail the whole import.
+      }
+      done += 1;
+      onProgress?.(`Matching songs ${done}/${playlist.tracks.length}…`);
+    }
+  });
+  await Promise.all(workers);
+
+  const tracks = resolved.filter((track): track is Track => Boolean(track));
+  if (!tracks.length) throw new Error('None of those songs could be found on YouTube Music.');
+
+  onProgress?.('Saving the playlist…');
+  const created = await useAppStore.getState().importPlaylist(
+    playlist.name,
+    tracks,
+    `Copied from Spotify${playlist.tracks.length > tracks.length ? ` (${tracks.length}/${playlist.tracks.length} songs matched)` : ''}`,
+    `spotify:${playlist.id}`,
+  );
+  useNavStore.getState().navigate({ page: 'local', id: created.id });
+  toast(`Copied “${created.name}” with ${tracks.length} songs.`, 'success');
+  return { name: created.name, tracks: playlist.tracks.length, found: tracks.length };
+}

@@ -25,6 +25,7 @@ import { useUiStore, type DialogState } from '../stores/ui';
 import { toast } from '../stores/ui';
 import { useUiStore as useUi } from '../stores/ui';
 import { isAndroidShell } from '../lib/platform';
+import { importSpotifyPlaylist } from '../lib/spotify';
 import { Artwork, Button, IconButton, Modal, Spinner } from './primitives';
 import { SearchField } from './SearchField';
 
@@ -63,6 +64,13 @@ function CreatePlaylistDialog({ track, onClose }: { track?: import('@shared/type
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
+          <Button
+            variant="outline"
+            icon={<Link2 size={16} />}
+            onClick={() => useUiStore.getState().openDialog({ type: 'import-spotify-playlist' })}
+          >
+            Copy from Spotify
+          </Button>
           <Button variant="primary" onClick={() => void submit()} disabled={!name.trim() || busy} icon={busy ? <Spinner size={16} /> : <Plus size={16} />}>
             {track ? 'Create and add' : 'Create playlist'}
           </Button>
@@ -78,6 +86,60 @@ function CreatePlaylistDialog({ track, onClose }: { track?: import('@shared/type
           <span>Description</span>
           <textarea value={description} maxLength={500} rows={3} onChange={(event) => setDescription(event.target.value)} placeholder="What is this playlist for?" />
         </label>
+      </div>
+    </Modal>
+  );
+}
+
+function ImportSpotifyPlaylistDialog({ onClose }: { onClose: () => void }) {
+  const [url, setUrl] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+
+  const submit = async () => {
+    if (!url.trim() || busy) return;
+    setBusy(true);
+    setMessage('');
+    try {
+      await importSpotifyPlaylist(url, setMessage);
+      onClose();
+    } catch (error: any) {
+      toast(`Could not copy the playlist: ${error?.message || error}`, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Copy a Spotify playlist"
+      subtitle="Paste a public playlist link. Songs are matched on YouTube Music and saved in the same order."
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button variant="primary" onClick={() => void submit()} disabled={!url.trim() || busy} icon={busy ? <Spinner size={16} /> : <Link2 size={16} />}>
+            {busy ? 'Copying…' : 'Copy playlist'}
+          </Button>
+        </>
+      }
+    >
+      <div className="form-stack">
+        <label className="field">
+          <span>Spotify playlist link</span>
+          <input
+            autoFocus
+            spellCheck={false}
+            value={url}
+            onChange={(event) => setUrl(event.target.value)}
+            placeholder="https://open.spotify.com/playlist/…"
+            onKeyDown={(event) => event.key === 'Enter' && void submit()}
+          />
+        </label>
+        <p className="dialog-hint">{message || 'Public playlists only. Large playlists are copied as far as Spotify exposes them.'}</p>
       </div>
     </Modal>
   );
@@ -797,6 +859,8 @@ function DialogContent({ dialog, onClose }: { dialog: DialogState; onClose: () =
       return <CookieDialog onClose={onClose} />;
     case 'yt-playlist':
       return <YouTubePlaylistDialog track={dialog.track} onClose={onClose} />;
+    case 'import-spotify-playlist':
+      return <ImportSpotifyPlaylistDialog onClose={onClose} />;
     case 'eq':
       return (
         <Modal open onClose={onClose} title="Equalizer" subtitle="Fine-tune your sound in Settings → Playback.">

@@ -222,6 +222,11 @@ polish pass that shipped in the published artifacts.
 - Small artist names under a song title are plain text everywhere (track rows,
   mini player and full player). Tapping them plays the song instead of opening
   an artist profile.
+- **Copy a Spotify playlist:** paste a public `open.spotify.com/playlist/…`
+  link in **Library → Copy Spotify playlist** (or **New playlist → Copy from
+  Spotify**). The playlist name, order, song titles and artists are kept; each
+  song is matched to a playable YouTube Music track. Re-importing the same link
+  refreshes the playlist instead of duplicating it.
 
 ## Measured playback startup
 
@@ -282,6 +287,10 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
   `AudioDeviceCallback`); sending the `pause` media action pauses playback
   without resetting position. A real download completed through the direct
   fast path and the icon ring moved through 0 → 82 → 100%.
+- Spotify import verified end to end on the emulator: "Today's Top Hits" was
+  copied with 50 songs in order, original titles/artists preserved, playback
+  resolved to m4a, and a second import updated the same playlist instead of
+  creating a duplicate.
 - Signed release APK/AAB rebuilt from the final sources: `versionCode=10004`,
   `versionName=1.0.4`, `package=com.auralis.music`, certificate unchanged.
 - Real screenshots are in [docs/screenshots](screenshots).
@@ -304,8 +313,8 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `Auralis-1.0.4-android.apk` | 105307611 | `5F93D8825614418DC3D8EF40881E49E6D19747AC936572CBD7F3BBF5E7FA7ED3` |
-| `Auralis-1.0.4-android.aab` | 104885578 | `BE50D54A20A09AB5FA2DF4222B7EEDE34B7D333DD35B1156310AFD79184569E0` |
+| `Auralis-1.0.4-android.apk` | 105309071 | `D3D5331B3493144057C3107087F1B7123D79C542453361D49D4055D5445E7F28` |
+| `Auralis-1.0.4-android.aab` | 104887039 | `39943A2D4158C2CE2082A1E9F9EABB1C3F797226A1E8657F9CD014A628B2887C` |
 
 The APK is signed with the existing Auralis release key
 (certificate SHA-256 `5ce12bd4bc70bca6e7f1bf455b597ddebd1da7499c079dde354b02765264b875`)
@@ -335,3 +344,4 @@ and `aapt` reports `versionCode=10004`, `versionName=1.0.4`,
 18. [Downloads without the network card](screenshots/1.0.4-19-downloads-settings.png)
 19. [Mini player with progress glow](screenshots/1.0.4-20-mini-player-glow.png)
 20. [Download icon with circular progress](screenshots/1.0.4-21-download-progress.png)
+21. [Spotify playlist copied into Auralis](screenshots/1.0.4-22-spotify-import.png)
