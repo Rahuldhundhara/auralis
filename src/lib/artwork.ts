@@ -36,7 +36,19 @@ export function proxiedArtwork(src?: string): string | undefined {
   try {
     const url = new URL(src);
     if (url.protocol !== 'https:' || !PROXY_HOSTS.test(url.hostname)) return src;
-    return `${PROXIED_PREFIX}${base64UrlEncode(src)}`;
+
+    // Library entries saved by older builds still carry tiny poster variants.
+    // Upgrade them here so every view gets a sharp cover without re-parsing.
+    let sharp = src;
+    if (/ytimg\.com\/vi\//i.test(sharp)) {
+      sharp = sharp.replace(/\/mqdefault\.(jpg|webp)(?=($|[?&]))/i, '/hqdefault.$1');
+    }
+    sharp = sharp.replace(/=w(\d+)-h(\d+)/i, (match, w: string, h: string) =>
+      Math.max(Number(w) || 0, Number(h) || 0) < 480 ? '=w544-h544' : match,
+    );
+    sharp = sharp.replace(/=s(\d+)/i, (match, s: string) => (Number(s) < 480 ? '=s544' : match));
+
+    return `${PROXIED_PREFIX}${base64UrlEncode(sharp)}`;
   } catch {
     return src;
   }
