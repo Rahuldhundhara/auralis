@@ -4,6 +4,7 @@ import { useAppStore } from './app';
 import { useUiStore } from './ui';
 import { isTypingTarget, safeJson, shuffleArray } from '../lib/format';
 import { prefetchLyrics } from '../lib/lyricsCache';
+import { useCloudStore } from './cloud';
 
 export type RepeatMode = 'off' | 'all' | 'one';
 
@@ -994,6 +995,15 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         const current = usePlayerStore.getState();
         if (current.current?.id === track.id) void prefetchLyrics(playable);
       }, 700);
+      window.setTimeout(() => {
+        if (
+          loadToken === token &&
+          get().current?.id === track.id &&
+          (el.currentTime || 0) >= 5
+        ) {
+          void useCloudStore.getState().recordPlay(playable).catch(() => {});
+        }
+      }, 5_200);
       const nextIndex = get().index + 1;
       const nextTrack = get().queue[nextIndex];
       if (nextTrack) {
@@ -1339,7 +1349,13 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     },
 
     next: (fromEnded = false) => {
-      if (!fromEnded) finalizePlayback(false);
+      const skippedTrack = fromEnded ? undefined : get().current;
+      if (!fromEnded) {
+        if (skippedTrack && Date.now() - playbackStartedAt < 3_000) {
+          void useCloudStore.getState().recordSkip(skippedTrack).catch(() => {});
+        }
+        finalizePlayback(false);
+      }
       const state = get();
       if (!state.queue.length) return;
       if (state.index + 1 < state.queue.length) {

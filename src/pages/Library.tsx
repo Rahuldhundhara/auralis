@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import type { LocalPlaylist, Track } from '@shared/types';
 import { useAppStore } from '../stores/app';
+import { useCloudStore } from '../stores/cloud';
 import { useNavStore, type Route } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
 import { confirmDialog, toast, useUiStore } from '../stores/ui';
@@ -32,7 +33,7 @@ import { Artwork, Button, EmptyState, ErrorPanel, IconButton, PageSkeleton } fro
 import { MediaCard, ShelfGrid } from '../components/MediaCard';
 import { TrackList } from '../components/TrackList';
 
-type LibraryTab = 'playlists' | 'songs' | 'albums' | 'artists' | 'youtube';
+type LibraryTab = 'playlists' | 'songs' | 'albums' | 'artists' | 'youtube' | 'history' | 'cloud-playlists' | 'recently';
 type ViewMode = 'grid' | 'list';
 
 const TABS: Array<{ id: LibraryTab; label: string; icon: React.ReactNode }> = [
@@ -40,6 +41,9 @@ const TABS: Array<{ id: LibraryTab; label: string; icon: React.ReactNode }> = [
   { id: 'songs', label: 'Liked songs', icon: <Heart size={15} /> },
   { id: 'albums', label: 'Albums', icon: <Disc3 size={15} /> },
   { id: 'artists', label: 'Artists', icon: <UserRound size={15} /> },
+  { id: 'recently', label: 'Recently played', icon: <History size={15} /> },
+  { id: 'history', label: 'History', icon: <History size={15} /> },
+  { id: 'cloud-playlists', label: 'Cloud playlists', icon: <ListMusic size={15} /> },
   { id: 'youtube', label: 'YouTube Music', icon: <CirclePlay size={15} /> },
 ];
 
@@ -306,10 +310,17 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
   const tab: LibraryTab = initialTab || 'playlists';
   const library = useAppStore((state) => state.library);
   const session = useAppStore((state) => state.session);
+  const cloudLiked = useCloudStore((state) => state.liked);
+  const cloudHistory = useCloudStore((state) => state.history);
+  const cloudRecent = useCloudStore((state) => state.recent);
+  const cloudPlaylists = useCloudStore((state) => state.playlists);
+  const createCloudPlaylist = useCloudStore((state) => state.createPlaylist);
   const navigate = useNavStore((state) => state.navigate);
   const openDialog = useUiStore((state) => state.openDialog);
   const [filter, setFilter] = useState('');
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
+  const [cloudName, setCloudName] = useState('');
+  const [cloudCover, setCloudCover] = useState('');
   const polaroidRef = useRef<HTMLDivElement>(null);
 
   const routeFor = (next: LibraryTab): Route => ({ page: 'library', tab: next });
@@ -322,6 +333,10 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
   const filteredLiked = library.liked.filter(matchesTrack);
   const filteredAlbums = library.savedAlbums.filter((album) => matches(album.title) || matches(album.subtitle));
   const filteredArtists = library.savedArtists.filter((artist) => matches(artist.title) || matches(artist.subtitle));
+  const filteredCloudLiked = cloudLiked.filter(matchesTrack);
+  const filteredCloudHistory = cloudHistory.filter(matchesTrack);
+  const filteredCloudRecent = cloudRecent.filter(matchesTrack);
+  const filteredCloudPlaylists = cloudPlaylists.filter((playlist) => matches(playlist.name));
 
   const shuffleLiked = () => {
     if (!library.liked.length) {
@@ -378,6 +393,9 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
     },
     albums: { title: 'Albums', subtitle: `${library.savedAlbums.length} albums and releases` },
     artists: { title: 'Artists', subtitle: 'Creators featured in your saved collections.' },
+    recently: { title: 'Recently played', subtitle: 'Your last 20 songs, synced from your Auralis account.' },
+    history: { title: 'History', subtitle: 'Every song you listened to for more than five seconds.' },
+    'cloud-playlists': { title: 'Cloud playlists', subtitle: 'Playlists saved to your Auralis account.' },
     youtube: {
       title: 'YouTube Music',
       subtitle: session.account?.name ? `Signed in as ${session.account.name}` : 'Recently played and synced from YouTube Music.',
@@ -636,6 +654,79 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
               }
             />
           )
+        ) : null}
+
+        {tab === 'recently' ? (
+          filteredCloudRecent.length ? (
+            <div className="library-table-card">
+              <LibraryTrackTable tracks={filteredCloudRecent} />
+            </div>
+          ) : (
+            <EmptyState icon={<History size={27} />} title="No recent songs yet" message="Play a song for a few seconds and it will appear here." />
+          )
+        ) : null}
+
+        {tab === 'history' ? (
+          filteredCloudHistory.length ? (
+            <div className="library-table-card">
+              <LibraryTrackTable tracks={filteredCloudHistory} />
+            </div>
+          ) : (
+            <EmptyState icon={<History size={27} />} title="No history yet" message="Songs you play for more than five seconds are saved here." />
+          )
+        ) : null}
+
+        {tab === 'cloud-playlists' ? (
+          <div className="cloud-playlist-section">
+            <div className="cloud-playlist-form">
+              <input value={cloudName} onChange={(event) => setCloudName(event.target.value)} placeholder="Playlist name" aria-label="Playlist name" />
+              <input value={cloudCover} onChange={(event) => setCloudCover(event.target.value)} placeholder="Cover image URL (optional)" aria-label="Cover image URL" />
+              <Button
+                variant="primary"
+                icon={<Plus size={15} />}
+                onClick={() => {
+                  if (!cloudName.trim()) {
+                    toast('Enter a playlist name.', 'error');
+                    return;
+                  }
+                  void createCloudPlaylist(cloudName.trim(), cloudCover.trim() || undefined)
+                    .then(() => {
+                      setCloudName('');
+                      setCloudCover('');
+                      toast('Playlist created.', 'success');
+                    })
+                    .catch((error) => toast((error as Error).message, 'error'));
+                }}
+              >
+                Create
+              </Button>
+            </div>
+            {filteredCloudPlaylists.length ? (
+              <div className="library-playlist-grid">
+                {filteredCloudPlaylists.map((playlist) => (
+                  <article className="library-playlist-card" key={playlist.id}>
+                    <div className="library-playlist-art">
+                      <Artwork src={playlist.cover || playlist.songs[0]?.thumbnail} alt={playlist.name} className="library-playlist-art-img" />
+                      <button
+                        type="button"
+                        className="library-playlist-play"
+                        aria-label={`Play ${playlist.name}`}
+                        onClick={() => playlist.songs.length && usePlayerStore.getState().playQueue(playlist.songs, 0)}
+                      >
+                        <Play size={16} fill="currentColor" />
+                      </button>
+                    </div>
+                    <div className="library-playlist-text">
+                      <strong>{playlist.name}</strong>
+                      <span>{playlist.songs.length} {playlist.songs.length === 1 ? 'song' : 'songs'}</span>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <EmptyState icon={<ListMusic size={27} />} title="No cloud playlists" message="Create a playlist and it will sync to your Auralis account." />
+            )}
+          </div>
         ) : null}
 
         {tab === 'youtube' ? <YouTubeLibrary query={filter} /> : null}

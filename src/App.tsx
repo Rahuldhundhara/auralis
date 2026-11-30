@@ -35,6 +35,7 @@ import { LocalPlaylistPage } from './pages/LocalPlaylist';
 import { SettingsPage } from './pages/Settings';
 import { AuthPage } from './pages/Auth';
 import { useAuthStore } from './stores/auth';
+import { useCloudStore } from './stores/cloud';
 
 /* ------------------------------------------------------------------ */
 /* Error boundary                                                      */
@@ -185,6 +186,10 @@ export default function App() {
   const showApp = postSplash && Boolean(authUser) && onboardingCompleted;
 
   useEffect(() => subscribeAuth(), [subscribeAuth]);
+
+  useEffect(() => {
+    useCloudStore.getState().subscribe(authUser);
+  }, [authUser]);
 
   useEffect(() => {
     if (!isKeepAliveRoute(route)) return;

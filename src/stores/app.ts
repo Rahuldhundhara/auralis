@@ -12,6 +12,7 @@ import type {
   Track,
 } from '@shared/types';
 import { toast } from './ui';
+import { useCloudStore } from './cloud';
 
 interface AppState {
   ready: boolean;
@@ -257,6 +258,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (get().isLiked(track.id)) return;
     const library = await window.auralis.library.like(track);
     set({ library });
+    void useCloudStore.getState().setLike(track, true).catch(() => {});
     if (get().session.hasCookies) {
       window.auralis.yt.rate(track.id, 'like').catch(() => {});
     }
@@ -266,8 +268,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   unlikeTrack: async (trackId) => {
+    const removed = get().library.liked.find((item) => item.id === trackId);
     const library = await window.auralis.library.unlike(trackId);
     set({ library });
+    if (removed) void useCloudStore.getState().setLike(removed, false).catch(() => {});
     if (get().session.hasCookies) {
       window.auralis.yt.rate(trackId, 'none').catch(() => {});
     }

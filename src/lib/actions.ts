@@ -1,6 +1,7 @@
 import {
   ArrowDown,
   ArrowUp,
+  Cloud,
   Disc3,
   Download,
   FolderCheck,
@@ -23,6 +24,7 @@ import { downloadStateForTrack, useAppStore } from '../stores/app';
 import { useNavStore } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
 import { useUiStore } from '../stores/ui';
+import { useCloudStore } from '../stores/cloud';
 import { toast } from '../stores/ui';
 import { artistsLine } from './format';
 
@@ -401,6 +403,22 @@ export function showTrackMenu(track: Track, event: { clientX: number; clientY: n
     { separator: true },
     likeItem,
     { label: 'Add to playlist', icon: ListMusic, onClick: () => ui.openDialog({ type: 'add-to-playlist', track }) },
+    ...(() => {
+      const cloud = useCloudStore.getState();
+      if (!cloud.uid || !cloud.playlists.length) return [];
+      return [
+        {
+          label: 'Add to cloud playlist',
+          icon: Cloud,
+          submenu: cloud.playlists.map((playlist) => ({
+            label: playlist.name,
+            onClick: () => {
+              void cloud.addSongToPlaylist(playlist.id, track).then(() => toast(`Added to ${playlist.name}.`, 'success'));
+            },
+          })),
+        },
+      ];
+    })(),
     ...(app.session.hasCookies
       ? [
           {

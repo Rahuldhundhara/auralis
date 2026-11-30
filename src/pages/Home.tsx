@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo } from 'react';
 import { Pause, Play, Radio, Sparkles } from 'lucide-react';
 import type { Card, Shelf as ShelfType, Track } from '@shared/types';
 import { useAppStore } from '../stores/app';
+import { useCloudStore } from '../stores/cloud';
 import { useNavStore } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
 import { toast } from '../stores/ui';
@@ -268,7 +269,9 @@ export function HomePage() {
   const [extraShelves, setExtraShelves] = useState<ShelfType[]>([]);
   const [continuation, setContinuation] = useState<string | undefined>();
   const [loadingMore, setLoadingMore] = useState(false);
-  const recent = useAppStore((state) => state.library.recent);
+  const localRecent = useAppStore((state) => state.library.recent);
+  const cloudRecent = useCloudStore((state) => state.recent);
+  const recent = cloudRecent.length ? cloudRecent : localRecent;
   const personalization = useAppStore((state) => state.settings.personalization);
   const { t } = useTranslation();
 

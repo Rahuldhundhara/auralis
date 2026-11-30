@@ -1,0 +1,185 @@
+import { create } from 'zustand';
+import type { User } from 'firebase/auth';
+import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  type Unsubscribe,
+} from 'firebase/firestore';
+import type { Track } from '@shared/types';
+import { db } from '../lib/firebase';
+
+export interface CloudPlaylist {
+  id: string;
+  name: string;
+  cover?: string;
+  createdAt?: unknown;
+  songs: Track[];
+}
+
+interface CloudState {
+  uid: string | null;
+  liked: Track[];
+  history: Track[];
+  recent: Track[];
+  playlists: CloudPlaylist[];
+  skipped: string[];
+  subscribe: (user: User | null) => void;
+  setLike: (track: Track, liked: boolean) => Promise<void>;
+  recordPlay: (track: Track) => Promise<void>;
+  recordSkip: (track: Track) => Promise<void>;
+  createPlaylist: (name: string, cover?: string) => Promise<void>;
+  addSongToPlaylist: (playlistId: string, track: Track) => Promise<void>;
+  deletePlaylist: (playlistId: string) => Promise<void>;
+}
+
+function trackFromData(id: string, data: Record<string, unknown>): Track {
+  return {
+    id,
+    type: 'song',
+    title: String(data.title || data.songName || 'Unknown song'),
+    artists: [{ name: String(data.artist || data.artists || 'Unknown artist') }],
+    duration: Number(data.duration || 0),
+    thumbnail: typeof data.imageUrl === 'string' ? data.imageUrl : undefined,
+    source: 'youtube',
+  } as Track;
+}
+
+function artistLine(track: Track): string {
+  return track.artists.map((artist) => artist.name).join(', ') || 'Unknown artist';
+}
+
+function baseDoc(track: Track) {
+  return {
+    songId: track.id,
+    title: track.title,
+    songName: track.title,
+    artist: artistLine(track),
+    artists: artistLine(track),
+    imageUrl: track.thumbnail || '',
+    duration: track.duration || 0,
+  };
+}
+
+let unsubscribers: Unsubscribe[] = [];
+
+export const useCloudStore = create<CloudState>((set, get) => ({
+  uid: null,
+  liked: [],
+  history: [],
+  recent: [],
+  playlists: [],
+  skipped: [],
+
+  subscribe: (user) => {
+    unsubscribers.forEach((stop) => stop());
+    unsubscribers = [];
+    if (!user || !db) {
+      set({ uid: null, liked: [], history: [], recent: [], playlists: [], skipped: [] });
+      return;
+    }
+    const root = collection(db, 'users', user.uid);
+    set({ uid: user.uid });
+
+    unsubscribers.push(
+      onSnapshot(collection(root, 'likedSongs'), (snapshot) => {
+        set({ liked: snapshot.docs.map((item) => trackFromData(item.id, item.data())) });
+      }),
+      onSnapshot(query(collection(root, 'history'), orderBy('playedAt', 'desc'), limit(100)), (snapshot) => {
+        set({ history: snapshot.docs.map((item) => trackFromData(item.id, item.data())) });
+      }),
+      onSnapshot(query(collection(root, 'recentSongs'), orderBy('playedAt', 'desc'), limit(20)), (snapshot) => {
+        set({ recent: snapshot.docs.map((item) => trackFromData(item.id, item.data())) });
+      }),
+      onSnapshot(query(collection(root, 'skippedSongs'), orderBy('timestamp', 'desc'), limit(50)), (snapshot) => {
+        set({ skipped: snapshot.docs.map((item) => item.id) });
+      }),
+      onSnapshot(collection(root, 'playlists'), (snapshot) => {
+        const playlists = snapshot.docs.map((item) => ({
+          id: item.id,
+          name: String(item.data().name || 'Untitled playlist'),
+          cover: typeof item.data().cover === 'string' ? item.data().cover : undefined,
+          createdAt: item.data().createdAt,
+          songs: [] as Track[],
+        }));
+        set({ playlists });
+        playlists.forEach((playlist, index) => {
+          unsubscribers.push(
+            onSnapshot(collection(root, 'playlists', playlist.id, 'songs'), (songsSnapshot) => {
+              const songs = songsSnapshot.docs.map((item) => trackFromData(item.id, item.data()));
+              set((state) => ({
+                playlists: state.playlists.map((item, itemIndex) =>
+                  itemIndex === index ? { ...item, songs } : item,
+                ),
+              }));
+            }),
+          );
+        });
+      }),
+    );
+  },
+
+  setLike: async (track, liked) => {
+    const { uid } = get();
+    if (!uid || !db) return;
+    const ref = doc(db, 'users', uid, 'likedSongs', track.id);
+    if (!liked) {
+      await deleteDoc(ref);
+      return;
+    }
+    await setDoc(ref, { ...baseDoc(track), timestamp: serverTimestamp() }, { merge: true });
+  },
+
+  recordPlay: async (track) => {
+    const { uid } = get();
+    if (!uid || !db) return;
+    const at = serverTimestamp();
+    await Promise.all([
+      setDoc(doc(db, 'users', uid, 'history', track.id), { ...baseDoc(track), playedAt: at }, { merge: true }),
+      setDoc(doc(db, 'users', uid, 'recentSongs', track.id), { ...baseDoc(track), playedAt: at }, { merge: true }),
+    ]);
+  },
+
+  recordSkip: async (track) => {
+    const { uid } = get();
+    if (!uid || !db) return;
+    await setDoc(
+      doc(db, 'users', uid, 'skippedSongs', track.id),
+      { ...baseDoc(track), count: 1, timestamp: serverTimestamp() },
+      { merge: true },
+    );
+  },
+
+  createPlaylist: async (name, cover) => {
+    const { uid } = get();
+    if (!uid || !db) return;
+    await addDoc(collection(db, 'users', uid, 'playlists'), {
+      name,
+      cover: cover || '',
+      createdAt: serverTimestamp(),
+    });
+  },
+
+  addSongToPlaylist: async (playlistId, track) => {
+    const { uid } = get();
+    if (!uid || !db) return;
+    await setDoc(
+      doc(db, 'users', uid, 'playlists', playlistId, 'songs', track.id),
+      { ...baseDoc(track), addedAt: serverTimestamp() },
+      { merge: true },
+    );
+  },
+
+  deletePlaylist: async (playlistId) => {
+    const { uid } = get();
+    if (!uid || !db) return;
+    await deleteDoc(doc(db, 'users', uid, 'playlists', playlistId));
+  },
+}));
