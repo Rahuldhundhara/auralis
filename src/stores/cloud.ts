@@ -85,7 +85,8 @@ export const useCloudStore = create<CloudState>((set, get) => ({
       set({ uid: null, liked: [], history: [], recent: [], playlists: [], skipped: [] });
       return;
     }
-    const root = collection(db, 'users', user.uid);
+    // users/{uid} is a document; subcollections hang off that document.
+    const root = doc(db, 'users', user.uid);
     set({ uid: user.uid });
 
     unsubscribers.push(
