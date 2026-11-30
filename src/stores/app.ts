@@ -459,6 +459,41 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 }));
 
+export type DownloadState =
+  | 'none'
+  | 'done'
+  | 'downloading'
+  | 'queued'
+  | 'paused'
+  | 'error'
+  | 'cancelled';
+
+/**
+ * One source of truth for download UI. A track can have old failed/cancelled
+ * rows alongside a newer completed row, so prefer the state that matters to
+ * the user instead of trusting array order.
+ */
+export function downloadStateForTrack(
+  downloads: DownloadItem[],
+  trackId: string,
+): { state: DownloadState; item?: DownloadItem } {
+  const matches = downloads.filter((item) => item.track.id === trackId);
+  const order: Exclude<DownloadState, 'none'>[] = [
+    'done',
+    'downloading',
+    'queued',
+    'paused',
+    'error',
+    'cancelled',
+  ];
+  for (const state of order) {
+    const item = matches.find((entry) => entry.status === state);
+    if (item) return { state, item };
+  }
+  return { state: 'none' };
+}
+
 export function downloadForTrack(downloads: DownloadItem[], trackId: string): DownloadItem | undefined {
-  return downloads.find((item) => item.track.id === trackId && item.status === 'done');
+  const { item, state } = downloadStateForTrack(downloads, trackId);
+  return state === 'done' ? item : undefined;
 }

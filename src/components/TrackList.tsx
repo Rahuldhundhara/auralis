@@ -6,9 +6,10 @@ import {
   openArtist,
   prefetchTrack,
   showTrackMenu,
+  toggleLikeTrack,
   type TrackMenuContext,
 } from '../lib/actions';
-import { useAppStore, downloadForTrack } from '../stores/app';
+import { downloadStateForTrack, useAppStore } from '../stores/app';
 import { usePlayerStore } from '../stores/player';
 import { Artwork, ExplicitBadge, IconButton } from './primitives';
 import { formatDuration } from '../lib/format';
@@ -46,7 +47,6 @@ export function TrackList({
   const loading = usePlayerStore((state) => state.loading);
   const liked = useAppStore((state) => state.library.liked);
   const downloads = useAppStore((state) => state.library.downloads);
-  const toggleLike = useAppStore((state) => state.toggleLike);
   const [hovered, setHovered] = useState<number | null>(null);
   const prefetchTimer = useRef<number | undefined>(undefined);
 
@@ -90,7 +90,18 @@ export function TrackList({
         const isPlaying = isCurrent && playing;
         const art = hydratedArt.get(track.id) || track.thumbnail;
         const isLiked = likedIds.has(track.id);
-        const downloaded = Boolean(downloadForTrack(downloads, track.id));
+        const download = downloadStateForTrack(downloads, track.id);
+        const downloaded = download.state === 'done';
+        const downloadTitle =
+          download.state === 'downloading'
+            ? `Downloading ${Math.round(download.item?.progress || 0)}%`
+            : download.state === 'queued'
+              ? 'Queued for download'
+              : download.state === 'paused'
+                ? 'Download paused'
+                : download.state === 'error'
+                  ? 'Download failed — retry from the menu'
+                  : 'Downloaded';
         const number = index + 1;
         const playRow = () => {
           prefetchTrack(track);
@@ -147,8 +158,8 @@ export function TrackList({
                   {track.title}
                 </span>
                 {track.explicit ? <ExplicitBadge /> : null}
-                {downloaded ? (
-                  <span className="track-flag" title="Downloaded">
+                {download.state !== 'none' ? (
+                  <span className="track-flag" title={downloadTitle}>
                     <Download size={12} />
                   </span>
                 ) : null}
@@ -196,7 +207,7 @@ export function TrackList({
                 className={`track-like ${isLiked ? 'is-liked' : ''}`}
                 onClick={(event) => {
                   event.stopPropagation();
-                  void toggleLike(track);
+                  void toggleLikeTrack(track);
                 }}
               >
                 {isLiked ? (

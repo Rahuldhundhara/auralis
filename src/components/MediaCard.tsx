@@ -79,6 +79,7 @@ export function MediaCard({
       }}
     >
       <div className="card-art-wrap">
+        {card.badge ? <span className="card-badge">{card.badge}</span> : null}
         <button
           type="button"
           className="card-art-button"
@@ -214,7 +215,9 @@ export function Shelf({
     (card) =>
       card.type !== 'video' &&
       card.track?.type !== 'video' &&
-      (card.type === 'episode' || !card.track?.isVideo),
+      (shelf.allowVideoTracks ||
+        card.type === 'episode' ||
+        !card.track?.isVideo),
   );
   const shown = maxItems && maxItems > 0 ? items.slice(0, maxItems) : items;
   const tracks = tracksFromPage({ shelves: [{ ...shelf, items: shown }] });
@@ -229,7 +232,7 @@ export function Shelf({
   const showAsList = Boolean(list || (!isCompact && style === 'list')) && shown.filter((item) => item.track).length > 1;
 
   return (
-    <section className={`shelf shelf-${style} ${isCompact ? 'shelf-compact' : ''}`}>
+    <section className={`shelf shelf-${style} ${isCompact ? 'shelf-compact' : ''} ${shelf.className || ''}`}>
       {shelf.title || shelf.subtitle || shelf.endpoint ? (
         <header className="shelf-head">
           <div className="shelf-titles">
@@ -239,7 +242,7 @@ export function Shelf({
           <div className="shelf-actions">
             {shelf.endpoint ? (
               <Button variant="ghost" size="sm" onClick={() => navigateEndpoint(shelf.endpoint, shelf.title)}>
-                Show all
+                {shelf.seeAllLabel || 'Show all'}
               </Button>
             ) : null}
             {!showAsList && shown.length > 3 ? (

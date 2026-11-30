@@ -25,7 +25,15 @@ import type { PlaylistImportResult, SessionState, Settings, Track } from '../sha
 import { ytm } from './services/ytm';
 import { findChrome, openChromeLogin, disposeChromeLogin } from './services/chromeLogin';
 import { innertube } from './services/innertube';
-import { fallbackStreamTask, fallbackStreamUrl, streams, streamCacheDir } from './services/streams';
+import {
+  fallbackStreamTask,
+  fallbackStreamUrl,
+  knownFfmpegAvailable,
+  knownYtdlpVersion,
+  streams,
+  streamCacheDir,
+  withDeadline,
+} from './services/streams';
 import { lyricsService } from './services/lyrics';
 import { transcribeSpeech } from './services/speech';
 import { lastfm } from './services/lastfm';
@@ -358,7 +366,7 @@ async function streamFastThenFallback(
     method: 'GET',
   }).catch(() => null);
   if (!first || !first.ok || !first.body) {
-    const fallbackUrl = await fallback;
+    const fallbackUrl = await withDeadline(fallback, 12_000);
     if (!fallbackUrl) return first ? withCors(first) : new Response('Media request failed', { status: 502 });
     const response = await net.fetch(fallbackUrl, { headers, method: 'GET' });
     return withCors(response);
@@ -391,7 +399,7 @@ async function streamFastThenFallback(
           return;
         }
 
-        const fallbackUrl = await fallback;
+        const fallbackUrl = await withDeadline(fallback, 12_000);
         if (cancelled) return;
         if (!fallbackUrl) {
           // With a known total, a short body is a truncated response, not the
@@ -856,11 +864,11 @@ function registerMediaProtocol() {
         // which accepts any range.
         const target =
           start > 0 || suffixRange
-            ? (await fallbackStreamUrl(remote)) || remote
+            ? (await withDeadline(fallbackStreamUrl(remote), 10_000)) || remote
             : remote;
         if (range) headers.Range = range;
         const response = await net.fetch(target, { headers, method: 'GET' });
-        return withCors(response);
+        return normalizeRangeResponse(response, range);
       }
       return new Response('Not found', { status: 404 });
     } catch (error: any) {
@@ -874,7 +882,63 @@ function withCors(response: Response): Response {
   headers.set('Access-Control-Allow-Origin', '*');
   headers.set('Access-Control-Allow-Headers', 'Range');
   headers.set('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges');
+  headers.set('Accept-Ranges', 'bytes');
+  headers.set('Cache-Control', 'no-store');
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
+/**
+ * Some upstreams ignore `Range` and answer 200 with the full body. Chromium
+ * still expects a 206 for a ranged media request, otherwise it treats the
+ * resource as unseekable. Slice the stream instead of buffering the song.
+ */
+function normalizeRangeResponse(response: Response, range: string | null): Response {
+  if (!range || response.status !== 200 || !response.body) return withCors(response);
+  const total = Number(response.headers.get('content-length'));
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(range.trim());
+  if (!match || !Number.isFinite(total) || total <= 0) return withCors(response);
+  let start = match[1] ? Number(match[1]) : 0;
+  let end = match[2] ? Number(match[2]) : total - 1;
+  if (!match[1] && match[2]) start = Math.max(0, total - Number(match[2]));
+  if (!Number.isFinite(start) || start >= total) {
+    return withCors(new Response(null, {
+      status: 416,
+      headers: { 'Content-Range': `bytes */${total}` },
+    }));
+  }
+  end = Math.min(Math.max(end, start), total - 1);
+  const reader = response.body.getReader();
+  let delivered = 0;
+  const stream = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      while (delivered <= end) {
+        const { done, value } = await reader.read();
+        if (done) {
+          controller.close();
+          return;
+        }
+        if (!value?.byteLength) continue;
+        const from = Math.max(0, start - delivered);
+        const until = Math.min(value.byteLength, end - delivered + 1 + from);
+        const chunk = from < until ? value.subarray(from, until) : undefined;
+        delivered += value.byteLength;
+        if (chunk?.byteLength) controller.enqueue(chunk);
+        if (delivered > end) {
+          await reader.cancel().catch(() => {});
+          controller.close();
+          return;
+        }
+      }
+      controller.close();
+    },
+    cancel() {
+      void reader.cancel().catch(() => {});
+    },
+  });
+  const headers = new Headers(response.headers);
+  headers.set('Content-Range', `bytes ${start}-${end}/${total}`);
+  headers.set('Content-Length', String(end - start + 1));
+  return withCors(new Response(stream, { status: 206, headers }));
 }
 
 async function openEmbeddedLoginWindow(): Promise<SessionState> {
@@ -1044,8 +1108,11 @@ function registerIpc() {
     // Do not create or probe the folder here. A stale network/FUSE path can
     // block the main process and prevent the window from becoming usable.
     downloadsDir: downloadsDir(),
-    ytDlpVersion: await streams.ytdlpVersion(),
-    ffmpegAvailable: await streams.ffmpegAvailable(),
+    // Report cached values only. Probing yt-dlp/ffmpeg here used to delay the
+    // first usable render by up to 20 seconds on a cold start; the About page
+    // queries the live methods when the user actually needs them.
+    ytDlpVersion: knownYtdlpVersion(),
+    ffmpegAvailable: knownFfmpegAvailable(),
     trayAvailable,
   }));
   ipcMain.handle('app:minimize', () => mainWindow?.minimize());

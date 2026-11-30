@@ -135,8 +135,8 @@ try {
 }
 
 try {
-  await clickSidebar('Downloads');
-  await shot(page, 'downloads');
+  await clickSidebar('Vault Core');
+  await shot(page, 'vault-core');
 } catch (error) {
   issues.push(`[downloads] ${error.message}`);
 }

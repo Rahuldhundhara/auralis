@@ -21,11 +21,11 @@ export type Route =
   | { page: 'podcast'; id: string }
   | { page: 'podcasts' }
   | { page: 'browse'; id?: string; params?: string; title?: string }
-  | { page: 'library'; tab?: 'playlists' | 'songs' | 'albums' | 'artists' | 'downloads' | 'youtube' }
+  | { page: 'library'; tab?: 'playlists' | 'songs' | 'albums' | 'artists' | 'youtube' }
   | { page: 'liked' }
+  | { page: 'vault' }
   | { page: 'recent' }
   | { page: 'history' }
-  | { page: 'downloads' }
   | { page: 'local'; id: string }
   | { page: 'settings'; tab?: SettingsTab };
 

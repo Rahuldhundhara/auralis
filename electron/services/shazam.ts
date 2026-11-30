@@ -7,6 +7,8 @@ import { crc32 } from 'node:zlib';
 import type { RecognizeResult } from '../../shared/types';
 import { streams, ffmpegPath, ytdlpPath } from './streams';
 import { sessionStore, settingsStore } from './store';
+import { transcribeSpeech } from './speech';
+import { ytm } from './ytm';
 
 const SAMPLE_RATE = 16_000;
 const FFT_SIZE = 2048;
@@ -95,19 +97,25 @@ function writeInt32LE(value: number): Buffer {
  */
 function preparePcm(pcm: Buffer): Buffer {
   const samples = Math.floor(pcm.length / 2);
-  if (samples < SAMPLE_RATE * 3) {
+  if (samples < SAMPLE_RATE * 2.5) {
     throw new Error('The recording is too short. Listen for at least 3 seconds and try again.');
   }
   let peak = 0;
+  let sumSquares = 0;
   for (let index = 0; index < samples; index++) {
-    const value = Math.abs(pcm.readInt16LE(index * 2));
-    if (value > peak) peak = value;
+    const value = pcm.readInt16LE(index * 2);
+    const magnitude = Math.abs(value);
+    if (magnitude > peak) peak = magnitude;
+    sumSquares += value * value;
   }
-  if (peak < 120) {
+  const rms = Math.sqrt(sumSquares / Math.max(1, samples));
+  // Singing and distant speakers are much quieter than nearby music.
+  // The old absolute peak gate rejected perfectly usable clips.
+  if (peak < 60 || rms < 18) {
     throw new Error('The microphone did not pick up any sound. Move closer to the source and try again.');
   }
   if (peak >= 26000) return pcm;
-  const gain = 28000 / peak;
+  const gain = 24000 / peak;
   const output = Buffer.alloc(samples * 2);
   for (let index = 0; index < samples; index++) {
     const value = Math.round(pcm.readInt16LE(index * 2) * gain);
@@ -316,6 +324,7 @@ function toResult(track: ShazamTrack, fallbackVideoId?: string): RecognizeResult
     shazamUrl: track.url,
     youtubeVideoId: youtube,
     lyrics,
+    matchedBy: 'fingerprint',
   };
 }
 
@@ -363,6 +372,7 @@ function acrCloudResult(track: AcrCloudTrack): RecognizeResult {
     genre: track.genres?.[0]?.name,
     releaseDate: track.release_date,
     youtubeVideoId: track.external_metadata?.youtube?.vid,
+    matchedBy: 'humming',
   };
 }
 
@@ -376,6 +386,7 @@ const USER_AGENTS = [
 const TIMEZONES = ['Europe/Paris', 'Europe/London', 'America/New_York', 'America/Los_Angeles', 'Asia/Tokyo', 'Asia/Dubai'];
 
 let lastRequest = 0;
+let lastLyricsAttempt = 0;
 const cache = new Map<string, { at: number; result: RecognizeResult }>();
 
 export class RecognitionService {
@@ -430,6 +441,31 @@ export class RecognitionService {
   async fromPcm(pcm: Buffer): Promise<RecognizeResult> {
     const prepared = preparePcm(pcm);
     const config = settingsStore.get().recognition;
+
+    /**
+     * Shazam handles recorded music from any part of a track but cannot match
+     * singing or humming. ACRCloud handles melody when a humming project is
+     * configured. As a last resort, transcribed sung words are searched on
+     * YouTube Music — this is the only option that can identify a melody when
+     * neither ACRCloud credentials nor a fingerprint match is available.
+     */
+    const lyricsFallback = async (): Promise<RecognizeResult | null> => {
+      const seconds = prepared.length / 2 / SAMPLE_RATE;
+      if (seconds < 6 || Date.now() - lastLyricsAttempt < 7_000) return null;
+      lastLyricsAttempt = Date.now();
+      return this.fromLyrics(prepared);
+    };
+    const reportFailure = (error: unknown): never => {
+      const message = String((error as any)?.message || error);
+      if (/no match/i.test(message) && prepared.length / 2 / SAMPLE_RATE >= 6) {
+        throw new Error(
+          'No audio match. For singing or humming, add ACRCloud keys in Settings → Integrations, ' +
+            'or enable lyric matching with an OpenAI-compatible speech key in Settings → Lyrics.',
+        );
+      }
+      throw error;
+    };
+
     if (config?.acrcloudHost && config.acrcloudAccessKey && config.acrcloudAccessSecret) {
       try {
         return await this.acrcloud(prepared, config);
@@ -440,12 +476,56 @@ export class RecognitionService {
         if (/rejected the credentials|ACRCloud:|Invalid|signature/i.test(message)) throw error;
         try {
           return await this.shazam(prepared);
-        } catch {
-          throw error;
+        } catch (shazamError) {
+          const match = await lyricsFallback().catch(() => null);
+          if (match) return match;
+          return reportFailure(shazamError);
         }
       }
     }
-    return this.shazam(prepared);
+    try {
+      return await this.shazam(prepared);
+    } catch (error) {
+      const match = await lyricsFallback().catch(() => null);
+      if (match) return match;
+      return reportFailure(error);
+    }
+  }
+
+  /** Transcribe sung words and find the song by its lyrics. */
+  private async fromLyrics(pcm: Buffer): Promise<RecognizeResult | null> {
+    const speech = settingsStore.get().translation;
+    if (!speech?.openaiApiKey?.trim()) return null;
+    const wav = wavFromPcm(pcm);
+    const bytes = wav.buffer.slice(wav.byteOffset, wav.byteOffset + wav.byteLength) as ArrayBuffer;
+    const transcript = await transcribeSpeech(bytes, 'audio/wav');
+    const phrase = transcript
+      .replace(/[^\p{L}\p{N}\s'’-]/gu, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    const words = phrase.split(' ').filter(Boolean);
+    if (words.length < 4 || phrase.length < 14) return null;
+    const queries = Array.from(new Set([phrase, words.slice(0, 10).join(' ')]));
+    for (const query of queries) {
+      try {
+        const results = await ytm.search(query, 'songs');
+        const track = results.songs.find((song) => song.title && song.artists?.length);
+        if (!track) continue;
+        return {
+          title: track.title,
+          artist: track.artists.map((artist) => artist.name).filter(Boolean).join(', ') || 'Unknown artist',
+          album: track.album?.name,
+          coverArt: track.thumbnail,
+          youtubeVideoId: track.id,
+          lyrics: phrase,
+          matchedBy: 'lyrics',
+        };
+      } catch {
+        // A search failure should not hide a valid transcription; try the
+        // shortened query or fall back to the original recognition error.
+      }
+    }
+    return null;
   }
 
   private async shazam(pcm: Buffer): Promise<RecognizeResult> {

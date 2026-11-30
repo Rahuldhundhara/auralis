@@ -81,13 +81,18 @@ let analyserNode: AnalyserNode | null = null;
 let graphAttempted = false;
 let initialized = false;
 let loadToken = 0;
+/** Suppress duplicate load requests from rapid double-clicks on the same row. */
+let lastLoadTrackId = '';
+let lastLoadAt = 0;
 let activeSrc = '';
 let prefetchTimer: number | undefined;
 let lyricsTimer: number | undefined;
 let bufferWatchTimer: number | undefined;
 let bufferRetries = 0;
 let bufferingUiTimer: number | undefined;
-let retryCurrent: (() => void) | undefined;
+let retryTimer: number | undefined;
+let radioPrefetchTimer: number | undefined;
+let retryCurrent: ((force?: boolean) => boolean) | undefined;
 /** The user's play/pause intent while a track is still resolving. */
 let loadAutoplayIntent = true;
 let pendingSeek = 0;
@@ -117,6 +122,17 @@ let seekResumePlayback = false;
  * the pinned position, so the progress bar and the audible playback stay
  * locked to the timestamp the user actually picked. */
 let positionHold: number | null = null;
+let positionHoldSince = 0;
+let positionHoldKind: 'load' | 'seek' | null = null;
+/** A load hold may never release on a stalled stream; let recovery expire it. */
+function loadHoldExpired(): boolean {
+  return positionHold !== null && positionHoldKind === 'load' && Date.now() - positionHoldSince > 2500;
+}
+function clearPositionHold() {
+  positionHold = null;
+  positionHoldSince = 0;
+  positionHoldKind = null;
+}
 let seekCheckTimer: number | undefined;
 /** Monotonic id for the latest explicit seek. Older verification callbacks
  *  compare against it and bail, so a stale drag can never reload or move the
@@ -258,7 +274,9 @@ async function hydrateMissingMetadata(
 function ensureAudio(): HTMLAudioElement {
   if (audio) return audio;
   audio = new Audio();
-  audio.preload = 'auto';
+  // Fetch metadata only here. Playback still streams immediately on `play()`,
+  // but a paused/loaded source will not quietly download the whole track.
+  audio.preload = 'metadata';
   audio.crossOrigin = 'anonymous';
   audio.setAttribute('playsinline', 'true');
   attachAudioListeners();
@@ -504,7 +522,7 @@ function armBufferWatch() {
       position,
       attempt: bufferRetries,
     });
-    retryCurrent?.();
+    retryCurrent?.(true);
   }, 6_000);
 }
 
@@ -563,9 +581,10 @@ function attachAudioListeners() {
     // the pinned position; that feedback loop is exactly what made the song
     // visibly jump back to its previous position after dragging. Release the
     // hold only once the element genuinely arrives at the target.
+    if (positionHold !== null && loadHoldExpired()) clearPositionHold();
     if (positionHold !== null) {
       if (Math.abs(position - positionHold) <= 1) {
-        positionHold = null;
+        clearPositionHold();
       } else {
         usePlayerStore.setState({ duration });
         return;
@@ -615,7 +634,7 @@ function attachAudioListeners() {
     const arrived = Math.abs((audio.currentTime || 0) - seekTarget) <= 1;
     if (arrived) {
       seekInFlight = false;
-      positionHold = null;
+      clearPositionHold();
       window.clearTimeout(seekCheckTimer);
       seekCheckTimer = undefined;
       if (audio) usePlayerStore.setState({ position: audio.currentTime || 0 });
@@ -635,6 +654,7 @@ function attachAudioListeners() {
     clearBufferWatch();
     clearBufferingUi();
     bufferRetries = 0;
+    errorRetries = 0;
     // A new song has actually started — clear the "Song ended" state.
     endedGraceUntil = 0;
     usePlayerStore.setState({ buffering: false, loading: false, playing: true, ended: false });
@@ -657,15 +677,15 @@ function attachAudioListeners() {
       // media element. Retry once near the current position instead of
       // silently skipping to the next song.
       if (state.current && duration > 0 && position > 0 && position < duration - tolerance && errorRetries < 1) {
-        const token = loadToken;
-        errorRetries += 1;
-        console.warn('[auralis] stream ended early; retrying the current track', {
-          trackId: state.current.id,
-          position,
-          duration,
-        });
-        retryCurrent?.();
-        if (loadToken !== token) return;
+        if (retryCurrent?.(true)) {
+          errorRetries += 1;
+          console.warn('[auralis] stream ended early; retrying the current track', {
+            trackId: state.current.id,
+            position,
+            duration,
+          });
+          return;
+        }
       }
     }
     finalizePlayback(true);
@@ -683,7 +703,7 @@ function attachAudioListeners() {
       recorded = false;
       playbackStartedAt = Date.now();
       seekInFlight = false;
-      positionHold = null;
+      clearPositionHold();
       seekTarget = 0;
       if (audio) {
         audio.currentTime = 0;
@@ -698,20 +718,26 @@ function attachAudioListeners() {
     clearBufferWatch();
     clearBufferingUi();
     seekInFlight = false;
-    if (!audio || !audio.src) return;
-    if (!activeSrc || audio.src !== activeSrc) return;
+    clearPositionHold();
+    window.clearTimeout(retryTimer);
+    retryTimer = undefined;
+    if (!audio || !(audio.currentSrc || audio.src)) return;
+    if (!activeSrc || (audio.currentSrc || audio.src) !== activeSrc) return;
     const state = usePlayerStore.getState();
     if (!state.current) return;
-    if (errorRetries < 1) {
-      errorRetries++;
+    if (errorRetries < 3) {
+      const attempt = ++errorRetries;
       const track = state.current;
+      const delay = [300, 900, 2000][Math.min(attempt - 1, 2)];
       window.auralis.player.invalidate(track.id).catch(() => {});
-      window.setTimeout(() => {
+      retryTimer = window.setTimeout(() => {
+        retryTimer = undefined;
         const current = usePlayerStore.getState();
-        if (current.current?.id === track.id) retryCurrent?.();
-      }, 700);
+        if (current.current?.id === track.id) retryCurrent?.(true);
+      }, delay);
       return;
     }
+    activeSrc = '';
     usePlayerStore.setState({
       loading: false,
       buffering: false,
@@ -813,8 +839,18 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     startAt = 0,
     isRetry = false,
   ) => {
+    if (!isRetry) {
+      const now = Date.now();
+      if (lastLoadTrackId === track.id && now - lastLoadAt < 400) return;
+      lastLoadTrackId = track.id;
+      lastLoadAt = now;
+    }
     clearBufferWatch();
     clearBufferingUi();
+    window.clearTimeout(retryTimer);
+    retryTimer = undefined;
+    window.clearTimeout(radioPrefetchTimer);
+    radioPrefetchTimer = undefined;
     window.clearTimeout(lyricsTimer);
     lyricsTimer = undefined;
     if (!isRetry) {
@@ -824,6 +860,37 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     }
     const el = ensureAudio();
     const playable = playableTrack(track);
+    // Re-selecting the song that is already loaded must not tear down its
+    // stream, invalidate the URL or restart from zero. This is the common
+    // "navigate away, click the same row" path that caused a fresh resolve and
+    // a fresh download on every click.
+    const sameLoadedSource =
+      !isRetry &&
+      get().current?.id === track.id &&
+      Boolean(activeSrc) &&
+      (el.currentSrc || el.src) === activeSrc;
+    if (sameLoadedSource) {
+      const target = Math.max(0, startAt);
+      const at = el.currentTime || 0;
+      if (Math.abs(at - target) <= 0.5 || (target === 0 && at < 0.5)) {
+        clearPositionHold();
+        loadAutoplayIntent = autoplay;
+        seekResumePlayback = autoplay;
+        set({ current: playable, loading: false, buffering: false, playing: !el.paused, error: undefined });
+        if (autoplay) {
+          void audioContext?.resume();
+          try {
+            await el.play();
+          } catch (error: any) {
+            set({ error: error?.message || 'Playback was blocked.' });
+          }
+        } else {
+          el.pause();
+        }
+        updateMediaSession(playable, !el.paused);
+        return;
+      }
+    }
     buildGraph();
     if (analyserNode) {
       // Ensure the media element source path is live before setting src.
@@ -845,6 +912,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     // error/retry reload) overwrite the target and playback visibly jumps
     // back to the previous timestamp.
     positionHold = startAt;
+    positionHoldSince = Date.now();
+    positionHoldKind = 'load';
     loadToken++;
     const token = loadToken;
     recorded = false;
@@ -877,24 +946,30 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     updatePositionState();
     schedulePersist();
     useAppStore.getState().addRecent(track).catch(() => {});
-    // If the API left this track without artwork, backfill it from the watch
-    // endpoint so the bar/hero/Now Playing flip from the fallback to the real
-    // cover the moment it arrives.
-    void hydrateMissingMetadata(track, () => loadToken === token && get().current?.id === track.id);
     const settings = useAppStore.getState().settings;
-    if (settings.lastfm.enabled && settings.lastfm.nowPlaying && settings.lastfm.sessionKey) {
-      window.auralis.lastfm.nowPlaying(track).catch(() => {});
-    }
-    notifyDiscord();
     try {
+      // Start the stream lookup before any best-effort side effects so a slow
+      // metadata/scrobble call can never add latency to playback.
       // A stalled stream URL is often already expired or throttled. Drop it
       // before resolving again so the retry does not receive the same URL.
-      if (isRetry) await window.auralis.player.invalidate(track.id).catch(() => {});
-      const stream = await window.auralis.player.resolve(playable);
+      const resolvePromise = isRetry
+        ? window.auralis.player.invalidate(track.id).catch(() => {}).then(() => window.auralis.player.resolve(playable))
+        : window.auralis.player.resolve(playable);
+      // If the API left this track without artwork, backfill it from the watch
+      // endpoint so the bar/hero/Now Playing flip from the fallback to the real
+      // cover the moment it arrives.
+      void hydrateMissingMetadata(track, () => loadToken === token && get().current?.id === track.id);
+      if (settings.lastfm.enabled && settings.lastfm.nowPlaying && settings.lastfm.sessionKey) {
+        window.auralis.lastfm.nowPlaying(track).catch(() => {});
+      }
+      notifyDiscord();
+      const stream = await resolvePromise;
       if (token !== loadToken || get().current?.id !== track.id) return;
       audioContext?.resume().catch(() => {});
-      el.src = stream.url;
+      // Claim the source before assigning it so an `error`/`canplay` event
+      // that fires synchronously still belongs to this load.
       activeSrc = stream.url;
+      if ((el.currentSrc || el.src) !== stream.url) el.src = stream.url;
       el.playbackRate = settings.playbackRate || 1;
       el.volume = settings.muted ? 0 : settings.volume;
       el.muted = settings.muted;
@@ -926,10 +1001,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
           const current = usePlayerStore.getState();
           if (current.queue[current.index + 1]?.id === nextTrack.id) {
             const next = playableTrack(nextTrack);
-            // Resolve the URL for a fast fallback and, in parallel, place the
-            // complete track in the local stream cache. If the cache wins, the
-            // next transition never touches the network at all.
-            void window.auralis.player.prefetch(next).catch(() => {});
+            // One background task only. A full local cache makes the next
+            // transition offline-fast; a separate URL resolve would race it
+            // and hit the same remote twice on slower connections.
             void window.auralis.player.cache(next).catch(() => {});
           }
         }, 250);
@@ -954,19 +1028,21 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     }
   };
 
-  retryCurrent = () => {
+  retryCurrent = (force = false) => {
     const state = get();
-    if (!state.current) return;
-    // A user seek/drag is active: the seek machinery (verification timer +
-    // pendingSeek on loadedmetadata) owns recovery right now. A retry here
-    // would reset the element (`el.src = ''`), abort the in-flight native
-    // drag, and freeze progress at an intermediate timestamp — the exact
-    // "drag, then it jumps back" loop. Defer entirely to the seek path.
-    if (seekInFlight || positionHold !== null) return;
-    // Retry from the store position (which equals the element's position
-    // whenever no hold is active), never from the element's transient value.
-    const resumeAt = state.position || audio?.currentTime || 0;
+    if (!state.current) return false;
+    const expired = loadHoldExpired();
+    // A live seek still owns recovery; reloading now would abort its range
+    // request and freeze progress mid-drag. A timed-out *load* hold is safe to
+    // take over because no seek is in flight.
+    if (seekInFlight || (positionHold !== null && !force)) return false;
+    if (force && seekInFlight && !expired) return false;
+    const resumeAt = expired && positionHold !== null
+      ? positionHold
+      : state.position || audio?.currentTime || 0;
+    clearPositionHold();
     void load(state.current, true, Math.max(0, resumeAt), true);
+    return true;
   };
 
   const radioTracksForQueue = (tracks: Track[]) => {
@@ -1121,7 +1197,24 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         radioLoading: false,
       });
       const startAt = options.startAt || 0;
-      void load(queue[index], true, startAt);
+      const target = queue[index];
+      // A second click while the same song is still resolving must not start a
+      // duplicate load; the first one already owns the playback intent.
+      if (get().current?.id === target.id && get().loading) return;
+      // Selecting the song that is already playing should resume it, not
+      // re-resolve and re-download the same source from byte zero.
+      if (
+        get().current?.id === target.id &&
+        audio &&
+        activeSrc &&
+        (audio.currentSrc || audio.src) === activeSrc
+      ) {
+        if (startAt > 0) get().seek(startAt);
+        else get().play();
+        persistNow();
+        return;
+      }
+      void load(target, true, startAt);
       persistNow();
     },
 
@@ -1155,9 +1248,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         schedulePersist();
         const nextTrack = get().queue[get().index + 1];
         if (nextTrack) {
-          window.setTimeout(() => {
+          window.clearTimeout(radioPrefetchTimer);
+          radioPrefetchTimer = window.setTimeout(() => {
+            radioPrefetchTimer = undefined;
             const next = playableTrack(nextTrack);
-            void window.auralis.player.prefetch(next).catch(() => {});
             void window.auralis.player.cache(next).catch(() => {});
           }, 1200);
         }
@@ -1170,8 +1264,19 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     playAt: (index) => {
       const { queue } = get();
       if (index < 0 || index >= queue.length) return;
+      const target = queue[index];
       set({ index });
-      void load(queue[index], true, 0);
+      if (
+        get().current?.id === target.id &&
+        audio &&
+        activeSrc &&
+        (audio.currentSrc || audio.src) === activeSrc
+      ) {
+        get().play();
+        persistNow();
+        return;
+      }
+      void load(target, true, 0);
       persistNow();
     },
 
@@ -1322,6 +1427,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       // Pin the store position to the target until the element genuinely
       // arrives there (see `positionHold`).
       positionHold = target;
+      positionHoldSince = Date.now();
+      positionHoldKind = 'seek';
       // Optimistic UI update so the bar lands on the selected timestamp now.
       set({ position: target, ended: false });
 
@@ -1363,7 +1470,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         const at = audio.currentTime || 0;
         if (Math.abs(at - target) <= 1) {
           seekInFlight = false;
-          positionHold = null;
+          clearPositionHold();
           set({ position: at });
           // A seek near the end can leave the element paused with no buffered
           // data to auto-resume from. If playback was active, resume
@@ -1371,21 +1478,26 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
           if (seekResumePlayback && audio.paused) void audio.play().catch(() => {});
           return;
         }
-        // The element is still fetching the target byte range (or still
-        // starting the stream). Reloading now would abort that range request
-        // and reset the element to 0 — the exact jump-back the user reports.
-        // Wait for the in-flight seek instead of destroying it.
+        // The element is still fetching the target byte range. Reloading now
+        // would abort that request and reset to 0 — the classic jump-back.
+        // Never reload while `seeking` is true; wait for the range to land.
         if (audio.seeking || audio.readyState < 1) {
           waited += 1;
-          if (waited <= 12) {
+          if (waited <= 32) {
             seekCheckTimer = window.setTimeout(verifySeek, 750);
             return;
           }
+          // Give up on a stuck seek rather than destroying the stream. Follow
+          // the real audio clock from here so the UI never lies about time.
+          seekInFlight = false;
+          clearPositionHold();
+          set({ position: at });
+          return;
         }
-        // The element finished a seek but landed somewhere else, or the
-        // stream is genuinely not seekable. Re-open it at the requested
-        // offset; `load` applies `pendingSeek` on metadata.
+        // The element settled somewhere else. Re-open at the requested offset
+        // only now that no range request is in flight.
         seekInFlight = false;
+        clearPositionHold();
         void load(current, !audio.paused, target, true);
       };
       seekCheckTimer = window.setTimeout(verifySeek, 750);
@@ -1490,8 +1602,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       if (!queue.length) {
         audio?.pause();
         if (audio) audio.removeAttribute('src');
-        positionHold = null;
+        activeSrc = '';
+        clearPositionHold();
         seekInFlight = false;
+        window.clearTimeout(retryTimer);
+        retryTimer = undefined;
         set({
           queue: [],
           index: 0,
@@ -1566,7 +1681,12 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
 
     stop: () => {
       clearBufferWatch();
-      positionHold = null;
+      window.clearTimeout(retryTimer);
+      retryTimer = undefined;
+      window.clearTimeout(radioPrefetchTimer);
+      radioPrefetchTimer = undefined;
+      activeSrc = '';
+      clearPositionHold();
       seekInFlight = false;
       seekDragging = false;
       seekResumePlayback = false;

@@ -73,6 +73,8 @@ export interface Card {
   artists?: ArtistRef[];
   /** Present when the card itself is a playable song (quick picks etc.). */
   track?: Track;
+  /** Optional small label on the artwork, e.g. "What's HOT!". */
+  badge?: string;
 }
 
 export interface Shelf {
@@ -83,6 +85,12 @@ export interface Shelf {
   params?: string;
   /** Raw endpoint for "See all" (browse or watch playlist). */
   endpoint?: NavEndpoint;
+  /** Chart-backed songs are video-sourced but must stay visible in their row. */
+  allowVideoTracks?: boolean;
+  /** Optional scope for section-specific styling. */
+  className?: string;
+  /** Optional override for the "See all" action label. */
+  seeAllLabel?: string;
   style?: 'carousel' | 'list' | 'grid' | 'chips';
 }
 
@@ -340,6 +348,8 @@ export interface StreamInfo {
 
 export interface LyricsLine {
   time: number;
+  /** Provider-supplied end of the line. Used to stop the highlight on time. */
+  end?: number;
   text: string;
   words?: { text: string; start: number; end: number; space?: boolean }[];
   translation?: string;
@@ -353,6 +363,9 @@ export interface LyricsResult {
   synced: boolean;
   lines: LyricsLine[];
   raw: string;
+  /** True when most lines carry real provider word boundaries. */
+  wordTimed?: boolean;
+  wordTimedLineCount?: number;
 }
 
 export interface DownloadProgress {
@@ -391,6 +404,8 @@ export interface RecognizeResult {
   shazamUrl?: string;
   youtubeVideoId?: string;
   lyrics?: string;
+  /** Which recognition method produced the match. */
+  matchedBy?: 'fingerprint' | 'humming' | 'lyrics';
 }
 
 export interface ApiErrorShape {

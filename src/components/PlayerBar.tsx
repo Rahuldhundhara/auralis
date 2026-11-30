@@ -49,7 +49,9 @@ export function SeekBar({ compact = false, remaining = false }: { compact?: bool
   const handleSeek = (newPos: number) => {
     dragPos.current = newPos;
     setLocalPos(newPos);
-    seek(newPos);
+    // A drag emits many values. Committing each one starts a seek/range fetch
+    // and the verification timer; release commits the final position once.
+    if (!draggingRef.current) seek(newPos);
   };
   const startDrag = () => {
     draggingRef.current = true;
@@ -121,7 +123,9 @@ function MiniProgress() {
   const handleSeek = (newPos: number) => {
     dragPos.current = newPos;
     setLocalPos(newPos);
-    seek(newPos);
+    // A drag emits many values. Committing each one starts a seek/range fetch
+    // and the verification timer; release commits the final position once.
+    if (!draggingRef.current) seek(newPos);
   };
   const startDrag = () => {
     draggingRef.current = true;

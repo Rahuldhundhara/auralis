@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import type { DownloadItem, DownloadProgress, StreamInfo, Track } from '../../shared/types';
+import type { DownloadItem, DownloadProgress, LyricsLine, StreamInfo, Track } from '../../shared/types';
 import { downloadsDir, ensureDownloadsDir, libraryStore, newId, sessionStore, settingsStore } from './store';
 import { innertube } from './innertube';
 import { playableVideoId } from './ytm-parse';
@@ -24,6 +24,10 @@ const pendingResolve = new Map<string, Promise<StreamInfo>>();
 const cacheTasks = new Map<string, Promise<string | null>>();
 const active = new Map<string, ReturnType<typeof spawn>>();
 const pausedDownloads = new Set<string>();
+/** Invalidating a track must stop an older async resolve from re-warming it. */
+let streamGeneration = 0;
+let cachedYtdlpVersion: string | undefined;
+let cachedFfmpegAvailable: boolean | undefined;
 
 /** Private, disposable audio cache used to make next-track starts local. */
 export function streamCacheDir(): string {
@@ -125,9 +129,28 @@ export function ytdlpPath(): string {
 export function warmupStreams(): void {
   void stageYtdlp()
     .then(() => runYtdlp(['--version'], 10_000))
+    .then(({ stdout }) => {
+      cachedYtdlpVersion = stdout.trim().split(/\r?\n/)[0] || undefined;
+    })
     .catch(() => {
       // Warmup is best-effort.
     });
+  const ffmpeg = ffmpegPath();
+  if (ffmpeg) {
+    void new Promise<boolean>((resolve) => {
+      execFile(ffmpeg, ['-version'], { timeout: 5000, windowsHide: true }, (error) => resolve(!error));
+    }).then((available) => {
+      cachedFfmpegAvailable = available;
+    });
+  }
+}
+
+export function knownYtdlpVersion(): string | undefined {
+  return cachedYtdlpVersion;
+}
+
+export function knownFfmpegAvailable(): boolean {
+  return cachedFfmpegAvailable ?? false;
 }
 
 export function ffmpegPath(): string | null {
@@ -275,14 +298,38 @@ async function fastPlayerUrl(
   return undefined;
 }
 
-const fallbackStreams = new Map<string, { at: number; task: Promise<string | undefined> }>();
+interface FallbackEntry {
+  at: number;
+  task: Promise<string | undefined>;
+  trackId: string;
+  quality: string;
+}
 
-function rememberFallback(fastUrl: string, task: Promise<string | undefined>) {
+const fallbackStreams = new Map<string, FallbackEntry>();
+
+function rememberFallback(fastUrl: string, task: Promise<string | undefined>, trackId: string, quality: string) {
   const now = Date.now();
   for (const [url, entry] of fallbackStreams) {
     if (now - entry.at > CACHE_TTL_MS) fallbackStreams.delete(url);
   }
-  fallbackStreams.set(fastUrl, { at: now, task });
+  fallbackStreams.set(fastUrl, { at: now, task, trackId, quality });
+}
+
+/** Cap how long a media request waits for a background yt-dlp extraction. */
+export function withDeadline<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(undefined), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      () => {
+        clearTimeout(timer);
+        resolve(undefined);
+      },
+    );
+  });
 }
 
 /**
@@ -431,9 +478,10 @@ export class StreamService {
     const pending = pendingResolve.get(key);
     if (pending) return pending;
 
+    const generation = streamGeneration;
     const task = this.resolveRemote(track, quality)
       .then((info) => {
-        streamCache.set(key, { info, at: Date.now() });
+        if (generation === streamGeneration) streamCache.set(key, { info, at: Date.now() });
         return info;
       })
       .finally(() => {
@@ -452,12 +500,15 @@ export class StreamService {
       // The proxy switches to this full-range URL after the first fast chunk.
       // Ask yt-dlp for the same format so the codec/container does not change
       // halfway through playback.
+      // Start the full-range URL early but keep it tightly capped: the media
+      // protocol must never block for minutes waiting on a second yt-dlp probe.
       const slow = this.extractUrl(
         track,
         fast.itag ? String(fast.itag) : qualityFormat(quality),
-        30_000,
-      ).catch(() => this.extractUrl(track, qualityFormat(quality), 30_000));
-      rememberFallback(fast.url, slow.catch(() => undefined));
+        5_000,
+        2,
+      ).catch(() => undefined);
+      rememberFallback(fast.url, slow, track.id, quality);
       url = fast.url;
       format = fast.format;
     } else {
@@ -484,6 +535,7 @@ export class StreamService {
     track: Track,
     format: string,
     timeoutMs: number,
+    attemptLimit = 4,
   ): Promise<string> {
     const base = [
       '--socket-timeout',
@@ -507,7 +559,7 @@ export class StreamService {
       { args: [] as string[], cookies: true },
       { args: ['--extractor-args', 'youtube:player_client=android'], cookies: true },
     ];
-    for (const attempt of attempts) {
+    for (const attempt of attempts.slice(0, Math.max(1, attemptLimit))) {
       try {
         const { stdout } = await runYtdlp(
           [...commonArgs(attempt.cookies), ...attempt.args, ...base],
@@ -590,23 +642,41 @@ export class StreamService {
   }
 
   invalidate(trackId: string) {
+    // A resolve that was already in flight must not repopulate the cache we
+    // just cleared, and its background fallback URL is no longer trustworthy.
+    streamGeneration += 1;
     for (const key of streamCache.keys()) {
       if (key.startsWith(`${trackId}:`) || key.startsWith(`video:${trackId}`)) streamCache.delete(key);
+    }
+    for (const key of pendingResolve.keys()) {
+      if (key.startsWith(`${trackId}:`) || key.startsWith(`video:${trackId}`)) pendingResolve.delete(key);
+    }
+    for (const key of cacheTasks.keys()) {
+      if (key === trackId) cacheTasks.delete(key);
+    }
+    for (const [url, entry] of fallbackStreams) {
+      if (entry.trackId === trackId) fallbackStreams.delete(url);
     }
   }
 
   async ffmpegAvailable(): Promise<boolean> {
+    if (cachedFfmpegAvailable !== undefined) return cachedFfmpegAvailable;
     const exe = ffmpegPath();
     if (!exe) return false;
     return new Promise((resolve) => {
-      execFile(exe, ['-version'], { timeout: 5000, windowsHide: true }, (error) => resolve(!error));
+      execFile(exe, ['-version'], { timeout: 5000, windowsHide: true }, (error) => {
+        cachedFfmpegAvailable = !error;
+        resolve(cachedFfmpegAvailable);
+      });
     });
   }
 
   async ytdlpVersion(): Promise<string | undefined> {
+    if (cachedYtdlpVersion) return cachedYtdlpVersion;
     try {
       const { stdout } = await runYtdlp(['--version'], 15_000).catch(() => ({ stdout: '' }));
-      return stdout.trim().split(/\r?\n/)[0] || undefined;
+      cachedYtdlpVersion = stdout.trim().split(/\r?\n/)[0] || undefined;
+      return cachedYtdlpVersion;
     } catch {
       return undefined;
     }
@@ -644,6 +714,50 @@ export class StreamService {
       return null;
     } finally {
       fs.rm(dir, { recursive: true, force: true }, () => {});
+    }
+  }
+
+  /**
+   * JSON3 captions carry a `tOffsetMs` for every word. VTT discards that
+   * information, so read the raw caption URL and keep the real boundaries.
+   */
+  async fetchWordCaptions(videoId: string, timeoutMs = 60_000): Promise<LyricsLine[]> {
+    try {
+      const { stdout } = await runYtdlp(
+        [
+          ...commonArgs(false),
+          '--skip-download',
+          '--dump-single-json',
+          `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`,
+        ],
+        timeoutMs,
+      );
+      const info = JSON.parse(stdout) as {
+        subtitles?: Record<string, Array<{ ext?: string; url?: string }>>;
+        automatic_captions?: Record<string, Array<{ ext?: string; url?: string }>>;
+      };
+      const findJson3 = (map?: Record<string, Array<{ ext?: string; url?: string }>>) => {
+        if (!map) return undefined;
+        const languages = Object.keys(map).sort((a, b) => {
+          const rank = (lang: string) => (/^en\b|^en[-_]/i.test(lang) ? 0 : /^hi\b|^hi[-_]/i.test(lang) ? 1 : 2);
+          return rank(a) - rank(b);
+        });
+        for (const lang of languages) {
+          const url = (map[lang] || []).find((entry) => entry.ext === 'json3' && entry.url)?.url;
+          if (url) return url;
+        }
+        return undefined;
+      };
+      const captionUrl = findJson3(info.subtitles) || findJson3(info.automatic_captions);
+      if (!captionUrl) return [];
+      const response = await fetch(captionUrl, {
+        headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json, text/plain, */*' },
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!response.ok) return [];
+      return json3ToLines(await response.json());
+    } catch {
+      return [];
     }
   }
 
@@ -804,6 +918,60 @@ export class StreamService {
 }
 
 export const streams = new StreamService();
+
+interface Json3Event {
+  tStartMs?: number;
+  dDurationMs?: number;
+  aAppend?: number;
+  segs?: Array<{ utf8?: string; tOffsetMs?: number }>;
+}
+
+/** Convert YouTube JSON3 caption events into lines with real word timings. */
+export function json3ToLines(json: unknown): LyricsLine[] {
+  const events = Array.isArray((json as { events?: unknown })?.events)
+    ? ((json as { events: Json3Event[] }).events)
+    : [];
+  const lines: LyricsLine[] = [];
+  for (const event of events) {
+    const segments = (event.segs || []).filter((seg) => typeof seg.utf8 === 'string');
+    if (!segments.length) continue;
+    const startMs = Number(event.tStartMs || 0);
+    const durationMs = Number(event.dDurationMs || 0);
+    const words: NonNullable<LyricsLine['words']> = [];
+    for (let index = 0; index < segments.length; index += 1) {
+      const segment = segments[index];
+      const raw = String(segment.utf8 || '').replace(/\u200b/g, '');
+      const text = raw.trim();
+      if (!text) continue;
+      const start = startMs + Number(segment.tOffsetMs || 0);
+      // Caption segments often omit tOffsetMs on punctuation/spacing cues.
+      // Use the next *timed* segment instead of dropping this word's end.
+      let end = startMs + durationMs;
+      for (let next = index + 1; next < segments.length; next += 1) {
+        const offset = segments[next]?.tOffsetMs;
+        if (Number.isFinite(offset)) {
+          end = startMs + Number(offset);
+          break;
+        }
+      }
+      if (!(end > start)) end = start + 80;
+      if (!(end > start)) continue;
+      words.push({
+        text,
+        start: Math.max(0, start) / 1000,
+        end: Math.max(0, end) / 1000,
+        space: /^\s/.test(raw) ? true : undefined,
+      });
+    }
+    if (!words.length) continue;
+    const text = words.map((word, index) => `${index > 0 && (words[index - 1].space || /^\s/.test(word.text)) ? ' ' : ''}${word.text}`).join('').trim();
+    if (!text) continue;
+    lines.push({ time: Math.max(0, startMs) / 1000, text, words });
+  }
+  return lines
+    .filter((line, index) => index === 0 || line.time > lines[index - 1].time)
+    .sort((a, b) => a.time - b.time);
+}
 
 function vttToLrc(vtt: string): string | null {
   const cues: { time: number; text: string }[] = [];

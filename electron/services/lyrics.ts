@@ -5,6 +5,7 @@ import type {
   TranslationResult,
   TranslationSettings,
 } from '../../shared/types';
+import { XMLParser } from 'fast-xml-parser';
 import { innertube } from './innertube';
 import { parseLyrics, parseNext } from './ytm-parse';
 import { settingsStore } from './store';
@@ -28,6 +29,28 @@ interface ProviderOutput {
 }
 
 type LyricWord = NonNullable<LyricsLine['words']>[number];
+
+/** Providers known to return real word boundaries rather than line timings. */
+const WORD_CAPABLE_PROVIDERS = new Set<ProviderName>([
+  'BetterLyrics',
+  'LyricsPlus',
+  'KuGou',
+  'Zemer',
+  'YouTubeSubtitle',
+]);
+
+/**
+ * These providers match by title/artist and can return a different song with
+ * the same name (e.g. "Tum Ho" resolving to "Tum Se Hi"). LrcLib matches the
+ * exact duration and is used as the independent sanity check.
+ */
+const FUZZY_MATCH_PROVIDERS = new Set<ProviderName>([
+  'BetterLyrics',
+  'LyricsPlus',
+  'KuGou',
+  'Zemer',
+]);
+const VALIDATION_PROVIDERS = new Set<ProviderName>(['LrcLib']);
 
 const CJK_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff]/;
 
@@ -155,15 +178,20 @@ function encode(value: string): string {
   return encodeURIComponent(value);
 }
 
+function lrcTime(minutes: string, seconds: string, fraction?: string): number {
+  const frac = fraction ? Number(fraction.padEnd(3, '0')) / 1000 : 0;
+  return Math.max(0, Number(minutes) * 60 + Number(seconds) + frac);
+}
+
 /** Parses LRC, including extended word and agent tags. */
 export function parseLrc(raw: string): LyricsLine[] {
   const lines: LyricsLine[] = [];
   const timeRe = /\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]/g;
   const wordRe = /<([^<>|]+):(-?\d+(?:\.\d+)?):(-?\d+(?:\.\d+)?)(?::([01]))?>/g;
-  // LRC files may carry a global `[offset:+/-ms]` adjustment. A positive
-  // value shifts every timestamp later, which is how most players read it.
+  // LRC `[offset:+ms]` means the lyrics should appear sooner: subtract it from
+  // every stored timestamp. Adding it made highlights consistently late.
   const offsetMatch = (raw || '').match(/\[offset:\s*([+-]?\d+)\s*\]/i);
-  const offset = offsetMatch ? Number(offsetMatch[1]) / 1000 : 0;
+  const offset = offsetMatch ? -(Number(offsetMatch[1]) / 1000) : 0;
   const sorted = (raw || '').replace(/\r\n/g, '\n').split('\n');
   for (const original of sorted) {
     const stamps: number[] = [];
@@ -193,27 +221,67 @@ export function parseLrc(raw: string): LyricsLine[] {
       text = text.slice(4).trim();
     }
     const words: NonNullable<LyricsLine['words']> = [];
-    wordRe.lastIndex = 0;
-    const wordMatches = Array.from(text.matchAll(wordRe));
-    for (let index = 0; index < wordMatches.length; index++) {
-      const wordMatch = wordMatches[index];
-      const start = wordMatch.index ?? 0;
-      const end = start + wordMatch[0].length;
-      const gap = index === 0 ? '' : text.slice((wordMatches[index - 1].index ?? 0) + wordMatches[index - 1][0].length, start);
-      words.push({
-        text: wordMatch[1],
-        start: Math.max(0, Number(wordMatch[2]) + offset),
-        end: Math.max(0, Number(wordMatch[3]) + offset),
-        space: /\s/.test(gap) ? true : undefined,
-      });
+    // Enhanced LRC uses <start><end>word pairs. Those are real word boundaries
+    // and must be kept exactly instead of guessing from the line timestamp.
+    const pairedRe =
+      /<(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?>\s*<(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?>([^<>]*)/g;
+    // A2 single-tag form: <00:12.34>word <00:12.78>next. Each word starts at
+    // its own tag and ends at the following tag (or the next line).
+    const singleRe = /<(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))>\s*([^<>]*)/g;
+    const pairedMatches = Array.from(text.matchAll(pairedRe));
+    if (pairedMatches.length) {
+      for (let index = 0; index < pairedMatches.length; index += 1) {
+        const match = pairedMatches[index];
+        const start = Math.max(0, lrcTime(match[1], match[2], match[3]) + offset);
+        const end = Math.max(0, lrcTime(match[4], match[5], match[6]) + offset);
+        if (!(end > start)) continue;
+        const at = match.index ?? 0;
+        const gap =
+          index === 0 ? '' : text.slice((pairedMatches[index - 1].index ?? 0) + pairedMatches[index - 1][0].length, at);
+        words.push({ text: match[7], start, end, space: /\s/.test(gap) ? true : undefined });
+      }
+    } else {
+      wordRe.lastIndex = 0;
+      const wordMatches = Array.from(text.matchAll(wordRe));
+      if (wordMatches.length) {
+        for (let index = 0; index < wordMatches.length; index += 1) {
+          const match = wordMatches[index];
+          const start = Math.max(0, Number(match[2]) + offset);
+          const end = Math.max(0, Number(match[3]) + offset);
+          if (!(end > start)) continue;
+          const at = match.index ?? 0;
+          const gap = index === 0 ? '' : text.slice((wordMatches[index - 1].index ?? 0) + wordMatches[index - 1][0].length, at);
+          words.push({ text: match[1], start, end, space: /\s/.test(gap) ? true : undefined });
+        }
+      } else {
+        const singleMatches = Array.from(text.matchAll(singleRe));
+        for (let index = 0; index < singleMatches.length; index += 1) {
+          const match = singleMatches[index];
+          const next = singleMatches[index + 1];
+          const start = Math.max(0, lrcTime(match[1], match[2], match[3]) + offset);
+          const nextStart = next ? Math.max(0, lrcTime(next[1], next[2], next[3]) + offset) : start + 0.8;
+          const at = match.index ?? 0;
+          const gap =
+            index === 0 ? '' : text.slice((singleMatches[index - 1].index ?? 0) + singleMatches[index - 1][0].length, at);
+          words.push({
+            text: match[4],
+            start,
+            end: Math.max(start + 0.05, nextStart),
+            space: /\s/.test(gap) ? true : undefined,
+          });
+        }
+      }
     }
-    const rawText = text.replace(wordRe, '').trim();
+    const rawText = text.replace(pairedRe, '').replace(wordRe, '').replace(singleRe, '').trim();
     const normalized = normalizeWords(words, rawText);
     const normalizedWords = normalized.words;
+    const wordEnds = (normalizedWords || []).map((word) => word.end).filter(Number.isFinite);
+    const lineEnd = wordEnds.length ? Math.max(...wordEnds) : undefined;
     text = normalized.text;
     for (const time of stamps) {
       lines.push({
         time,
+        end: Number.isFinite(lineEnd as number) && (lineEnd as number) > time ? lineEnd : undefined,
         text,
         words: normalizedWords,
         agent,
@@ -242,58 +310,344 @@ function plainToLines(raw: string): LyricsLine[] {
  */
 function isSynced(lines: LyricsLine[]): boolean {
   if (lines.length < 2) return false;
-  const timed = lines.reduce((count, line) => count + (line.time > 0 ? 1 : 0), 0);
-  return timed >= 2 && timed / lines.length >= 0.6;
+  const timed = lines.filter(
+    (line) => (Number.isFinite(line.time) && line.time > 0) || hasRealWordTimings(line),
+  ).length;
+  // A timed first line at 0s is normal; plain lyrics have every line at 0.
+  const counted = timed + (lines[0]?.time === 0 ? 1 : 0);
+  return timed > 0 && counted / lines.length >= 0.6;
 }
 
-/** Basic TTML parser (line and word timing). */
+function hasRealWordTimings(line: LyricsLine): boolean {
+  const words = line.words;
+  if (!words?.length) return false;
+  return words.every(
+    (word) =>
+      Number.isFinite(word.start) &&
+      Number.isFinite(word.end) &&
+      word.end > word.start,
+  );
+}
+
+function wordTimedLineCount(lines: LyricsLine[]): number {
+  return lines.reduce((count, line) => count + (hasRealWordTimings(line) ? 1 : 0), 0);
+}
+
+type ScriptName = 'latin' | 'arabic' | 'devanagari' | 'gurmukhi' | 'cjk' | 'cyrillic';
+
+const SCRIPT_RANGES: Array<[ScriptName, RegExp]> = [
+  ['latin', /[A-Za-z\u00c0-\u024f]/],
+  ['arabic', /[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff\ufb50-\ufdff\ufe70-\ufeff]/],
+  ['devanagari', /[\u0900-\u097f]/],
+  ['gurmukhi', /[\u0a00-\u0a7f]/],
+  ['cjk', CJK_RE],
+  ['cyrillic', /[\u0400-\u04ff]/],
+];
+
+function dominantScript(text: string): ScriptName | undefined {
+  const counts = new Map<ScriptName, number>();
+  for (const character of text) {
+    for (const [name, pattern] of SCRIPT_RANGES) {
+      if (pattern.test(character)) counts.set(name, (counts.get(name) || 0) + 1);
+    }
+  }
+  let best: ScriptName | undefined;
+  let max = 0;
+  for (const [name, count] of counts) {
+    if (count > max) {
+      best = name;
+      max = count;
+    }
+  }
+  return max >= 4 ? best : undefined;
+}
+
+function tokenSet(text: string): Set<string> {
+  return new Set(
+    text
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter(Boolean),
+  );
+}
+
+function lineSimilarity(a: string, b: string): number {
+  const left = tokenSet(a);
+  const right = tokenSet(b);
+  if (!left.size || !right.size) return 0;
+  let shared = 0;
+  for (const token of left) if (right.has(token)) shared += 1;
+  return shared / Math.min(left.size, right.size);
+}
+
+/** Fraction of candidate lines that also appear in the reference, ignoring scripts. */
+function textOverlap(candidate: LyricsLine[], reference: LyricsLine[]): number {
+  const lines = candidate.map((line) => line.text.trim()).filter(Boolean);
+  if (!lines.length || !reference.length) return 0;
+  const otherLines = reference.map((line) => line.text.trim()).filter(Boolean);
+  let matches = 0;
+  for (const line of lines) {
+    if (otherLines.some((other) => lineSimilarity(line, other) >= 0.6)) matches += 1;
+  }
+  return matches / lines.length;
+}
+
+/** Fraction of candidate line starts that land near a reference line start. */
+function timingOverlap(candidate: LyricsLine[], reference: LyricsLine[], tolerance = 0.8): number {
+  const times = candidate
+    .filter((line) => line.time > 0 && !line.background)
+    .map((line) => line.time)
+    .sort((a, b) => a - b);
+  const otherTimes = reference
+    .filter((line) => line.time > 0 && !line.background)
+    .map((line) => line.time)
+    .sort((a, b) => a - b);
+  if (times.length < 6 || otherTimes.length < 6) return 1;
+  let matches = 0;
+  for (const time of times) {
+    if (otherTimes.some((other) => Math.abs(time - other) <= tolerance)) matches += 1;
+  }
+  return matches / times.length;
+}
+
+/**
+ * A word-timed result is only useful when it is for the song that is playing.
+ * Fuzzy providers occasionally return another track with the same title; a
+ * low text AND timing overlap with the duration-matched reference means the
+ * two results describe different songs.
+ */
+function looksLikeDifferentSong(candidate: ProviderOutput, reference: ProviderOutput): boolean {
+  const lines = candidate.lines.filter((line) => line.text.trim() && !line.background);
+  const otherLines = reference.lines.filter((line) => line.text.trim() && !line.background);
+  if (lines.length < 6 || otherLines.length < 6) return false;
+  const script = dominantScript(lines.map((line) => line.text).join(' '));
+  const otherScript = dominantScript(otherLines.map((line) => line.text).join(' '));
+  const textScore = script && script === otherScript ? textOverlap(lines, otherLines) : 1;
+  const timeScore = candidate.synced && reference.synced ? timingOverlap(lines, otherLines) : 1;
+  return textScore < 0.2 && timeScore < 0.45;
+}
+
+function validatedOutput(chosen: ProviderOutput, settled: ProviderOutput[]): ProviderOutput {
+  if (!FUZZY_MATCH_PROVIDERS.has(chosen.provider as ProviderName)) return chosen;
+  const reference = settled.find(
+    (output) => VALIDATION_PROVIDERS.has(output.provider as ProviderName) && output.synced && output.lines.length >= 6,
+  );
+  if (!reference || !looksLikeDifferentSong(chosen, reference)) return chosen;
+  return reference;
+}
+
+/** Sort, validate and remove duplicates before any result reaches the panel. */
+function normalizeLines(lines: LyricsLine[]): LyricsLine[] {
+  const seen = new Set<string>();
+  const sorted = lines
+    .filter((line) => line && typeof line.text === 'string' && Number.isFinite(line.time))
+    .map((line) => {
+      const clean: LyricsLine = { ...line, time: Math.max(0, line.time) };
+      const words = clean.words
+        ?.filter((word) => word && typeof word.text === 'string' && Number.isFinite(word.start))
+        .map((word) => ({ ...word }))
+        .sort((a, b) => a.start - b.start);
+      if (words?.length) {
+        for (let index = 0; index < words.length; index += 1) {
+          const word = words[index];
+          let end = Number.isFinite(word.end) && word.end > word.start ? word.end : word.start + 0.5;
+          const nextStart = words[index + 1]?.start;
+          if (Number.isFinite(nextStart) && nextStart > word.start && end > nextStart) end = nextStart;
+          word.end = end;
+        }
+        clean.words = words;
+      } else {
+        clean.words = undefined;
+      }
+      return clean;
+    })
+    .sort((a, b) => a.time - b.time);
+
+  const merged: LyricsLine[] = [];
+  for (const line of sorted) {
+    const key = `${line.time.toFixed(2)}:${line.text}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const previous = merged[merged.length - 1];
+    // Bilingual LRC files put the translation on a second line with the exact
+    // same timestamp. Keeping both made the previous line "end" instantly.
+    const sameTime = previous && line.time > 0 && Math.abs(previous.time - line.time) < 0.02;
+    if (sameTime) {
+      const previousScore = Number(hasRealWordTimings(previous)) + (previous.background ? 0 : 1) + previous.text.length / 1000;
+      const currentScore = Number(hasRealWordTimings(line)) + (line.background ? 0 : 1) + line.text.length / 1000;
+      if (currentScore > previousScore) {
+        line.translation = line.translation || previous.translation || (previous.text !== line.text ? previous.text : undefined);
+        merged[merged.length - 1] = line;
+      } else {
+        previous.translation = previous.translation || (previous.text !== line.text ? line.text : undefined);
+        previous.romanized = previous.romanized || line.romanized;
+      }
+      continue;
+    }
+    merged.push(line);
+  }
+
+  // Preserve provider line ends where available. When only word tags exist,
+  // the last word is the line end; overlapping ends are clamped to the next
+  // line so a highlight can never run into the following lyric.
+  for (let index = 0; index < merged.length; index += 1) {
+    const line = merged[index];
+    if (line.words?.length) {
+      const next = merged.slice(index + 1).find((candidate) => candidate.time > line.time + 0.02);
+      const last = line.words[line.words.length - 1];
+      if (next && next.time > last.start && (!(last.end > last.start) || last.end > next.time)) {
+        last.end = next.time;
+      }
+      const wordEnd = Math.max(...line.words.map((word) => word.end));
+      if (!Number.isFinite(line.end) || (line.end as number) <= line.time) {
+        line.end = wordEnd;
+      }
+    }
+    const nextLine = merged[index + 1];
+    if (nextLine && Number.isFinite(line.end) && (line.end as number) > nextLine.time && nextLine.time > line.time) {
+      line.end = nextLine.time;
+    }
+  }
+  return merged;
+}
+
+type TtmlNode = Record<string, any>;
+
+function ttmlText(nodes: TtmlNode[]): string {
+  let text = '';
+  for (const node of nodes) {
+    if (typeof node['#text'] === 'string') text += node['#text'];
+    for (const key of Object.keys(node)) {
+      if (key === ':@' || key === '#text') continue;
+      if (Array.isArray(node[key])) text += ttmlText(node[key]);
+    }
+  }
+  return text;
+}
+
+/**
+ * BetterLyrics/Apple TTML uses nested spans for background vocals and only
+ * puts begin/end on the actual syllable spans. A flat regex parser treated a
+ * whole background wrapper as one invalid word and discarded every timing on
+ * the line. Walk the XML tree instead and keep real syllable boundaries.
+ */
 export function parseTtml(raw: string): LyricsLine[] {
   if (!raw) return [];
-  const lines: LyricsLine[] = [];
-  const pRe = /<p\b([^>]*)>([\s\S]*?)<\/p>/gi;
-  let match: RegExpExecArray | null;
-  while ((match = pRe.exec(raw))) {
-    const attrs = match[1];
-    const body = match[2];
-    const beginRaw = (attrs.match(/\bbegin="([^"]+)"/) || [])[1];
-    const endRaw = (attrs.match(/\bend="([^"]+)"/) || [])[1];
-    const begin = beginRaw ? timeToSeconds(beginRaw) : 0;
-    const end = endRaw ? timeToSeconds(endRaw) : 0;
-    const spans: NonNullable<LyricsLine['words']> = [];
-    const spanRe = /<span\b([^>]*)>([\s\S]*?)<\/span>/gi;
-    const spanMatches = Array.from(body.matchAll(spanRe));
-    for (let index = 0; index < spanMatches.length; index++) {
-      const span = spanMatches[index];
-      const sAttrs = span[1];
-      const text = span[2].replace(/<[^>]+>/g, '');
-      if (!text.trim()) continue;
-      const start = span.index ?? 0;
-      const gap = index === 0 ? '' : body.slice((spanMatches[index - 1].index ?? 0) + spanMatches[index - 1][0].length, start);
-      const sBegin = (sAttrs.match(/\bbegin="([^"]+)"/) || [])[1];
-      const sEnd = (sAttrs.match(/\bend="([^"]+)"/) || [])[1];
-      spans.push({
-        text,
-        start: Math.max(0, sBegin ? timeToSeconds(sBegin) : begin),
-        end: Math.max(0, sEnd ? timeToSeconds(sEnd) : end),
-        space: /\s/.test(gap) ? true : undefined,
-      });
-    }
-    const plain = body.replace(/<br\s*\/?>/gi, ' ').replace(/<[^>]+>/g, '').trim();
-    const { words: normalized, text } = normalizeWords(spans, plain);
-    if (!text) continue;
-    lines.push({ time: Math.max(0, begin), text, words: normalized });
+  let tree: TtmlNode[];
+  try {
+    tree = new XMLParser({
+      ignoreAttributes: false,
+      preserveOrder: true,
+      trimValues: false,
+      parseTagValue: false,
+      commentPropName: '#comment',
+    }).parse(raw) as TtmlNode[];
+  } catch {
+    return plainToLines(raw.replace(/<[^>]+>/g, ''));
   }
-  if (!lines.length) return plainToLines(raw.replace(/<[^>]+>/g, ''));
-  lines.sort((a, b) => a.time - b.time);
-  return lines;
+
+  // TTML can contain paragraphs without begin/end and without timed spans.
+  // They carry text but no position in the song. Keeping them at 0 makes the
+  // first line appear before the intro and steals the highlight from the real
+  // opening line. Keep them only as a plain-text fallback when the document has
+  // no timed lines at all.
+  const timedLines: LyricsLine[] = [];
+  const untimedLines: LyricsLine[] = [];
+  const visit = (nodes: TtmlNode[]) => {
+    for (const node of nodes) {
+      if (Array.isArray(node.p)) {
+        const attrs = (node[':@'] || {}) as Record<string, string>;
+        const lineBegin = attrs['@_begin'] ? timeToSeconds(attrs['@_begin']) : Number.NaN;
+        const lineEnd = attrs['@_end'] ? timeToSeconds(attrs['@_end']) : Number.NaN;
+        const lineBackground = attrs['@_ttm:role'] === 'x-bg';
+        const words: LyricWord[] = [];
+        const textParts: string[] = [];
+        const collect = (children: TtmlNode[], background: boolean) => {
+          for (const child of children) {
+            if (typeof child['#text'] === 'string') {
+              textParts.push(child['#text']);
+              continue;
+            }
+            if (!Array.isArray(child.span)) continue;
+            const spanAttrs = (child[':@'] || {}) as Record<string, string>;
+            const isBackground = background || spanAttrs['@_ttm:role'] === 'x-bg';
+            const begin = spanAttrs['@_begin'] ? timeToSeconds(spanAttrs['@_begin']) : Number.NaN;
+            const end = spanAttrs['@_end'] ? timeToSeconds(spanAttrs['@_end']) : Number.NaN;
+            const spanText = ttmlText(child.span);
+            if (Number.isFinite(begin)) {
+              textParts.push(spanText);
+              const text = spanText.replace(/\s+/g, ' ').trim();
+              if (text && !isBackground) {
+                words.push({ text, start: Math.max(0, begin), end: Math.max(0, end) });
+              }
+            } else {
+              collect(child.span, isBackground);
+            }
+          }
+        };
+        collect(node.p as TtmlNode[], lineBackground);
+        const plain = textParts.join('').replace(/\s+/g, ' ').trim();
+        if (!plain) continue;
+        // Some providers emit only `begin` per syllable. The next syllable's
+        // begin (or the paragraph end) is a real boundary, not a guess.
+        for (let index = 0; index < words.length; index += 1) {
+          const word = words[index];
+          if (Number.isFinite(word.end) && word.end > word.start) continue;
+          const nextStart = words[index + 1]?.start;
+          const boundary = Number.isFinite(nextStart) ? nextStart : lineEnd;
+          if (Number.isFinite(boundary) && boundary > word.start) word.end = boundary;
+        }
+        const validWords = words.filter(
+          (word) => Number.isFinite(word.start) && Number.isFinite(word.end) && word.end > word.start,
+        );
+        const normalized = validWords.length
+          ? normalizeWords(validWords, plain)
+          : { words: undefined, text: plain };
+        const resolvedTime = Number.isFinite(lineBegin)
+          ? lineBegin
+          : (validWords[0]?.start ?? Number.NaN);
+        const wordEnds = validWords.map((word) => word.end).filter(Number.isFinite);
+        const resolvedEnd = Number.isFinite(lineEnd)
+          ? lineEnd
+          : (wordEnds.length ? Math.max(...wordEnds) : Number.NaN);
+        const line: LyricsLine = {
+          time: Number.isFinite(resolvedTime) ? Math.max(0, resolvedTime) : 0,
+          end:
+            Number.isFinite(resolvedTime) &&
+            Number.isFinite(resolvedEnd) &&
+            (resolvedEnd as number) > (resolvedTime as number)
+              ? Math.max(0, resolvedEnd)
+              : undefined,
+          text: normalized.text,
+          words: normalized.words,
+          background: lineBackground || undefined,
+        };
+        if (Number.isFinite(resolvedTime)) timedLines.push(line);
+        else untimedLines.push(line);
+        continue;
+      }
+      for (const key of Object.keys(node)) {
+        if (key === ':@' || key === '#text') continue;
+        if (Array.isArray(node[key])) visit(node[key]);
+      }
+    }
+  };
+  visit(tree);
+  if (!timedLines.length) {
+    if (untimedLines.length) return untimedLines;
+    return plainToLines(raw.replace(/<[^>]+>/g, ''));
+  }
+  timedLines.sort((a, b) => a.time - b.time);
+  return timedLines;
 }
 
 function timeToSeconds(value: string): number {
   const trimmed = value.trim();
-  if (/^\d+(\.\d+)?$/.test(trimmed)) {
-    if (trimmed.includes('.')) return Number(trimmed);
-    return Number(trimmed);
-  }
+  if (/^-?\d+(\.\d+)?ms$/i.test(trimmed)) return Number.parseFloat(trimmed) / 1000;
+  if (/^-?\d+(\.\d+)?s$/i.test(trimmed)) return Number.parseFloat(trimmed);
+  if (/^-?\d+(\.\d+)?$/.test(trimmed)) return Number(trimmed);
   const parts = trimmed.split(':').map(Number);
   if (parts.some(Number.isNaN)) return 0;
   if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
@@ -314,15 +668,33 @@ async function fromYouTube(track: Track): Promise<ProviderOutput | null> {
 }
 
 async function fromBetterLyrics(track: Track): Promise<ProviderOutput | null> {
-  const url = `https://lyrics-api.boidu.dev/getLyrics?s=${encode(cleanTitle(track.title))}&a=${encode(primaryArtist(track))}` +
-    (track.duration ? `&d=${track.duration}` : '') +
-    (track.album?.name ? `&al=${encode(track.album.name)}` : '');
-  const json = await fetchJson<any>(url);
-  const ttml = (json?.ttml || '').trim();
-  if (!ttml) return null;
-  const lines = parseTtml(ttml);
-  if (!lines.length) return null;
-  return { provider: 'BetterLyrics', raw: ttml, synced: isSynced(lines), lines };
+  // The API moved from lyrics-api.boidu.dev to api.betterlyrics.org. Its
+  // cache key includes all four fields, so a request without album/duration
+  // is a guaranteed cache miss (and therefore a 401 without an API key).
+  const base = 'https://api.betterlyrics.org/getLyrics';
+  const exact = new URLSearchParams({
+    s: cleanTitle(track.title),
+    a: primaryArtist(track),
+    al: track.album?.name || '',
+    d: String(Math.round(track.duration || 0)),
+  });
+  const blank = new URLSearchParams({
+    s: cleanTitle(track.title),
+    a: primaryArtist(track),
+    al: '',
+    d: '0',
+  });
+  const urls = [`${base}?${exact.toString()}`];
+  if (blank.toString() !== exact.toString()) urls.push(`${base}?${blank.toString()}`);
+  for (const url of urls) {
+    const json = await fetchJson<any>(url);
+    const ttml = (json?.ttml || '').trim();
+    if (!ttml) continue;
+    const lines = parseTtml(ttml);
+    if (!lines.length) continue;
+    return { provider: 'BetterLyrics', raw: ttml, synced: isSynced(lines), lines };
+  }
+  return null;
 }
 
 async function fromLyricsPlus(track: Track): Promise<ProviderOutput | null> {
@@ -451,6 +823,16 @@ async function fromZemer(track: Track): Promise<ProviderOutput | null> {
 }
 
 async function fromYouTubeSubtitle(track: Track): Promise<ProviderOutput | null> {
+  // JSON3 keeps per-word `tOffsetMs`; the VTT fallback is line-level only.
+  const wordLines = await streams.fetchWordCaptions(track.id, 15_000);
+  if (wordLines.length) {
+    return {
+      provider: 'YouTubeSubtitle',
+      raw: JSON.stringify(wordLines).slice(0, 200_000),
+      synced: isSynced(wordLines),
+      lines: wordLines,
+    };
+  }
   const raw = await streams.fetchSubtitles(track.id, 10_000);
   if (!raw) return null;
   const lines = parseLrc(raw);
@@ -512,8 +894,10 @@ export class LyricsService {
 
     if (!tasks.length) return null;
 
+    const settledOutputs: ProviderOutput[] = [];
     const output = await new Promise<ProviderOutput | null>((resolve) => {
       let settled = 0;
+      const settledNames = new Set<string>();
       let finished = false;
       let best: { output: ProviderOutput; rank: number } | null = null;
       let graceTimer: ReturnType<typeof setTimeout> | undefined;
@@ -526,44 +910,93 @@ export class LyricsService {
         resolve(best?.output ?? null);
       };
 
-      const consider = (output: ProviderOutput | null, rank: number) => {
-        if (!output?.lines.length) return;
-        if (!best || (output.synced && !best.output.synced) || (Boolean(output.synced) === best.output.synced && rank < best.rank)) {
-          best = { output, rank };
+      type Score = [number, number, number, number, number, number];
+      const score = (item: { output: ProviderOutput; rank: number }): Score => {
+        const total = item.output.lines.length || 1;
+        const wordCount = wordTimedLineCount(item.output.lines);
+        const wordRatio = wordCount / total;
+        const realLines = item.output.lines.filter(
+          (line) =>
+            line.text.trim() &&
+            !/^\s*\[(?:music|applause|silence|noise|inaudible|laughter|singing)\b/i.test(line.text),
+        ).length;
+        const credible = total >= 4 && realLines / total >= 0.6;
+        // Auto-captions contain speech and non-lyric markers. They used to win
+        // purely because they had word timings, then "match" the wrong vocals.
+        const captionLike =
+          item.output.provider === 'YouTubeSubtitle' && (!credible || realLines < 4);
+        return [
+          item.output.synced ? 1 : 0,
+          credible ? 1 : 0,
+          captionLike ? 0 : 1,
+          -item.rank,
+          wordRatio >= 0.5 && credible ? 2 : wordCount > 0 ? 1 : 0,
+          wordRatio,
+        ];
+      };
+      const isBetter = (candidate: { output: ProviderOutput; rank: number }, current: { output: ProviderOutput; rank: number }) => {
+        const a = score(candidate);
+        const b = score(current);
+        for (let index = 0; index < a.length; index += 1) {
+          if (a[index] !== b[index]) return a[index] > b[index];
         }
-        // Do not make a synced provider wait behind a slower, unsynced one,
-        // but give already-in-flight providers a short window to win. LrcLib
-        // and BetterLyrics commonly need ~0.5s more than YouTube's plain
-        // lyrics, so keep the unsynced grace long enough to prefer timed
-        // lyrics while still returning quickly when none exists.
-        if (best.output.synced) {
-          if (graceTimer) clearTimeout(graceTimer);
-          graceTimer = setTimeout(finish, 220);
-        } else if (!graceTimer) {
-          graceTimer = setTimeout(finish, 1_200);
-        }
+        return false;
       };
 
-      const overallTimer = setTimeout(finish, 12_000);
+      const consider = (output: ProviderOutput | null, rank: number) => {
+        if (!output?.lines.length) return;
+        const candidate = { output, rank };
+        if (!best || isBetter(candidate, best)) best = candidate;
+        // Word-level providers routinely arrive after line-level ones. Keep the
+        // current synced result visible, but wait longer while a word-capable
+        // provider is still in flight so karaoke is not silently downgraded.
+        if (graceTimer) clearTimeout(graceTimer);
+        const bestScore = score(best);
+        const wordProviderPending = tasks.some(
+          (task) => WORD_CAPABLE_PROVIDERS.has(task.name as ProviderName) && !settledNames.has(task.name),
+        );
+        let grace =
+          bestScore[4] === 2 ? 900 : wordProviderPending && bestScore[4] < 2 ? 3_000 : bestScore[0] ? 300 : 1_200;
+        // Give the duration-matched reference a moment to land before a fuzzy
+        // word-level provider becomes final; that is what catches wrong-song
+        // matches such as "Tum Ho" resolving to "Tum Se Hi".
+        const validationPending = tasks.some(
+          (task) =>
+            VALIDATION_PROVIDERS.has(task.name as ProviderName) && !settledNames.has(task.name),
+        );
+        if (FUZZY_MATCH_PROVIDERS.has(best.output.provider as ProviderName) && validationPending) {
+          grace = Math.max(grace, 1_600);
+        }
+        graceTimer = setTimeout(finish, grace);
+      };
+
+      const overallTimer = setTimeout(finish, 18_000);
       for (const entry of tasks) {
         entry.task.then((result) => {
           settled += 1;
+          settledNames.add(entry.name);
+          if (result) settledOutputs.push(result);
           consider(result, entry.rank);
           if (settled === tasks.length) finish();
         });
       }
     });
 
-    if (!output) {
+    const chosen = output ? validatedOutput(output, settledOutputs) : null;
+    if (!chosen) {
       this.cache.set(key, { at: Date.now(), result: null });
       return null;
     }
 
+    const lines = normalizeLines(chosen.lines);
+    const wordCount = wordTimedLineCount(lines);
     const result: LyricsResult = {
-      provider: output.provider,
-      synced: output.synced,
-      lines: output.lines,
-      raw: output.raw,
+      provider: chosen.provider,
+      synced: isSynced(lines),
+      lines,
+      raw: chosen.raw,
+      wordTimedLineCount: wordCount,
+      wordTimed: wordCount > 0 && wordCount / (lines.length || 1) >= 0.5,
     };
     this.cache.set(key, { at: Date.now(), result });
     return result;

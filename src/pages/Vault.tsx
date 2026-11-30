@@ -1,16 +1,18 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import {
   AlertCircle,
-  CheckCircle2,
+  Database,
   Download,
   FolderOpen,
-  HardDrive,
   MoreHorizontal,
+  Music2,
   Pause,
   Play,
   RefreshCw,
   Shuffle,
   Trash2,
+  TrendingUp,
+  UsersRound,
   X,
 } from 'lucide-react';
 import type { DownloadItem } from '@shared/types';
@@ -19,16 +21,26 @@ import { useNavStore } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
 import { confirmDialog, toast, useUiStore } from '../stores/ui';
 import { formatBytes, formatDate, formatDuration, shuffleArray } from '../lib/format';
+import { trackLikeDownloadItems } from '../lib/actions';
 import { Artwork, Button, EmptyState, IconButton } from '../components/primitives';
 
-type Filter = 'all' | 'done' | 'active' | 'failed';
-
-const FILTERS: Array<{ id: Filter; label: string }> = [
-  { id: 'all', label: 'All' },
-  { id: 'done', label: 'Completed' },
-  { id: 'active', label: 'In progress' },
-  { id: 'failed', label: 'Needs attention' },
-];
+function VaultWaves() {
+  return (
+    <svg className="vault-waves" viewBox="0 0 940 520" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="vault-wave-stroke" x1="0" y1="1" x2="1" y2="0">
+          <stop offset="0%" stopColor="#2ee39a" stopOpacity="0.05" />
+          <stop offset="55%" stopColor="#3ff0ad" stopOpacity="0.42" />
+          <stop offset="100%" stopColor="#2ee39a" stopOpacity="0.08" />
+        </linearGradient>
+      </defs>
+      <path d="M-40 520 C 200 510, 330 280, 610 190 C 780 135, 890 125, 980 90" />
+      <path d="M40 540 C 280 500, 420 280, 700 220 C 830 194, 920 200, 980 178" />
+      <path d="M120 545 C 360 500, 520 340, 820 300 C 900 290, 950 300, 980 290" />
+      <path d="M260 545 C 500 500, 650 410, 980 430" />
+    </svg>
+  );
+}
 
 function fileName(path: string): string {
   return path.split(/[\\/]/).pop() || path;
@@ -43,7 +55,7 @@ function statusLabel(item: DownloadItem): string {
   return 'Failed';
 }
 
-export function DownloadsPage() {
+export function VaultPage() {
   const downloads = useAppStore((state) => state.library.downloads);
   const appInfo = useAppStore((state) => state.appInfo);
   const removeDownload = useAppStore((state) => state.removeDownload);
@@ -51,20 +63,16 @@ export function DownloadsPage() {
   const refreshLibrary = useAppStore((state) => state.refreshLibrary);
   const navigate = useNavStore((state) => state.navigate);
   const openMenu = useUiStore((state) => state.openMenu);
-  const [filter, setFilter] = useState<Filter>('all');
 
   const done = useMemo(() => downloads.filter((item) => item.status === 'done'), [downloads]);
-  const active = useMemo(() => downloads.filter((item) => item.status === 'downloading' || item.status === 'queued' || item.status === 'paused'), [downloads]);
-  const failed = useMemo(() => downloads.filter((item) => item.status === 'error' || item.status === 'cancelled'), [downloads]);
+  const active = useMemo(
+    () => downloads.filter((item) => item.status === 'downloading' || item.status === 'queued' || item.status === 'paused'),
+    [downloads],
+  );
   const totalBytes = done.reduce((sum, item) => sum + (item.size || 0), 0);
   const folder = appInfo?.downloadsDir || '';
-  const filtering: Record<Filter, DownloadItem[]> = {
-    all: downloads,
-    done,
-    active,
-    failed,
-  };
-  const visible = filtering[filter];
+  // Only the downloaded library is listed below the header.
+  const visible = done;
 
   const play = (item: DownloadItem, shuffle = false) => {
     if (item.status !== 'done') return;
@@ -165,6 +173,7 @@ export function DownloadsPage() {
         },
       });
     }
+    items.push({ separator: true }, ...trackLikeDownloadItems(item.track));
     items.push({ separator: true });
     items.push({ label: 'Remove from list', icon: X, onClick: () => remove(item, false) });
     items.push({ label: 'Delete file', icon: Trash2, danger: true, onClick: () => remove(item, true) });
@@ -172,110 +181,72 @@ export function DownloadsPage() {
   };
 
   return (
-    <div className="page downloads-page">
-      <header className="page-hero downloads-hero">
-        <div>
-          <span className="eyebrow">
-            <Download size={14} /> Offline listening
+    <div className="page downloads-page vault-page">
+      <header className="vault-header">
+        <VaultWaves />
+        <div className="vault-header-content">
+          <span className="vault-eyebrow">
+            <UsersRound size={13} /> OFFLINE LISTENING
           </span>
-          <h1>Downloads</h1>
-          <p>Every file is stored on this PC, so your music keeps playing when the internet does not.</p>
-          <div className="downloads-stats">
-            <div className="download-stat">
-              <span className="download-stat-icon">
-                <CheckCircle2 size={18} />
+          <h1 className="vault-title">
+            Vault <span>Core</span>
+          </h1>
+          <p className="vault-subtitle">Your downloaded songs, always with you.</p>
+          <div className="vault-stats">
+            <div className="vault-stat">
+              <span className="vault-stat-icon">
+                <Music2 size={19} />
               </span>
               <div>
                 <strong>{done.length}</strong>
-                <span>Ready offline</span>
+                <span>Songs in vault</span>
               </div>
             </div>
-            <div className="download-stat">
-              <span className="download-stat-icon">
-                <HardDrive size={18} />
+            <div className="vault-stat">
+              <span className="vault-stat-icon">
+                <Database size={19} />
               </span>
               <div>
                 <strong>{formatBytes(totalBytes) || '0 B'}</strong>
                 <span>On disk</span>
               </div>
             </div>
-            <div className="download-stat">
-              <span className="download-stat-icon">
-                <Download size={18} />
+            <div className="vault-stat">
+              <span className="vault-stat-icon">
+                <TrendingUp size={19} />
               </span>
               <div>
                 <strong>{active.length}</strong>
                 <span>In progress</span>
               </div>
             </div>
-            {failed.length ? (
-              <div className="download-stat is-warning">
-                <span className="download-stat-icon">
-                  <AlertCircle size={18} />
-                </span>
-                <div>
-                  <strong>{failed.length}</strong>
-                  <span>Needs attention</span>
-                </div>
-              </div>
-            ) : null}
           </div>
-          <div className="downloads-actions">
+          <div className="vault-actions">
             <Button
               variant="primary"
-              icon={<Play size={17} fill="currentColor" />}
+              icon={<Play size={16} fill="currentColor" />}
               disabled={!done.length}
               onClick={() => done.length && usePlayerStore.getState().playQueue(done.map((item) => item.track), 0)}
             >
-              Play downloads
+              Play vault
             </Button>
             <Button
               variant="secondary"
-              icon={<Shuffle size={17} />}
+              icon={<Shuffle size={16} />}
               disabled={!done.length}
               onClick={() => done.length && usePlayerStore.getState().playQueue(shuffleArray(done.map((item) => item.track)), 0)}
             >
               Shuffle
             </Button>
-            <Button variant="outline" icon={<FolderOpen size={17} />} onClick={openFolder} disabled={!folder}>
+            <Button variant="outline" icon={<FolderOpen size={16} />} onClick={openFolder} disabled={!folder}>
               Open folder
             </Button>
             <Button variant="ghost" icon={<Trash2 size={16} />} onClick={clearAll} disabled={!downloads.length}>
               Clear all
             </Button>
           </div>
-          {folder ? (
-            <button type="button" className="download-path" onClick={openFolder} title="Open downloads folder">
-              <FolderOpen size={14} /> {folder}
-            </button>
-          ) : null}
         </div>
       </header>
-
-      <div className="downloads-toolbar">
-        <div className="library-tabs compact-tabs" role="tablist">
-          {FILTERS.map((entry) => {
-            const count =
-              entry.id === 'all' ? downloads.length : entry.id === 'done' ? done.length : entry.id === 'active' ? active.length : failed.length;
-            return (
-              <button
-                type="button"
-                role="tab"
-                key={entry.id}
-                aria-selected={filter === entry.id}
-                className={`library-tab ${filter === entry.id ? 'is-active' : ''}`}
-                onClick={() => setFilter(entry.id)}
-              >
-                {entry.label}
-                <span className="tab-count">{count}</span>
-              </button>
-            );
-          })}
-        </div>
-        <Button variant="ghost" size="sm" icon={<RefreshCw size={15} />} onClick={() => void refreshLibrary()}>
-          Refresh
-        </Button>
-      </div>
 
       {visible.length ? (
         <div className="download-list">
@@ -397,8 +368,8 @@ export function DownloadsPage() {
       ) : (
         <EmptyState
           icon={<Download size={28} />}
-          title={filter === 'all' ? 'No downloads yet' : `No ${FILTERS.find((entry) => entry.id === filter)?.label.toLowerCase()} downloads`}
-          message="Use the download button on any song, album or playlist. Files are saved locally and play even without a connection."
+          title="Vault Core is empty"
+          message="Use Download from any song's three-dot menu. Finished downloads appear here automatically and play offline."
           action={
             <Button variant="primary" onClick={() => navigate({ page: 'explore' })}>
               Find music to download

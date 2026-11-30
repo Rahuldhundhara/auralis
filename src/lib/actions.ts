@@ -12,13 +12,14 @@ import {
   ListPlus,
   Play,
   Radio,
+  RefreshCw,
   Trash2,
   User,
   X,
 } from 'lucide-react';
 import type { Card, NavEndpoint, Track } from '@shared/types';
 import type { BrowsePage } from '@shared/types';
-import { useAppStore } from '../stores/app';
+import { downloadStateForTrack, useAppStore } from '../stores/app';
 import { useNavStore } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
 import { useUiStore } from '../stores/ui';
@@ -283,7 +284,85 @@ export async function downloadTrackAction(track: Track) {
     );
     return;
   }
-  await useAppStore.getState().downloadTrack(track);
+  const app = useAppStore.getState();
+  const { state, item } = downloadStateForTrack(app.library.downloads, track.id);
+  if (state === 'done') {
+    const message = item?.path
+      ? 'Already downloaded. Opening the file location.'
+      : 'Already downloaded.';
+    toast(message, 'success', item?.path ? {
+      label: 'Show file',
+      onClick: () => void window.auralis.app.showItemInFolder(item.path!),
+    } : undefined);
+    return;
+  }
+  if (state === 'downloading' || state === 'queued') {
+    toast('This song is already downloading.', 'info');
+    return;
+  }
+  if (state === 'paused' && item) {
+    try {
+      await window.auralis.player.resumeDownload(item.id);
+      await app.refreshLibrary();
+      toast(`Resumed downloading “${track.title}”.`, 'success');
+    } catch (error: any) {
+      toast(`Could not resume download: ${error?.message || error}`, 'error');
+    }
+    return;
+  }
+  await app.downloadTrack(track);
+}
+
+/** Shared Like/Download items used by every song menu in the app. */
+export function trackLikeDownloadItems(track: Track): any[] {
+  const app = useAppStore.getState();
+  const liked = app.isLiked(track.id);
+  const { state, item } = downloadStateForTrack(app.library.downloads, track.id);
+  const items: any[] = [
+    {
+      label: liked ? 'Remove from liked songs' : 'Add to liked songs',
+      icon: liked ? HeartOff : Heart,
+      onClick: () => void toggleLikeTrack(track),
+    },
+  ];
+  if (state === 'done') {
+    items.push({
+      label: 'Already downloaded',
+      icon: FolderCheck,
+      onClick: () => {
+        if (item?.path) void window.auralis.app.showItemInFolder(item.path);
+        else toast('Downloaded file is no longer available.', 'error');
+      },
+    });
+  } else if (state === 'downloading') {
+    items.push({
+      label: `Downloading ${Math.round(item?.progress || 0)}%`,
+      icon: Download,
+      disabled: true,
+    });
+  } else if (state === 'queued') {
+    items.push({ label: 'Queued for download', icon: Download, disabled: true });
+  } else if (state === 'paused' && item) {
+    items.push({
+      label: 'Resume download',
+      icon: Play,
+      onClick: () => void downloadTrackAction(track),
+    });
+  } else if (state === 'error' || state === 'cancelled') {
+    items.push({
+      label: 'Retry download',
+      icon: RefreshCw,
+      onClick: () => void downloadTrackAction(track),
+    });
+  } else {
+    items.push({
+      label: canDownloadTrack(track) ? 'Download' : 'Download unavailable',
+      icon: Download,
+      disabled: !canDownloadTrack(track),
+      onClick: () => void downloadTrackAction(track),
+    });
+  }
+  return items;
 }
 
 export function copyTrackLink(track: Track) {
@@ -310,22 +389,17 @@ export function showTrackMenu(track: Track, event: { clientX: number; clientY: n
   const app = useAppStore.getState();
   const player = usePlayerStore.getState();
   const ui = useUiStore.getState();
-  const liked = app.isLiked(track.id);
+  const [likeItem, downloadItem] = trackLikeDownloadItems(track);
   const localPlaylist = context.localPlaylistId
     ? app.library.playlists.find((playlist) => playlist.id === context.localPlaylistId)
     : undefined;
-  const downloaded = app.library.downloads.some((item) => item.track.id === track.id && item.status === 'done');
   const items = [
     { label: 'Play now', icon: Play, onClick: () => player.playQueue([track], 0) },
     { label: 'Play next', icon: ListEnd, onClick: () => player.playNext(track) },
     { label: 'Add to queue', icon: ListPlus, onClick: () => player.addToQueue(track) },
     { label: 'Start radio', icon: Radio, onClick: () => void player.startRadio(track) },
     { separator: true },
-    {
-      label: liked ? 'Remove from liked songs' : 'Add to liked songs',
-      icon: liked ? HeartOff : Heart,
-      onClick: () => void toggleLikeTrack(track),
-    },
+    likeItem,
     { label: 'Add to playlist', icon: ListMusic, onClick: () => ui.openDialog({ type: 'add-to-playlist', track }) },
     ...(app.session.hasCookies
       ? [
@@ -336,22 +410,7 @@ export function showTrackMenu(track: Track, event: { clientX: number; clientY: n
           },
         ]
       : []),
-    {
-      label: downloaded
-        ? 'Show downloaded file'
-        : canDownloadTrack(track)
-          ? 'Download'
-          : 'Download unavailable',
-      icon: downloaded ? FolderCheck : Download,
-      onClick: () => {
-        if (downloaded) {
-          const item = app.library.downloads.find((entry) => entry.track.id === track.id && entry.status === 'done');
-          if (item?.path) void window.auralis.app.showItemInFolder(item.path);
-        } else {
-          void downloadTrackAction(track);
-        }
-      },
-    },
+    downloadItem,
     { separator: true },
     ...(track.album?.id
       ? [{ label: 'Go to album', icon: Disc3, onClick: () => openAlbum(track.album?.id) }]
@@ -464,7 +523,11 @@ export function showCardMenu(card: Card, event: { clientX: number; clientY: numb
     items.push({ label: 'Open', icon: ListMusic, onClick: () => openCard(card) });
   }
   if (card.track) {
-    items.push({ separator: true }, { label: 'Copy link', icon: Link2, onClick: () => copyTrackLink(card.track!) });
+    items.push(
+      { separator: true },
+      ...trackLikeDownloadItems(card.track),
+      { label: 'Copy link', icon: Link2, onClick: () => copyTrackLink(card.track!) },
+    );
   }
   ui.openMenu(event.clientX, event.clientY, items);
 }

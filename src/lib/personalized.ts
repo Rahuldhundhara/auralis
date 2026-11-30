@@ -21,7 +21,7 @@ function artistCard(card: Card): Card {
   };
 }
 
-export function trackCard(track: Track): Card {
+export function trackCard(track: Track, badge?: string): Card {
   return {
     type: 'song' as const,
     id: track.id,
@@ -30,6 +30,7 @@ export function trackCard(track: Track): Card {
     thumbnail: track.thumbnail,
     artists: track.artists,
     track,
+    ...(badge ? { badge } : {}),
   };
 }
 

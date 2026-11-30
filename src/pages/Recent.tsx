@@ -1,28 +1,111 @@
-import { CirclePlay, Clock3, History, Play, RefreshCw, Shuffle, Trash2 } from 'lucide-react';
+import { useMemo } from 'react';
+import {
+  CirclePlay,
+  Clock3,
+  Heart,
+  History,
+  MoreHorizontal,
+  Play,
+  RefreshCw,
+  Shuffle,
+  Trash2,
+} from 'lucide-react';
+import type { Track } from '@shared/types';
 import { useAppStore } from '../stores/app';
 import { useNavStore } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
 import { confirmDialog, useUiStore } from '../stores/ui';
-import { formatLongDuration, shuffleArray, timeAgo } from '../lib/format';
+import { prefetchTrack, showTrackMenu, toggleLikeTrack } from '../lib/actions';
+import { formatDuration, shuffleArray, timeAgo } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { displayArtwork } from '../lib/image';
 import { Artwork, Button, EmptyState, ErrorPanel, IconButton, PageSkeleton } from '../components/primitives';
 import { ShelfGrid } from '../components/MediaCard';
-import { TrackList } from '../components/TrackList';
+
+const MOSAIC_GRADIENTS = [
+  'linear-gradient(150deg, #4f7a3c, #1c2a14)',
+  'linear-gradient(150deg, #3d8fa0, #143b4a)',
+  'linear-gradient(150deg, #e0a24a, #7a3a2b)',
+  'linear-gradient(150deg, #2ec4b6, #e07a3a)',
+];
+
+function dayNumber(timestamp: number): number {
+  const date = new Date(timestamp);
+  return Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86_400_000);
+}
+
+function RecentMosaic({ tracks }: { tracks: Track[] }) {
+  return (
+    <div className="recent-mosaic">
+      {MOSAIC_GRADIENTS.map((gradient, index) => (
+        <div
+          key={gradient}
+          className="recent-mosaic-tile"
+          style={{
+            backgroundImage: tracks[index]?.thumbnail
+              ? `url("${displayArtwork(tracks[index].thumbnail)}"), ${gradient}`
+              : gradient,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
 
 export function RecentPage() {
   const recent = useAppStore((state) => state.library.recent);
   const events = useAppStore((state) => state.library.events);
+  const liked = useAppStore((state) => state.library.liked);
   const clearRecent = useAppStore((state) => state.clearRecent);
   const session = useAppStore((state) => state.session);
   const navigate = useNavStore((state) => state.navigate);
-  const duration = recent.reduce((sum, track) => sum + (track.duration || 0), 0);
-  const cover = recent.find((track) => track.thumbnail)?.thumbnail;
+  const openDialog = useUiStore((state) => state.openDialog);
+  const current = usePlayerStore((state) => state.current);
+  const playing = usePlayerStore((state) => state.playing);
+  const likedIds = useMemo(() => new Set(liked.map((track) => track.id)), [liked]);
+
+  const today = dayNumber(Date.now());
+
+  const playCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const event of events) counts.set(event.trackId, (counts.get(event.trackId) || 0) + 1);
+    return counts;
+  }, [events]);
+
+  const groups = useMemo(() => {
+    const latest = new Map<string, number>();
+    for (const event of events) {
+      latest.set(event.trackId, Math.max(latest.get(event.trackId) || 0, event.playedAt));
+    }
+    const buckets: Record<string, { label: string; items: Array<{ track: Track; at: number }> }> = {
+      today: { label: 'Today', items: [] },
+      yesterday: { label: 'Yesterday', items: [] },
+      earlier: { label: 'Earlier this week', items: [] },
+      older: { label: 'Older', items: [] },
+    };
+    recent.forEach((track, index) => {
+      const at = latest.get(track.id) || Date.now() - index * 3_600_000;
+      const diff = today - dayNumber(at);
+      const key = diff <= 0 ? 'today' : diff === 1 ? 'yesterday' : diff <= 7 ? 'earlier' : 'older';
+      buckets[key].items.push({ track, at });
+    });
+    let displayIndex = 0;
+    return Object.values(buckets)
+      .filter((bucket) => bucket.items.length)
+      .map((bucket) => ({
+        ...bucket,
+        items: [...bucket.items]
+          .sort((a, b) => b.at - a.at)
+          .map((item) => ({ ...item, displayIndex: (displayIndex += 1) })),
+      }));
+  }, [recent, events, today]);
 
   const play = (shuffle = false) => {
     if (!recent.length) return;
     usePlayerStore.getState().playQueue(shuffle ? shuffleArray(recent) : recent, 0);
   };
+
+  const playAt = (index: number) => usePlayerStore.getState().playQueue(recent, index);
 
   const clear = () => {
     confirmDialog({
@@ -36,81 +119,125 @@ export function RecentPage() {
     });
   };
 
+  const openHistory = () => {
+    if (session.hasCookies) navigate({ page: 'history' });
+    else openDialog({ type: 'cookie' });
+  };
+
   return (
-    <div className="page recent-page">
-      <section className="detail-hero detail-hero-recent">
-        <div className="detail-hero-bg" style={cover ? { backgroundImage: `url(${displayArtwork(cover)})` } : undefined} aria-hidden="true" />
-        <div className="detail-hero-inner">
-          <div className="detail-cover recent-cover">
-            <Artwork src={cover} alt="Recently played" className="detail-art" />
-            <span className="liked-cover-badge recent-cover-badge">
-              <Clock3 size={32} />
-            </span>
-          </div>
-          <div className="detail-copy">
-            <span className="eyebrow">Listening history</span>
-            <h1>Recently played</h1>
-            <p className="detail-description">Pick up exactly where you left off. Auralis keeps your last 100 songs on this PC.</p>
-            <div className="detail-meta">
-              <span className="detail-meta-item">{recent.length} songs</span>
-              {duration ? (
-                <span className="detail-meta-item">
-                  <span className="meta-dot" /> {formatLongDuration(duration)}
-                </span>
-              ) : null}
-              {events.length ? (
-                <span className="detail-meta-item">
-                  <span className="meta-dot" /> {events.length} play events
-                </span>
-              ) : null}
-            </div>
-            <div className="detail-actions">
-              <Button variant="primary" size="lg" icon={<Play size={19} fill="currentColor" />} onClick={() => play(false)} disabled={!recent.length}>
-                Play
-              </Button>
-              <IconButton label="Shuffle recent songs" size="lg" variant="surface" onClick={() => play(true)} disabled={!recent.length}>
-                <Shuffle size={19} />
-              </IconButton>
-              {session.hasCookies ? (
-                <Button variant="outline" icon={<CirclePlay size={17} />} onClick={() => navigate({ page: 'history' })}>
-                  YouTube history
-                </Button>
-              ) : null}
-              <IconButton label="Clear history" size="lg" variant="surface" onClick={clear} disabled={!recent.length}>
-                <Trash2 size={18} />
-              </IconButton>
-            </div>
+    <div className="page recent-page recent-html-page">
+      <section className="recent-hero">
+        <div className="recent-mosaic-wrap">
+          <RecentMosaic tracks={recent} />
+          <span className="recent-hero-badge">
+            <Clock3 size={26} />
+          </span>
+        </div>
+        <div className="recent-hero-copy">
+          <span className="recent-eyebrow">LISTENING HISTORY</span>
+          <h1>Recently played</h1>
+          <p>Pick up exactly where you left off. Auralis keeps your last 100 songs on this PC.</p>
+          <div className="recent-hero-actions">
+            <Button variant="primary" icon={<Play size={17} fill="currentColor" />} onClick={() => play(false)} disabled={!recent.length}>
+              Play
+            </Button>
+            <IconButton label="Shuffle recent songs" variant="surface" onClick={() => play(true)} disabled={!recent.length}>
+              <Shuffle size={19} />
+            </IconButton>
+            <Button variant="outline" icon={<CirclePlay size={17} />} onClick={openHistory}>
+              YouTube history
+            </Button>
+            <IconButton label="Clear history" variant="surface" onClick={clear} disabled={!recent.length}>
+              <Trash2 size={18} />
+            </IconButton>
           </div>
         </div>
       </section>
 
       {recent.length ? (
-        <section className="detail-tracks">
-          <div className="shelf-list-card">
-            <TrackList tracks={recent} showArt showAlbum />
+        <section className="recent-table-card">
+          <div className="recent-table-head">
+            <span>#</span>
+            <span>Title</span>
+            <span>Album</span>
+            <span>Played</span>
+            <span>Time</span>
+            <span />
           </div>
-          {events.length ? (
-            <section className="play-events">
-              <div className="section-heading">
-                <div>
-                  <h2>Recent activity</h2>
-                  <span className="section-subtitle">A log of your last plays on this device.</span>
-                </div>
+          {groups.map((group) => (
+            <div className="recent-group" key={group.label}>
+              <div className="recent-group-heading">
+                {group.label} <span>{group.items.length} songs</span>
               </div>
-              <div className="event-list">
-                {events.slice(0, 8).map((event, index) => (
-                  <div className="event-row" key={`${event.trackId}-${event.playedAt}-${index}`}>
-                    <span className="event-date">{timeAgo(event.playedAt)}</span>
-                    <span className="event-title">{event.title}</span>
-                    <span className="event-artist">{event.artist}</span>
-                    <span className={`event-state ${event.completed ? 'is-complete' : ''}`}>
-                      {event.completed ? 'Played' : 'Skipped'}
+              {group.items.map(({ track, at, displayIndex }, itemIndex) => {
+                const index = Math.max(0, recent.findIndex((item) => item.id === track.id));
+                const isCurrent = current?.id === track.id;
+                const isLatest = group === groups[0] && itemIndex === 0;
+                const count = playCounts.get(track.id) || 0;
+                return (
+                  <div
+                    className={`recent-row ${isCurrent ? 'is-current' : ''} ${isLatest ? 'is-latest' : ''}`}
+                    key={`${track.id}-${index}`}
+                    onPointerEnter={() => prefetchTrack(track)}
+                    onPointerDown={() => prefetchTrack(track)}
+                  >
+                    <div className="recent-row-index">
+                      {isCurrent && playing ? (
+                        <span className="recent-playing-bars" aria-label="Playing">
+                          <i />
+                          <i />
+                          <i />
+                        </span>
+                      ) : (
+                        <span>{displayIndex}</span>
+                      )}
+                    </div>
+                    <button type="button" className="recent-row-main" onClick={() => playAt(index)}>
+                      <Artwork src={track.thumbnail} alt={track.title} className="recent-row-art" />
+                      <div className="recent-row-copy">
+                        <span className="recent-row-title">
+                          {track.title}
+                          {count > 1 ? <em>×{count}</em> : null}
+                        </span>
+                        <span className="recent-row-artist">
+                          {track.artists?.map((artist) => artist.name).join(', ') || 'Unknown artist'}
+                        </span>
+                      </div>
+                    </button>
+                    <span className="recent-row-album">{track.album?.name || ''}</span>
+                    <span className={`recent-row-played ${isCurrent ? 'is-current' : ''}`}>
+                      {isCurrent ? 'Now playing' : timeAgo(at)}
                     </span>
+                    <span className="recent-row-duration">{formatDuration(track.duration)}</span>
+                    <div className="recent-row-actions">
+                      <button
+                        type="button"
+                        className={`recent-row-heart ${likedIds.has(track.id) ? 'is-liked' : ''}`}
+                        aria-label={likedIds.has(track.id) ? 'Remove from liked songs' : 'Add to liked songs'}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void toggleLikeTrack(track);
+                        }}
+                      >
+                        <Heart size={18} fill={likedIds.has(track.id) ? 'currentColor' : 'none'} />
+                      </button>
+                      <button
+                        type="button"
+                        className="recent-row-more"
+                        aria-label="More options"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          showTrackMenu(track, event, { trackIndex: index });
+                        }}
+                      >
+                        <MoreHorizontal size={19} />
+                      </button>
+                    </div>
                   </div>
-                ))}
-              </div>
-            </section>
-          ) : null}
+                );
+              })}
+            </div>
+          ))}
         </section>
       ) : (
         <EmptyState

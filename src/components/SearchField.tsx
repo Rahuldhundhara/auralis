@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Clock3, Search, X } from 'lucide-react';
 import type { SearchSuggestion } from '@shared/types';
 import { useAppStore } from '../stores/app';
@@ -6,6 +6,17 @@ import { useNavStore } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
 import { IconButton, Spinner } from './primitives';
 import { taglinesForTrack } from '../lib/vibeTagline';
+
+const suggestionCache = new Map<string, { items: SearchSuggestion[]; at: number }>();
+const SUGGESTION_TTL = 5 * 60_000;
+
+function rememberSuggestions(query: string, items: SearchSuggestion[]) {
+  suggestionCache.set(query, { items, at: Date.now() });
+  if (suggestionCache.size > 80) {
+    const oldest = suggestionCache.keys().next().value;
+    if (oldest) suggestionCache.delete(oldest);
+  }
+}
 
 const VIBE_TAGLINES = [
   'Lost in the rhythm...',
@@ -26,14 +37,12 @@ export function SearchField({
   onSubmitted,
   onActivate,
   activateOnFocus = false,
-  trailing,
 }: {
   autoFocus?: boolean;
   large?: boolean;
   onSubmitted?: () => void;
   onActivate?: () => void;
   activateOnFocus?: boolean;
-  trailing?: ReactNode;
 }) {
   const route = useNavStore((state) => state.entries[state.index]);
   const navigate = useNavStore((state) => state.navigate);
@@ -121,18 +130,27 @@ export function SearchField({
       return;
     }
     if (!open) return;
+    const cached = suggestionCache.get(query);
+    if (cached && Date.now() - cached.at < SUGGESTION_TTL) {
+      setSuggestions(cached.items);
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
     setLoading(true);
     const timer = window.setTimeout(async () => {
       try {
         const result = await window.auralis.yt.searchSuggestions(query);
-        if (!cancelled) setSuggestions(result);
+        if (!cancelled) {
+          setSuggestions(result);
+          rememberSuggestions(query, result);
+        }
       } catch {
         if (!cancelled) setSuggestions([]);
       } finally {
         if (!cancelled) setLoading(false);
       }
-    }, 220);
+    }, 140);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
@@ -232,7 +250,6 @@ export function SearchField({
           <X size={15} />
         </IconButton>
       ) : null}
-      {trailing}
       {open && (items.length > 0 || loading) ? (
         <div className="search-popover">
           {heading ? <div className="search-popover-title">{heading}</div> : null}

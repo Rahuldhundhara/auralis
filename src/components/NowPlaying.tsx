@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { ChevronLeft, Download, FolderCheck, Heart, ListMusic, Mic, MicVocal } from 'lucide-react';
+import { ChevronLeft, Download, FolderCheck, Heart, ListMusic, MicVocal } from 'lucide-react';
 import { downloadForTrack, useAppStore } from '../stores/app';
 import { useNavStore } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
@@ -15,7 +15,6 @@ import { QueuePanel } from './QueuePanel';
 export function NowPlaying() {
   const open = useUiStore((state) => state.nowPlayingOpen);
   const setOpen = useUiStore((state) => state.setNowPlayingOpen);
-  const openDialog = useUiStore((state) => state.openDialog);
   const tab = useUiStore((state) => state.nowPlayingTab);
   const setTab = useUiStore((state) => state.setNowPlayingTab);
   const current = usePlayerStore((state) => state.current);
@@ -196,16 +195,6 @@ export function NowPlaying() {
           </div>
         </section>
       </div>
-
-      <button
-        type="button"
-        className="np-identify"
-        onClick={() => openDialog({ type: 'recognition' })}
-        title="Identify a song by singing, humming, or playing it nearby"
-        aria-label="Identify your song"
-      >
-        <Mic size={18} />
-      </button>
     </div>
   );
 }

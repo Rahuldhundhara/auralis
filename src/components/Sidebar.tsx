@@ -2,8 +2,7 @@ import { useEffect, useRef } from 'react';
 import {
   Clock3,
   Compass,
-  Download,
-  Heart,
+  HardDrive,
   Home,
   LibraryBig,
   ListMusic,
@@ -31,7 +30,7 @@ function NavItem({
   active,
   collapsed,
   badge,
-  heart,
+  className = '',
   onClick,
 }: {
   icon: React.ReactNode;
@@ -39,13 +38,13 @@ function NavItem({
   active?: boolean;
   collapsed: boolean;
   badge?: number;
-  heart?: boolean;
+  className?: string;
   onClick: () => void;
 }) {
   return (
     <button
       type="button"
-      className={`sidebar-item ${active ? 'is-active' : ''} ${collapsed ? 'is-collapsed' : ''} ${heart ? 'nav-heart' : ''}`}
+      className={`sidebar-item ${active ? 'is-active' : ''} ${collapsed ? 'is-collapsed' : ''} ${className}`}
       onClick={onClick}
       title={collapsed ? label : undefined}
     >
@@ -64,7 +63,10 @@ const BAR_COUNT = 26;
 
 function SidebarVisualizer() {
   const barsRef = useRef<HTMLDivElement>(null);
-  const live = usePlayerStore((state) => Boolean(state.current && state.playing && !state.loading));
+  const currentId = usePlayerStore((state) => state.current?.id);
+  // Follow the actual play/pause state only. Tying this to `loading` froze the
+  // strip on every song switch while the stream was being prepared.
+  const live = usePlayerStore((state) => Boolean(state.current && state.playing && !state.ended));
 
   useEffect(() => {
     const host = barsRef.current;
@@ -110,13 +112,16 @@ function SidebarVisualizer() {
       const spectrum = getAudioSpectrum();
       const energy = getAudioEnergy();
       const beat = Math.max(0, Math.min(1, (energy - 0.02) / 0.35));
-      const useAnalyser = spectrum && spectrum.length > 0;
-      const beatPulse = useAnalyser ? beat : 0.5 + 0.5 * Math.sin(now * 0.016);
+      // An analyser that exists but has no signal yet (graph just built, or a
+      // silent intro) must not freeze the strip — fall back to a light
+      // playback-state pulse until real frequency data arrives.
+      const useAnalyser = Boolean(spectrum && spectrum.length > 0 && spectrum.some((value) => value > 0));
+      const beatPulse = useAnalyser ? beat : 0.5 + 0.5 * Math.sin(now * 0.012);
 
       for (let i = 0; i < bars.length; i++) {
         const bar = bars[i];
         let target: number;
-        if (useAnalyser) {
+        if (useAnalyser && spectrum) {
           const spectrumDense = spectrum as Uint8Array<ArrayBuffer>;
           const progress = i / Math.max(1, bars.length - 1);
           const shaped = Math.pow(progress * 1.05, 1.15);
@@ -159,7 +164,7 @@ function SidebarVisualizer() {
       window.cancelAnimationFrame(raf);
       reset();
     };
-  }, [live]);
+  }, [live, currentId]);
 
   return (
     <div className="sidebar-visualizer" aria-hidden="true">
@@ -267,21 +272,12 @@ export function Sidebar() {
         <nav className="sidebar-section">
           {!collapsed ? <span className="sidebar-section-title">Collection</span> : null}
           <NavItem
-            icon={<Heart size={18} />}
-            label="Liked Songs"
+            icon={<HardDrive size={18} />}
+            label="Vault Core"
             collapsed={collapsed}
-            active={route.page === 'liked'}
-            badge={library.liked.length}
-            heart
-            onClick={() => navigate({ page: 'liked' })}
-          />
-          <NavItem
-            icon={<Download size={18} />}
-            label="Downloads"
-            collapsed={collapsed}
-            active={route.page === 'downloads'}
-            badge={library.downloads.filter((item) => item.status === 'done').length}
-            onClick={() => navigate({ page: 'downloads' })}
+            active={route.page === 'vault'}
+            className="nav-vault"
+            onClick={() => navigate({ page: 'vault' })}
           />
           <NavItem
             icon={<Clock3 size={18} />}

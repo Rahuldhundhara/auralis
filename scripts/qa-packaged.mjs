@@ -123,9 +123,9 @@ try {
     exists: download?.path ? fs.existsSync(download.path) : false,
     size: download?.path && fs.existsSync(download.path) ? fs.statSync(download.path).size : 0,
   }));
-  await page.locator('.sidebar-item', { hasText: 'Downloads' }).first().click();
+  await page.locator('.sidebar-item', { hasText: 'Vault Core' }).first().click();
   await page.waitForTimeout(1800);
-  await page.screenshot({ path: path.join(shotsDir, 'packaged-downloads.png') });
+  await page.screenshot({ path: path.join(shotsDir, 'packaged-vault-core.png') });
 
   // Moods and podcasts, the two browse shapes touched in the final pass.
   await page.locator('.sidebar-item', { hasText: 'Explore' }).first().click();

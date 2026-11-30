@@ -780,8 +780,8 @@ function DownloadsTab() {
           <span className="setting-static">{formatBytes(total) || '0 B'}</span>
         </SettingRow>
         <div className="settings-inline-actions">
-          <Button variant="outline" size="sm" icon={<Download size={15} />} onClick={() => useNavStore.getState().navigate({ page: 'downloads' })}>
-            Manage downloads
+          <Button variant="outline" size="sm" icon={<Download size={15} />} onClick={() => useNavStore.getState().navigate({ page: 'vault' })}>
+            Open Vault Core
           </Button>
           <Button
             variant="danger"
@@ -970,68 +970,6 @@ function IntegrationsTab() {
           </Button>
         </div>
         <p className="settings-footnote">Discord must be running on this PC. Rich Presence connects locally and never sends your listening data to Auralis.</p>
-      </SettingsCard>
-
-      <SettingsCard
-        title="Song recognition"
-        description="Identify songs by playing them nearby, or by singing and humming the melody. Humming needs an ACRCloud humming project; recorded audio also works without it."
-        icon={<AudioLines size={19} />}
-      >
-        <div className="integration-status">
-          <span
-            className={`status-dot ${
-              settings.recognition.acrcloudHost && settings.recognition.acrcloudAccessKey && settings.recognition.acrcloudAccessSecret
-                ? 'is-online'
-                : ''
-            }`}
-          />
-          <div>
-            <strong>
-              {settings.recognition.acrcloudHost && settings.recognition.acrcloudAccessKey && settings.recognition.acrcloudAccessSecret
-                ? 'Humming recognition enabled'
-                : 'Humming recognition not configured'}
-            </strong>
-            <span>
-              {settings.recognition.acrcloudHost && settings.recognition.acrcloudAccessKey && settings.recognition.acrcloudAccessSecret
-                ? 'Singing and humming are matched with ACRCloud; recorded audio falls back to Shazam.'
-                : 'Without ACRCloud, Identify still recognises music playing nearby using the built-in Shazam fingerprint.'}
-            </span>
-          </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            icon={<ExternalLink size={14} />}
-            onClick={() => void window.auralis.app.openExternal('https://console.acrcloud.com/signup')}
-          >
-            Get keys
-          </Button>
-        </div>
-        <SettingRow label="ACRCloud host" stacked>
-          <TextSetting
-            value={settings.recognition.acrcloudHost}
-            placeholder="identify-eu-west-1.acrcloud.com"
-            onSave={(value) => void update({ recognition: { ...settings.recognition, acrcloudHost: value } })}
-          />
-        </SettingRow>
-        <SettingRow label="Access key" stacked>
-          <TextSetting
-            value={settings.recognition.acrcloudAccessKey}
-            placeholder="ACRCloud access key"
-            onSave={(value) => void update({ recognition: { ...settings.recognition, acrcloudAccessKey: value } })}
-          />
-        </SettingRow>
-        <SettingRow label="Access secret" stacked>
-          <TextSetting
-            type="password"
-            value={settings.recognition.acrcloudAccessSecret}
-            placeholder="ACRCloud access secret"
-            onSave={(value) => void update({ recognition: { ...settings.recognition, acrcloudAccessSecret: value } })}
-          />
-        </SettingRow>
-        <p className="settings-footnote">
-          Create a free ACRCloud project, choose <strong>Humming Recognition</strong> as its type, then paste the host, access key and
-          secret here. Credentials stay on this PC and are only used when you press Identify.
-        </p>
       </SettingsCard>
 
       <SettingsCard title="YouTube Music account" description="Your Google session unlocks likes, playlists and history sync." icon={<CirclePlay size={19} />}>

@@ -25,7 +25,13 @@ export async function transcribeSpeech(audio: ArrayBuffer, mimeType = 'audio/web
   if (audio.byteLength > MAX_AUDIO_BYTES) throw new Error('The voice recording is too large. Try a shorter phrase.');
 
   const form = new FormData();
-  const extension = mimeType.includes('ogg') ? 'ogg' : mimeType.includes('mp4') ? 'm4a' : 'webm';
+  const extension = mimeType.includes('ogg')
+    ? 'ogg'
+    : mimeType.includes('mp4') || mimeType.includes('m4a')
+      ? 'm4a'
+      : mimeType.includes('wav')
+        ? 'wav'
+        : 'webm';
   form.append('file', new Blob([Buffer.from(audio)], { type: mimeType }), `voice-search.${extension}`);
   form.append('model', process.env.AURALIS_SPEECH_MODEL || 'whisper-1');
   form.append('response_format', 'json');

@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { ChevronLeft, ChevronRight, Loader2, Mic, Sliders, UserRound } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Loader2, LogIn, Sliders } from 'lucide-react';
 import { useAppStore } from '../stores/app';
 import { useNavStore } from '../stores/nav';
 import { useUiStore } from '../stores/ui';
-import { initials } from '../lib/format';
-import { Artwork, IconButton } from './primitives';
+import { IconButton } from './primitives';
 import { SearchField } from './SearchField';
 import { NotificationBell } from './NotificationCenter';
 
@@ -16,12 +15,11 @@ export function TopBar() {
   const navigate = useNavStore((state) => state.navigate);
   const session = useAppStore((state) => state.session);
   const login = useAppStore((state) => state.login);
-  const openDialog = useUiStore((state) => state.openDialog);
   const openOnboarding = useUiStore((state) => state.openOnboarding);
   const toast = useUiStore((state) => state.toast);
   const [signingIn, setSigningIn] = useState(false);
 
-  const openAccount = async () => {
+  const openLogin = async () => {
     if (session.hasCookies) {
       navigate({ page: 'settings', tab: 'account' });
       return;
@@ -29,9 +27,7 @@ export function TopBar() {
     if (signingIn) return;
     setSigningIn(true);
     try {
-      const next = await login();
-      // Closing the private Google window without finishing is not an error.
-      if (!next.hasCookies) return;
+      await login();
     } catch (error: any) {
       toast(`Sign in failed: ${error?.message || error}`, 'error');
       navigate({ page: 'settings', tab: 'account' });
@@ -52,22 +48,7 @@ export function TopBar() {
       </div>
 
       <div className="top-search">
-        <SearchField
-          trailing={
-            <button
-              type="button"
-              className="identify-inline"
-              onClick={(event) => {
-                event.stopPropagation();
-                openDialog({ type: 'recognition' });
-              }}
-              title="Identify Playing Song Around You"
-            >
-              <Mic size={15} />
-              <span>Identify</span>
-            </button>
-          }
-        />
+        <SearchField />
       </div>
 
       <div className="top-actions">
@@ -86,28 +67,15 @@ export function TopBar() {
 
         <button
           type="button"
-          className="account-chip"
-          onClick={() => void openAccount()}
-          title={session.hasCookies ? 'Account' : 'Sign in to YouTube Music'}
-          aria-label={session.hasCookies ? 'Account' : 'Sign in to YouTube Music'}
+          className="account-chip login-chip"
+          onClick={() => void openLogin()}
+          title="Login"
+          aria-label="Login"
           aria-busy={signingIn}
           disabled={signingIn}
         >
-          {signingIn ? (
-            <span className="account-avatar account-avatar-fallback">
-              <Loader2 size={15} className="spin" />
-            </span>
-          ) : session.account?.thumbnailUrl ? (
-            <Artwork src={session.account.thumbnailUrl} alt={session.account.name} round className="account-avatar" />
-          ) : (
-            <span className="account-avatar account-avatar-fallback">
-              {session.account ? initials(session.account.name) : <UserRound size={15} />}
-            </span>
-          )}
-          <span className="account-name">
-            {signingIn ? 'Signing in…' : session.account?.name || (session.hasCookies ? 'YouTube Music' : 'Sign in')}
-          </span>
-          {signingIn ? null : <span className="account-pro">PRO</span>}
+          {signingIn ? <Loader2 size={15} className="spin" /> : <LogIn size={15} />}
+          <span className="account-name">{signingIn ? 'Signing in…' : 'Login'}</span>
         </button>
       </div>
     </header>

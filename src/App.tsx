@@ -29,8 +29,8 @@ import { SearchPage } from './pages/Search';
 import { DetailPage } from './pages/Detail';
 import { LibraryPage } from './pages/Library';
 import { LikedPage } from './pages/Liked';
+import { VaultPage } from './pages/Vault';
 import { RecentPage, HistoryPage } from './pages/Recent';
-import { DownloadsPage } from './pages/Downloads';
 import { LocalPlaylistPage } from './pages/LocalPlaylist';
 import { SettingsPage } from './pages/Settings';
 
@@ -114,12 +114,12 @@ function RouteView({ route }: { route: Route }) {
       return <LibraryPage tab={route.tab} />;
     case 'liked':
       return <LikedPage />;
+    case 'vault':
+      return <VaultPage />;
     case 'recent':
       return <RecentPage />;
     case 'history':
       return <HistoryPage />;
-    case 'downloads':
-      return <DownloadsPage />;
     case 'local':
       return <LocalPlaylistPage id={route.id} />;
     case 'settings':
@@ -147,9 +147,9 @@ const KEEP_ALIVE_PAGES = new Set<Route['page']>([
   'podcasts',
   'library',
   'liked',
+  'vault',
   'recent',
   'history',
-  'downloads',
   'settings',
 ]);
 
@@ -210,7 +210,7 @@ export default function App() {
       else if (path === '/library') nav.navigate({ page: 'library' });
       else if (path === '/search') nav.navigate({ page: 'search' });
       else if (path === '/explore') nav.navigate({ page: 'explore' });
-      else if (path === '/downloads') nav.navigate({ page: 'downloads' });
+      else if (path === '/downloads' || path === '/constellations' || path === '/vault') nav.navigate({ page: 'vault' });
       else if (path === '/liked') nav.navigate({ page: 'liked' });
       else if (path === '/recent') nav.navigate({ page: 'recent' });
       else if (path === '/settings') nav.navigate({ page: 'settings' });

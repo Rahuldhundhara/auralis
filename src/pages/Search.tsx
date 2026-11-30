@@ -1,5 +1,21 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Clock3, Play, Search, Sparkles, X } from 'lucide-react';
+import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
+import {
+  ArrowRight,
+  Clock3,
+  Disc3,
+  Flame,
+  Headphones,
+  Heart,
+  LayoutGrid,
+  ListMusic,
+  Music2,
+  Play,
+  Podcast,
+  Search,
+  Sparkles,
+  UserRound,
+  X,
+} from 'lucide-react';
 import type { Card, SearchResults } from '@shared/types';
 import { useAppStore } from '../stores/app';
 import { useNavStore } from '../stores/nav';
@@ -7,12 +23,23 @@ import { toast } from '../stores/ui';
 import { useAsync } from '../lib/useAsync';
 import { openCard, playCard, prefetchTrack } from '../lib/actions';
 import { formatDuration } from '../lib/format';
-import { Artwork, Button, Chips, EmptyState, ErrorPanel, PageSkeleton } from '../components/primitives';
+import { Artwork, Button, EmptyState, ErrorPanel, PageSkeleton } from '../components/primitives';
 import { Shelf } from '../components/MediaCard';
 import { TrackList } from '../components/TrackList';
 import { SearchField } from '../components/SearchField';
 
-const FILTERS = ['All', 'Songs', 'Albums', 'Artists', 'Playlists', 'Podcasts'] as const;
+type SearchIcon = ComponentType<{ size?: number | string; className?: string }>;
+
+/** Order and icons mirror the reference filter row; colours stay on-brand. */
+const FILTER_META: Array<{ label: string; icon: SearchIcon }> = [
+  { label: 'All', icon: LayoutGrid },
+  { label: 'Songs', icon: Music2 },
+  { label: 'Albums', icon: Disc3 },
+  { label: 'Artists', icon: UserRound },
+  { label: 'Playlists', icon: ListMusic },
+  { label: 'Podcasts', icon: Podcast },
+];
+const FILTERS = FILTER_META.map((item) => item.label);
 const FILTER_KEYS: Record<string, string | undefined> = {
   All: undefined,
   Songs: 'songs',
@@ -22,14 +49,46 @@ const FILTER_KEYS: Record<string, string | undefined> = {
   Podcasts: 'podcasts',
 };
 
+const SEARCH_CATEGORIES: Array<{
+  label: string;
+  hint: string;
+  query: string;
+  icon: SearchIcon;
+  tone: string;
+}> = [
+  { label: 'Songs', hint: 'Hits & deep cuts', query: 'trending songs', icon: Music2, tone: 'emerald' },
+  { label: 'Artists', hint: 'Your next favourite', query: 'popular artists', icon: UserRound, tone: 'mint' },
+  { label: 'Albums', hint: 'Full-length listens', query: 'new albums', icon: Disc3, tone: 'forest' },
+  { label: 'Playlists', hint: 'Ready-made moods', query: 'chill playlists', icon: ListMusic, tone: 'lime' },
+  { label: 'Podcasts', hint: 'Stories & shows', query: 'podcasts', icon: Podcast, tone: 'emerald' },
+  { label: 'Lo-fi', hint: 'Study & unwind', query: 'lo-fi beats', icon: Headphones, tone: 'mint' },
+  { label: 'Bollywood', hint: 'Desi hits', query: 'bollywood hits', icon: Flame, tone: 'forest' },
+  { label: 'Romance', hint: 'Feel everything', query: 'romantic songs', icon: Heart, tone: 'lime' },
+];
+
 function TopResult({ card }: { card: Card }) {
   const round = card.type === 'artist';
   const playable = Boolean(card.track) || ['song', 'album', 'playlist', 'episode'].includes(card.type);
   return (
-    <div className="top-result" onClick={() => openCard(card)} role="button" tabIndex={0}>
-      <Artwork src={card.thumbnail} alt={card.title} round={round} className="top-result-art" />
+    <div
+      className="top-result search-spotlight"
+      onClick={() => openCard(card)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          openCard(card);
+        }
+      }}
+      role="button"
+      tabIndex={0}
+    >
+      <span className="search-spotlight-glow" aria-hidden="true" />
+      <Artwork src={card.thumbnail} alt={card.title} round={round} eager className="top-result-art search-spotlight-art" />
       <div className="top-result-text">
-        <span className="eyebrow">Top result</span>
+        <span className="search-spotlight-kicker">
+          <span className="search-spotlight-dot" aria-hidden="true" /> Top result
+        </span>
+        <span className="search-spotlight-type">{card.type}</span>
         <h2>{card.title}</h2>
         <p>{card.subtitle || card.type}</p>
         {card.track?.duration ? <span className="top-result-duration">{formatDuration(card.track.duration)}</span> : null}
@@ -37,7 +96,7 @@ function TopResult({ card }: { card: Card }) {
       {playable ? (
         <button
           type="button"
-          className="top-result-play"
+          className="top-result-play search-spotlight-play"
           aria-label={`Play ${card.title}`}
           onClick={(event) => {
             event.stopPropagation();
@@ -51,6 +110,27 @@ function TopResult({ card }: { card: Card }) {
   );
 }
 
+function SearchPanelHead({
+  icon: Icon,
+  title,
+  count,
+  action,
+}: {
+  icon: SearchIcon;
+  title: string;
+  count?: number;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="search-panel-head">
+      <span className="search-panel-icon"><Icon size={15} /></span>
+      <h2>{title}</h2>
+      {typeof count === 'number' ? <span className="search-panel-count">{count}</span> : null}
+      {action ? <span className="search-panel-action">{action}</span> : null}
+    </div>
+  );
+}
+
 function SearchLanding() {
   const history = useAppStore((state) => state.library.searchHistory);
   const clearSearchHistory = useAppStore((state) => state.clearSearchHistory);
@@ -58,7 +138,7 @@ function SearchLanding() {
   const navigate = useNavStore((state) => state.navigate);
 
   return (
-    <div className="search-landing">
+    <div className="search-landing search-landing-v2">
       <div className="search-landing-hero">
         <span className="eyebrow">
           <Sparkles size={14} /> Search Auralis
@@ -66,8 +146,38 @@ function SearchLanding() {
         <h1>What do you want to hear?</h1>
         <p>Songs, albums, artists, playlists and podcasts from YouTube Music.</p>
         <SearchField large />
-        <p className="search-landing-hint">Use “Identify your song” beside the search bar to name a tune by playing it nearby or singing along.</p>
       </div>
+
+      <section className="search-browse-section">
+        <div className="search-browse-heading">
+          <div>
+            <span className="eyebrow">Browse all</span>
+            <h2>Quick starts</h2>
+          </div>
+          <span className="search-browse-meta">Pick a mood. Keep the vibe.</span>
+        </div>
+        <div className="search-category-grid">
+          {SEARCH_CATEGORIES.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                type="button"
+                key={item.label}
+                className={`search-category-tile tone-${item.tone}`}
+                onClick={() => navigate({ page: 'search', q: item.query })}
+              >
+                <span className="search-category-icon"><Icon size={19} /></span>
+                <span className="search-category-copy">
+                  <strong>{item.label}</strong>
+                  <span>{item.hint}</span>
+                </span>
+                <ArrowRight size={15} className="search-category-arrow" />
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
       {history.length ? (
         <section className="search-history-section">
           <div className="section-heading">
@@ -154,7 +264,23 @@ export function SearchPage({ q, filter: initialFilter }: { q?: string; filter?: 
     };
   }, [data, extra]);
 
-  const topResult = results?.top && results.top.type !== 'video' ? results.top : undefined;
+  // A video-backed song is still a valid playable top result — keep it so the
+  // spotlight is present for every populated search, not just album results.
+  const topResult =
+    results?.top && (results.top.type !== 'video' || results.top.track) ? results.top : undefined;
+  const filterCounts = useMemo<Record<string, number>>(
+    () => ({
+      All: results
+        ? results.songs.length + results.albums.length + results.artists.length + results.playlists.length + results.podcasts.length + results.episodes.length
+        : 0,
+      Songs: results?.songs.length ?? 0,
+      Albums: results?.albums.length ?? 0,
+      Artists: results?.artists.length ?? 0,
+      Playlists: results?.playlists.length ?? 0,
+      Podcasts: results?.podcasts.length ?? 0,
+    }),
+    [results],
+  );
 
   // Resolve the first few likely results while the user is scanning the page.
   // The bridge deduplicates these with the click's resolve call, so the common
@@ -216,13 +342,36 @@ export function SearchPage({ q, filter: initialFilter }: { q?: string; filter?: 
 
   return (
     <div className="page search-page">
-      <header className="page-hero search-hero">
-        <span className="eyebrow">Search results</span>
+      <header className="page-hero search-hero search-results-hero">
+        <span className="eyebrow"><Search size={13} /> Search results</span>
         <h1>{query}</h1>
-        <p>{results ? `${resultCount} ${resultCount === 1 ? 'result' : 'results'}` : 'Searching YouTube Music…'}</p>
+        <p>
+          {results
+            ? `${resultCount} ${resultCount === 1 ? 'result' : 'results'} across YouTube Music`
+            : 'Searching YouTube Music…'}
+        </p>
       </header>
 
-      <Chips items={[...FILTERS]} selected={filter} onSelect={setFilter} />
+      <div className="search-filter-row" role="tablist" aria-label="Search filters">
+        {FILTER_META.map((item) => {
+          const Icon = item.icon;
+          const selected = filter === item.label;
+          return (
+            <button
+              type="button"
+              role="tab"
+              key={item.label}
+              aria-selected={selected}
+              className={`search-filter-pill ${selected ? 'is-selected' : ''}`}
+              onClick={() => setFilter(item.label)}
+            >
+              <span className="search-filter-icon"><Icon size={14} /></span>
+              <span>{item.label}</span>
+              <span className="search-filter-count">{filterCounts[item.label] ?? 0}</span>
+            </button>
+          );
+        })}
+      </div>
 
       {loading && !results ? <PageSkeleton /> : null}
       {error && !results ? <ErrorPanel message={error} retry={reload} /> : null}
@@ -239,14 +388,18 @@ export function SearchPage({ q, filter: initialFilter }: { q?: string; filter?: 
       {results && hasAny ? (
         <div className="search-results">
           {filter === 'All' && topResult ? (
-            <div className="search-top-layout">
+            <div className="search-top-layout search-hero-split">
               <TopResult card={topResult} />
               {results.songs.length ? (
-                <section className="top-songs">
+                <section className="top-songs search-songs-panel">
                   <div className="section-heading">
-                    <h2>Songs</h2>
+                    <div className="search-panel-title">
+                      <span className="search-panel-icon"><Music2 size={14} /></span>
+                      <h2>Songs</h2>
+                      <span className="search-panel-count">{results.songs.length}</span>
+                    </div>
                     <button type="button" className="text-button" onClick={() => setFilter('Songs')}>
-                      Show all
+                      Show all <ArrowRight size={13} />
                     </button>
                   </div>
                   <TrackList tracks={results.songs.slice(0, 5)} showArt showAlbum={false} compact radioOnPlay />
@@ -256,29 +409,82 @@ export function SearchPage({ q, filter: initialFilter }: { q?: string; filter?: 
           ) : null}
 
           {filter === 'Songs' ? (
-            <div className="shelf-list-card">
-              <TrackList tracks={results.songs} showArt showAlbum radioOnPlay />
-            </div>
+            <section className="search-section-panel">
+              <SearchPanelHead icon={Music2} title="Songs" count={results.songs.length} />
+              <div className="shelf-list-card">
+                <TrackList tracks={results.songs} showArt showAlbum radioOnPlay />
+              </div>
+            </section>
           ) : null}
 
           {filter === 'All' || filter === 'Albums' ? (
-            results.albums.length ? <Shelf shelf={{ title: 'Albums', items: results.albums, style: 'grid' }} grid /> : null
+            results.albums.length ? (
+              <section className="search-section-panel">
+                <Shelf
+                  shelf={{
+                    title: 'Albums',
+                    subtitle: `${results.albums.length} results`,
+                    items: results.albums,
+                    style: 'grid',
+                    className: 'search-shelf',
+                  }}
+                  grid
+                />
+              </section>
+            ) : null
           ) : null}
           {filter === 'All' || filter === 'Artists' ? (
-            results.artists.length ? <Shelf shelf={{ title: 'Artists', items: results.artists, style: 'grid' }} grid /> : null
+            results.artists.length ? (
+              <section className="search-section-panel">
+                <Shelf
+                  shelf={{
+                    title: 'Artists',
+                    subtitle: `${results.artists.length} results`,
+                    items: results.artists,
+                    style: 'grid',
+                    className: 'search-shelf',
+                  }}
+                  grid
+                />
+              </section>
+            ) : null
           ) : null}
           {filter === 'All' || filter === 'Playlists' ? (
-            results.playlists.length ? <Shelf shelf={{ title: 'Playlists', items: results.playlists, style: 'grid' }} grid /> : null
+            results.playlists.length ? (
+              <section className="search-section-panel">
+                <Shelf
+                  shelf={{
+                    title: 'Playlists',
+                    subtitle: `${results.playlists.length} results`,
+                    items: results.playlists,
+                    style: 'grid',
+                    className: 'search-shelf',
+                  }}
+                  grid
+                />
+              </section>
+            ) : null
           ) : null}
           {filter === 'All' || filter === 'Podcasts' ? (
-            results.podcasts.length ? <Shelf shelf={{ title: 'Podcasts', items: results.podcasts, style: 'grid' }} grid /> : null
+            results.podcasts.length ? (
+              <section className="search-section-panel">
+                <Shelf
+                  shelf={{
+                    title: 'Podcasts',
+                    subtitle: `${results.podcasts.length} results`,
+                    items: results.podcasts,
+                    style: 'grid',
+                    className: 'search-shelf',
+                  }}
+                  grid
+                />
+              </section>
+            ) : null
           ) : null}
           {filter === 'All' || filter === 'Podcasts' ? (
             results.episodes.length ? (
-              <section className="search-episodes">
-                <div className="section-heading">
-                  <h2>Episodes</h2>
-                </div>
+              <section className="search-episodes search-section-panel">
+                <SearchPanelHead icon={Headphones} title="Episodes" count={results.episodes.length} />
                 <div className="shelf-list-card">
                   <TrackList tracks={results.episodes} showArt showAlbum={false} />
                 </div>
@@ -288,7 +494,7 @@ export function SearchPage({ q, filter: initialFilter }: { q?: string; filter?: 
 
           {data?.continuation || continuation ? (
             <div className="load-more-row">
-              <Button variant="outline" onClick={() => void loadMore()} disabled={loadingMore}>
+              <Button variant="outline" icon={<ArrowRight size={15} />} onClick={() => void loadMore()} disabled={loadingMore}>
                 {loadingMore ? 'Loading…' : 'Load more'}
               </Button>
             </div>

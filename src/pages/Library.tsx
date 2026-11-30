@@ -1,9 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
-  Clock3,
   Disc3,
-  Download,
   Heart,
   History,
   LibraryBig,
@@ -26,15 +24,15 @@ import { useAppStore } from '../stores/app';
 import { useNavStore, type Route } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
 import { confirmDialog, toast, useUiStore } from '../stores/ui';
-import { artistsLine, formatBytes, formatDuration, formatLongDuration, shuffleArray, timeAgo } from '../lib/format';
-import { prefetchTrack, showTrackMenu } from '../lib/actions';
+import { artistsLine, formatDuration, formatLongDuration, shuffleArray } from '../lib/format';
+import { prefetchTrack, showTrackMenu, toggleLikeTrack } from '../lib/actions';
 import { useAsync } from '../lib/useAsync';
 import { withoutVideos } from '../lib/shelves';
 import { Artwork, Button, EmptyState, ErrorPanel, IconButton, PageSkeleton } from '../components/primitives';
 import { MediaCard, ShelfGrid } from '../components/MediaCard';
 import { TrackList } from '../components/TrackList';
 
-type LibraryTab = 'playlists' | 'songs' | 'albums' | 'artists' | 'downloads' | 'youtube';
+type LibraryTab = 'playlists' | 'songs' | 'albums' | 'artists' | 'youtube';
 type ViewMode = 'grid' | 'list';
 
 const TABS: Array<{ id: LibraryTab; label: string; icon: React.ReactNode }> = [
@@ -42,7 +40,6 @@ const TABS: Array<{ id: LibraryTab; label: string; icon: React.ReactNode }> = [
   { id: 'songs', label: 'Liked songs', icon: <Heart size={15} /> },
   { id: 'albums', label: 'Albums', icon: <Disc3 size={15} /> },
   { id: 'artists', label: 'Artists', icon: <UserRound size={15} /> },
-  { id: 'downloads', label: 'Downloads', icon: <Download size={15} /> },
   { id: 'youtube', label: 'YouTube Music', icon: <CirclePlay size={15} /> },
 ];
 
@@ -155,7 +152,6 @@ function LibraryTrackTable({ tracks }: { tracks: Track[] }) {
   const current = usePlayerStore((state) => state.current);
   const playing = usePlayerStore((state) => state.playing);
   const liked = useAppStore((state) => state.library.liked);
-  const toggleLike = useAppStore((state) => state.toggleLike);
   const likedIds = useMemo(() => new Set(liked.map((track) => track.id)), [liked]);
 
   if (!tracks.length) {
@@ -215,7 +211,7 @@ function LibraryTrackTable({ tracks }: { tracks: Track[] }) {
                   aria-label={isLiked ? 'Remove from liked songs' : 'Add to liked songs'}
                   onClick={(event) => {
                     event.stopPropagation();
-                    void toggleLike(track);
+                    void toggleLikeTrack(track);
                   }}
                 >
                   <Heart size={16} fill={isLiked ? 'currentColor' : 'none'} />
@@ -312,16 +308,10 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
   const session = useAppStore((state) => state.session);
   const navigate = useNavStore((state) => state.navigate);
   const openDialog = useUiStore((state) => state.openDialog);
-  const refreshLibrary = useAppStore((state) => state.refreshLibrary);
   const [filter, setFilter] = useState('');
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const polaroidRef = useRef<HTMLDivElement>(null);
 
-  const downloadedTracks = useMemo(
-    () => library.downloads.filter((item) => item.status === 'done').map((item) => item.track),
-    [library.downloads],
-  );
-  const downloadBytes = library.downloads.reduce((sum, item) => sum + (item.size || 0), 0);
   const routeFor = (next: LibraryTab): Route => ({ page: 'library', tab: next });
   const term = filter.trim().toLowerCase();
   const matches = (value?: string) => !term || (value || '').toLowerCase().includes(term);
@@ -332,7 +322,6 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
   const filteredLiked = library.liked.filter(matchesTrack);
   const filteredAlbums = library.savedAlbums.filter((album) => matches(album.title) || matches(album.subtitle));
   const filteredArtists = library.savedArtists.filter((artist) => matches(artist.title) || matches(artist.subtitle));
-  const filteredDownloads = downloadedTracks.filter(matchesTrack);
 
   const shuffleLiked = () => {
     if (!library.liked.length) {
@@ -346,7 +335,7 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
   const heroArtwork =
     playlistCover(heroPlaylist) ||
     library.savedAlbums[0]?.thumbnail ||
-    downloadedTracks[0]?.thumbnail;
+    library.liked.find((track) => track.thumbnail)?.thumbnail;
   const heroTitle = heroPlaylist?.name || 'YOUR MIX';
   const heroCount = library.liked.length;
 
@@ -377,7 +366,6 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
     { id: 'songs' as const, label: 'Liked', count: library.liked.length, color: '#ff6b9d' },
     { id: 'playlists' as const, label: 'Playlists', count: library.playlists.length, color: '#38e58d' },
     { id: 'albums' as const, label: 'Albums', count: library.savedAlbums.length, color: '#38bdf8' },
-    { id: 'downloads' as const, label: 'Downloads', count: downloadedTracks.length, color: '#a78bfa' },
   ];
 
   const headings: Record<LibraryTab, { title: string; subtitle: string }> = {
@@ -390,10 +378,6 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
     },
     albums: { title: 'Albums', subtitle: `${library.savedAlbums.length} albums and releases` },
     artists: { title: 'Artists', subtitle: 'Creators featured in your saved collections.' },
-    downloads: {
-      title: 'Downloads',
-      subtitle: `${downloadedTracks.length} songs ready offline${downloadBytes ? ` · ${formatBytes(downloadBytes)}` : ''}`,
-    },
     youtube: {
       title: 'YouTube Music',
       subtitle: session.account?.name ? `Signed in as ${session.account.name}` : 'Recently played and synced from YouTube Music.',
@@ -422,7 +406,7 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
                 <span>Your</span>
                 <em>Library</em>
               </h1>
-              <p>Saved, downloaded and collected. All of it, in one quiet corner.</p>
+              <p>Saved and collected. All of it, in one quiet corner.</p>
             </div>
             <div className="library-segmented-stats">
               {stats.map((stat) => (
@@ -652,35 +636,6 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
               }
             />
           )
-        ) : null}
-
-        {tab === 'downloads' ? (
-          <div className="library-downloads-content">
-            {filteredDownloads.length ? (
-              <div className="library-table-card">
-                <LibraryTrackTable tracks={filteredDownloads} />
-              </div>
-            ) : term ? (
-              emptyFilter
-            ) : (
-              <EmptyState
-                icon={<Download size={27} />}
-                title="Nothing downloaded yet"
-                message="Download songs from any track menu to listen without a connection."
-                action={
-                  <Button variant="primary" onClick={() => navigate({ page: 'explore' })}>
-                    Find music
-                  </Button>
-                }
-              />
-            )}
-            <p className="library-footnote">
-              Last refreshed {timeAgo(Date.now())}. Downloads are stored in your chosen folder and never leave your PC.
-            </p>
-            <button type="button" className="text-button" onClick={() => void refreshLibrary()}>
-              <Clock3 size={14} /> Refresh library
-            </button>
-          </div>
         ) : null}
 
         {tab === 'youtube' ? <YouTubeLibrary query={filter} /> : null}

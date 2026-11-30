@@ -7,7 +7,7 @@ import { usePlayerStore } from '../stores/player';
 import { toast } from '../stores/ui';
 import { shuffleArray } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
-import { tracksFromPage } from '../lib/actions';
+import { prefetchTrack, tracksFromPage } from '../lib/actions';
 import { withoutVideos } from '../lib/shelves';
 import { Artwork, Button, ErrorPanel, IconButton, PageSkeleton } from '../components/primitives';
 import { taglineForTrack } from '../lib/vibeTagline';
@@ -22,6 +22,7 @@ import {
   fetchTrendingInGenres,
   trackCard,
 } from '../lib/personalized';
+import { fetchTrendingNow } from '../lib/trending';
 
 function uniqueTracks<T extends { id: string }>(tracks: T[]): T[] {
   const seen = new Set<string>();
@@ -231,6 +232,8 @@ function QuickAccess({ recent }: { recent: Track[] }) {
           <div
             key={track.id}
             className="jump-back-card"
+            onPointerEnter={() => prefetchTrack(track)}
+            onPointerDown={() => prefetchTrack(track)}
             onClick={() => usePlayerStore.getState().playQueue(items, index)}
           >
             <Artwork src={track.thumbnail} alt={track.title} className="jump-back-cover" />
@@ -322,6 +325,17 @@ export function HomePage() {
         : Promise.resolve<Track[]>([]),
     [personalization.onboardingCompleted, personalization.preferredGenres],
   );
+  const {
+    data: trendingNow,
+    reload: reloadTrendingNow,
+  } = useAsync(() => fetchTrendingNow(), []);
+
+  // Home stays mounted while navigating. Refresh chart data periodically so the
+  // row keeps following the live charts without remounting or duplicating calls.
+  useEffect(() => {
+    const timer = window.setInterval(() => void reloadTrendingNow(), 5 * 60_000);
+    return () => window.clearInterval(timer);
+  }, [reloadTrendingNow]);
 
   const personalizedLoading = artistsLoading || tasteLoading || similarLoading || recommendedLoading || trendingLoading;
 
@@ -354,6 +368,14 @@ export function HomePage() {
     () => withArtistArt(similarArtistsCards, shelves),
     [similarArtistsCards, shelves],
   );
+  const trendingNowItems = useMemo(() => {
+    const personalizedIds = new Set(
+      [...(tasteTracks || []), ...(recommendedTracks || []), ...(trendingTracks || [])].map((track) => track.id),
+    );
+    return (trendingNow?.tracks || [])
+      .filter((track) => !personalizedIds.has(track.id))
+      .map((track) => trackCard(track, "What's HOT!"));
+  }, [trendingNow, tasteTracks, recommendedTracks, trendingTracks]);
 
   if (loading && !data) return <PageSkeleton />;
   if (error && !data) return <ErrorPanel message={error} retry={reload} />;
@@ -388,6 +410,20 @@ export function HomePage() {
                   title: t('home.yourFavouriteArtists'),
                   items: favoriteArtistItems,
                   style: 'grid',
+                }}
+              />
+            ) : null}
+            {trendingNowItems.length ? (
+              <Shelf
+                shelf={{
+                  title: t('home.trendingNow'),
+                  subtitle: 'Live charts • Worldwide + India',
+                  items: trendingNowItems,
+                  style: 'carousel',
+                  endpoint: trendingNow?.endpoint,
+                  allowVideoTracks: true,
+                  className: 'trending-shelf',
+                  seeAllLabel: 'See All',
                 }}
               />
             ) : null}
