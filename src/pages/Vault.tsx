@@ -20,129 +20,6 @@ import { formatBytes, formatDate, formatDuration, shuffleArray } from '../lib/fo
 import { trackLikeDownloadItems } from '../lib/actions';
 import { Artwork, Button, EmptyState, IconButton } from '../components/primitives';
 
-function VaultSidePattern() {
-  return (
-    <svg className="vault-side-pattern" viewBox="0 0 940 520" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <defs>
-        <linearGradient id="vault-pattern-fill" x1="0" y1="1" x2="1" y2="0">
-          <stop offset="0%" stopColor="#2ee39a" stopOpacity="0.02" />
-          <stop offset="46%" stopColor="#2ee39a" stopOpacity="0.1" />
-          <stop offset="100%" stopColor="#2ee39a" stopOpacity="0.02" />
-        </linearGradient>
-        <linearGradient id="vault-pattern-stroke" x1="0" y1="1" x2="1" y2="0">
-          <stop offset="0%" stopColor="#2ee39a" stopOpacity="0.05" />
-          <stop offset="52%" stopColor="#5cf0ad" stopOpacity="0.7" />
-          <stop offset="100%" stopColor="#2ee39a" stopOpacity="0.12" />
-        </linearGradient>
-      </defs>
-
-      <path
-        className="sweep-fill"
-        d="M-60 520 C 180 510, 330 320, 620 196 C 780 130, 900 110, 980 60 L980 520 Z"
-      />
-      <path
-        className="sweep-line line-one"
-        d="M-60 520 C 180 510, 330 320, 620 196 C 780 130, 900 110, 980 60"
-      />
-      <path
-        className="sweep-line line-two"
-        d="M40 540 C 280 500, 420 280, 720 220 C 840 196, 925 200, 980 176"
-      />
-      <path
-        className="sweep-fill sweep-fill-lower"
-        d="M120 545 C 360 500, 520 350, 820 300 C 900 288, 950 300, 980 290 L980 520 Z"
-      />
-      <path
-        className="sweep-line line-three"
-        d="M260 545 C 500 500, 660 415, 980 430"
-      />
-      <path
-        className="sparkle"
-        d="M650 208 L654 220 L666 224 L654 228 L650 240 L646 228 L634 224 L646 220 Z"
-      />
-    </svg>
-  );
-}
-
-function VaultFolderArt() {
-  return (
-    <svg className="vault-folder-art" viewBox="0 0 420 300" aria-hidden="true">
-      <defs>
-        <linearGradient id="vault-folder-face" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#123a2a" />
-          <stop offset="55%" stopColor="#0b241a" />
-          <stop offset="100%" stopColor="#07140f" />
-        </linearGradient>
-        <linearGradient id="vault-folder-edge" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#6ff2bd" stopOpacity="0.75" />
-          <stop offset="100%" stopColor="#1a8d5e" stopOpacity="0.3" />
-        </linearGradient>
-        <linearGradient id="vault-note-fill" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor="#8bffcd" stopOpacity="0.95" />
-          <stop offset="100%" stopColor="#23a86f" stopOpacity="0.55" />
-        </linearGradient>
-        <radialGradient id="vault-folder-halo">
-          <stop offset="0%" stopColor="#2ee39a" stopOpacity="0.28" />
-          <stop offset="62%" stopColor="#2ee39a" stopOpacity="0.08" />
-          <stop offset="100%" stopColor="#2ee39a" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-
-      <circle className="vault-folder-halo" cx="206" cy="196" r="112" fill="url(#vault-folder-halo)" />
-
-      <ellipse
-        className="vault-folder-orbit"
-        cx="232"
-        cy="182"
-        rx="152"
-        ry="56"
-        fill="none"
-        stroke="url(#vault-folder-edge)"
-        strokeWidth="1.2"
-        transform="rotate(-12 232 182)"
-      />
-
-      <g className="vault-folder-stack" transform="rotate(-6 206 190)">
-        <path
-          className="vault-folder-back"
-          d="M112 108 L182 108 L202 126 L348 126 Q364 126 366 142 L352 226 Q349 242 332 242 L130 242 Q114 242 111 226 L98 142 Q96 126 112 126 Z"
-          fill="#0a2419"
-          stroke="url(#vault-folder-edge)"
-          strokeOpacity="0.45"
-          strokeWidth="1.2"
-        />
-
-        <g className="vault-folder-body">
-          <path
-            d="M86 122 L156 122 L176 140 L322 140 Q338 140 340 156 L326 240 Q323 256 306 256 L104 256 Q88 256 85 240 L72 156 Q70 140 86 140 Z"
-            fill="url(#vault-folder-face)"
-            stroke="url(#vault-folder-edge)"
-            strokeWidth="1.6"
-          />
-          <path
-            d="M86 142 L326 142 Q338 142 340 156 L326 240 Q323 255 306 255 L104 255 Q88 255 85 240 L72 156 Q70 142 86 142 Z"
-            fill="rgba(46, 227, 154, 0.09)"
-          />
-        </g>
-
-        <circle className="vault-arrow-glow" cx="206" cy="198" r="52" fill="url(#vault-folder-halo)" />
-
-        <g className="vault-folder-arrow">
-          <path d="M206 172 L206 224" />
-          <path d="M185 203 L206 224 L227 203" />
-        </g>
-      </g>
-
-      <g className="vault-note vault-note-top" transform="translate(316 38) scale(1.25)">
-        <path d="M8 2 V22 A5 5 0 1 1 5 17 V6 L20 2 V18 A5 5 0 1 1 17 13 V0 Z" fill="url(#vault-note-fill)" />
-      </g>
-      <g className="vault-note vault-note-bottom" transform="translate(340 210) scale(1.15)">
-        <path d="M6 2 V19 A5 5 0 1 1 3 15 V5 L17 1 V16 A5 5 0 1 1 14 12 V-1 Z" fill="url(#vault-note-fill)" />
-      </g>
-    </svg>
-  );
-}
-
 function fileName(path: string): string {
   return path.split(/[\\/]/).pop() || path;
 }
@@ -279,8 +156,6 @@ export function VaultPage() {
   return (
     <div className="page downloads-page vault-page">
       <header className="vault-header">
-        <VaultSidePattern />
-        <VaultFolderArt />
         <div className="vault-header-content">
           <span className="vault-eyebrow">YOUR OFFLINE MUSIC</span>
           <h1 className="vault-title">
