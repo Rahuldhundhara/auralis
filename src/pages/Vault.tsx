@@ -1,18 +1,14 @@
 import { useMemo } from 'react';
 import {
   AlertCircle,
-  Database,
   Download,
   FolderOpen,
   MoreHorizontal,
-  Music2,
   Pause,
   Play,
   RefreshCw,
   Shuffle,
   Trash2,
-  TrendingUp,
-  UsersRound,
   X,
 } from 'lucide-react';
 import type { DownloadItem } from '@shared/types';
@@ -24,20 +20,61 @@ import { formatBytes, formatDate, formatDuration, shuffleArray } from '../lib/fo
 import { trackLikeDownloadItems } from '../lib/actions';
 import { Artwork, Button, EmptyState, IconButton } from '../components/primitives';
 
-function VaultWaves() {
+function VaultFolderArt() {
   return (
-    <svg className="vault-waves" viewBox="0 0 940 520" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <svg className="vault-folder-art" viewBox="0 0 420 300" aria-hidden="true">
       <defs>
-        <linearGradient id="vault-wave-stroke" x1="0" y1="1" x2="1" y2="0">
-          <stop offset="0%" stopColor="#2ee39a" stopOpacity="0.05" />
-          <stop offset="55%" stopColor="#3ff0ad" stopOpacity="0.42" />
-          <stop offset="100%" stopColor="#2ee39a" stopOpacity="0.08" />
+        <linearGradient id="vault-folder-face" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#123a2a" />
+          <stop offset="55%" stopColor="#0b241a" />
+          <stop offset="100%" stopColor="#07140f" />
+        </linearGradient>
+        <linearGradient id="vault-folder-edge" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#6ff2bd" stopOpacity="0.75" />
+          <stop offset="100%" stopColor="#1a8d5e" stopOpacity="0.3" />
+        </linearGradient>
+        <linearGradient id="vault-note-fill" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stopColor="#8bffcd" stopOpacity="0.95" />
+          <stop offset="100%" stopColor="#23a86f" stopOpacity="0.55" />
         </linearGradient>
       </defs>
-      <path d="M-40 520 C 200 510, 330 280, 610 190 C 780 135, 890 125, 980 90" />
-      <path d="M40 540 C 280 500, 420 280, 700 220 C 830 194, 920 200, 980 178" />
-      <path d="M120 545 C 360 500, 520 340, 820 300 C 900 290, 950 300, 980 290" />
-      <path d="M260 545 C 500 500, 650 410, 980 430" />
+
+      <ellipse
+        className="vault-folder-orbit"
+        cx="232"
+        cy="182"
+        rx="152"
+        ry="56"
+        fill="none"
+        stroke="url(#vault-folder-edge)"
+        strokeWidth="1.2"
+        transform="rotate(-12 232 182)"
+      />
+
+      <g className="vault-folder-body">
+        <path
+          d="M86 122 L156 122 L176 140 L322 140 Q338 140 340 156 L326 240 Q323 256 306 256 L104 256 Q88 256 85 240 L72 156 Q70 140 86 140 Z"
+          fill="url(#vault-folder-face)"
+          stroke="url(#vault-folder-edge)"
+          strokeWidth="1.5"
+        />
+        <path
+          d="M86 142 L326 142 Q338 142 340 156 L326 240 Q323 255 306 255 L104 255 Q88 255 85 240 L72 156 Q70 142 86 142 Z"
+          fill="rgba(46, 227, 154, 0.06)"
+        />
+      </g>
+
+      <g className="vault-folder-arrow">
+        <path d="M206 172 L206 224" />
+        <path d="M185 203 L206 224 L227 203" />
+      </g>
+
+      <g className="vault-note vault-note-top" transform="translate(322 52)">
+        <path d="M8 2 V22 A5 5 0 1 1 5 17 V6 L20 2 V18 A5 5 0 1 1 17 13 V0 Z" fill="url(#vault-note-fill)" />
+      </g>
+      <g className="vault-note vault-note-bottom" transform="translate(344 214)">
+        <path d="M6 2 V19 A5 5 0 1 1 3 15 V5 L17 1 V16 A5 5 0 1 1 14 12 V-1 Z" fill="url(#vault-note-fill)" />
+      </g>
     </svg>
   );
 }
@@ -65,11 +102,6 @@ export function VaultPage() {
   const openMenu = useUiStore((state) => state.openMenu);
 
   const done = useMemo(() => downloads.filter((item) => item.status === 'done'), [downloads]);
-  const active = useMemo(
-    () => downloads.filter((item) => item.status === 'downloading' || item.status === 'queued' || item.status === 'paused'),
-    [downloads],
-  );
-  const totalBytes = done.reduce((sum, item) => sum + (item.size || 0), 0);
   const folder = appInfo?.downloadsDir || '';
   // Only the downloaded library is listed below the header.
   const visible = done;
@@ -183,42 +215,13 @@ export function VaultPage() {
   return (
     <div className="page downloads-page vault-page">
       <header className="vault-header">
-        <VaultWaves />
+        <VaultFolderArt />
         <div className="vault-header-content">
-          <span className="vault-eyebrow">
-            <UsersRound size={13} /> OFFLINE LISTENING
-          </span>
-          <h1 className="vault-title">Downloads</h1>
-          <p className="vault-subtitle">Your downloaded songs, always with you.</p>
-          <div className="vault-stats">
-            <div className="vault-stat">
-              <span className="vault-stat-icon">
-                <Music2 size={19} />
-              </span>
-              <div>
-                <strong>{done.length}</strong>
-                <span>Songs downloaded</span>
-              </div>
-            </div>
-            <div className="vault-stat">
-              <span className="vault-stat-icon">
-                <Database size={19} />
-              </span>
-              <div>
-                <strong>{formatBytes(totalBytes) || '0 B'}</strong>
-                <span>On disk</span>
-              </div>
-            </div>
-            <div className="vault-stat">
-              <span className="vault-stat-icon">
-                <TrendingUp size={19} />
-              </span>
-              <div>
-                <strong>{active.length}</strong>
-                <span>In progress</span>
-              </div>
-            </div>
-          </div>
+          <span className="vault-eyebrow">YOUR OFFLINE MUSIC</span>
+          <h1 className="vault-title">
+            Download<span>s</span>
+          </h1>
+          <p className="vault-subtitle">Your downloaded songs, ready to play anytime.</p>
           <div className="vault-actions">
             <Button
               variant="primary"
