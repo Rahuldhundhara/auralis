@@ -38,6 +38,12 @@ import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
 import android.widget.Toast;
 
+import com.google.android.gms.auth.api.signin.GoogleSignIn;
+import com.google.android.gms.auth.api.signin.GoogleSignInAccount;
+import com.google.android.gms.auth.api.signin.GoogleSignInClient;
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions;
+import com.google.android.gms.common.api.ApiException;
+
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
@@ -58,6 +64,9 @@ import java.util.Locale;
 public class MainActivity extends AppCompatActivity {
     private static final String TAG = "AuralisMain";
     private static final String LOCAL_HOST = "127.0.0.1";
+    /** Firebase Web client ID used to exchange a Google ID token for Firebase Auth. */
+    private static final String GOOGLE_WEB_CLIENT_ID =
+            "883821121712-6fi80lm7tti5l22hjsl8s3qjjg71djcd.apps.googleusercontent.com";
 
     private WebView webView;
     private FrameLayout root;
@@ -66,6 +75,8 @@ public class MainActivity extends AppCompatActivity {
     private PermissionRequest pendingPermissionRequest;
     private ActivityResultLauncher<Intent> filePicker;
     private ActivityResultLauncher<Intent> loginLauncher;
+    private ActivityResultLauncher<Intent> googleLauncher;
+    private GoogleSignInClient googleSignInClient;
     private ActivityResultLauncher<String> microphonePermission;
     private BroadcastReceiver mediaReceiver;
     private BroadcastReceiver audioOutputReceiver;
@@ -122,6 +133,11 @@ public class MainActivity extends AppCompatActivity {
         this.root = root;
 
         registerLaunchers();
+        GoogleSignInOptions googleOptions = new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                .requestIdToken(GOOGLE_WEB_CLIENT_ID)
+                .requestEmail()
+                .build();
+        googleSignInClient = GoogleSignIn.getClient(this, googleOptions);
         registerMediaReceiver();
         registerAudioOutputWatchers();
         webView.loadUrl(server.origin() + "/index.html");
@@ -234,6 +250,20 @@ public class MainActivity extends AppCompatActivity {
             String cookie = result.getResultCode() == Activity.RESULT_OK && result.getData() != null
                     ? result.getData().getStringExtra(LoginActivity.EXTRA_COOKIE) : "";
             dispatchLoginResult(cookie == null ? "" : cookie);
+        });
+
+        googleLauncher = registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
+            String token = "";
+            if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
+                try {
+                    GoogleSignInAccount account = GoogleSignIn.getSignedInAccountFromIntent(result.getData())
+                            .getResult(ApiException.class);
+                    if (account != null && account.getIdToken() != null) token = account.getIdToken();
+                } catch (ApiException error) {
+                    Log.w(TAG, "Google sign-in failed", error);
+                }
+            }
+            dispatchGoogleToken(token);
         });
 
         microphonePermission = registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
@@ -628,6 +658,13 @@ public class MainActivity extends AppCompatActivity {
         return "*/*";
     }
 
+    private void dispatchGoogleToken(String token) {
+        if (webView == null) return;
+        String script = "window.__auralisGoogleToken && window.__auralisGoogleToken("
+                + JSONObject.quote(token == null ? "" : token) + ");";
+        webView.evaluateJavascript(script, null);
+    }
+
     private void dispatchLoginResult(String cookie) {
         if (webView == null) return;
         try {
@@ -749,6 +786,17 @@ public class MainActivity extends AppCompatActivity {
                 Log.w(TAG, "firebaseConfig failed", error);
                 return "";
             }
+        }
+
+        @android.webkit.JavascriptInterface
+        public void googleSignIn() {
+            runOnUiThread(() -> {
+                if (googleSignInClient == null || googleLauncher == null) {
+                    dispatchGoogleToken("");
+                    return;
+                }
+                googleLauncher.launch(googleSignInClient.getSignInIntent());
+            });
         }
 
         @android.webkit.JavascriptInterface

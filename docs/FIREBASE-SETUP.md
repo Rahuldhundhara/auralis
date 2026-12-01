@@ -100,9 +100,25 @@ verified by Google. The session is kept by Firebase Auth in local WebView
 storage, so the app opens directly to Home after a restart. Logging out is in
 **Settings → Account → Your Auralis account → Log out**.
 
-For Google sign-in to work inside the WebView, the app allows the Firebase
-Auth OAuth redirects to stay in the WebView and the renderer CSP permits
-`apis.google.com` / `accounts.google.com`. Do not remove those entries.
+For Google sign-in the app uses the **native Android account picker** on a
+phone (Google Sign-In SDK): the user picks one of the accounts already signed
+in on the device or adds a new one, the ID token is exchanged for a Firebase
+credential in the renderer, and the same Firestore `users/{uid}` document is
+used. On devices without Google Play services it falls back to the web flow.
+
+Required Firebase console setup (already done):
+
+- Android apps registered: `com.auralis.music` (release) and
+  `com.auralis.music.debug` (debug)
+- SHA-1 fingerprints added to both:
+  - release `28:fa:52:4f:ca:7e:e5:66:28:d2:55:1e:e4:9b:d3:45:93:1e:3b:50`
+  - debug `0f:7b:38:c4:84:1b:1f:78:44:8c:22:16:48:a0:8d:23:c6:6e:8d:2a`
+- Web client ID used for the ID-token exchange:
+  `883821121712-6fi80lm7tti5l22hjsl8s3qjjg71djcd.apps.googleusercontent.com`
+
+The WebView also allows the Firebase Auth OAuth redirects and the renderer CSP
+permits `apis.google.com` / `accounts.google.com` for the fallback. Do not
+remove those entries.
 
 ## 4. Screens
 

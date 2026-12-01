@@ -15,6 +15,7 @@ import type {
 export interface AndroidNativeBridge {
   downloadsDir(): string;
   firebaseConfig(): string;
+  googleSignIn(): void;
   appInfo(): string;
   openExternalUrl(url: string): void;
   openFile(path: string): void;

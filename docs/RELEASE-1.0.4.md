@@ -20,6 +20,10 @@ polish pass that shipped in the published artifacts.
 - Signup saves `name`, `email`, `uid` and `createdAt` in the Firestore
   `users/{uid}` collection. Session persistence means the app opens straight
   to Home on later launches; logout is in Settings → Account.
+- Google sign-in uses the **native Android account picker** on phones (choose
+  an already signed-in account or add a new one); devices without Google Play
+  services fall back to the web flow. Debug and release SHA-1 fingerprints and
+  both Android packages are registered in Firebase.
 - Validation covers email format, 6-character minimum password and matching
   confirmation, with errors shown in the compact toast.
 - Firebase Console + `google-services.json` setup is documented in
@@ -352,8 +356,8 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `Auralis-1.0.4-android.apk` | 105420664 | `91B4DB4A6FA1B92D30DA8A7F480EF0AD3A8C62481D2EA5D2707A42430D8DBB8E` |
-| `Auralis-1.0.4-android.aab` | 104998770 | `7A21A2223B8EE46425981E6849900069E57FB3411E317C32C177B5A3749D3630` |
+| `Auralis-1.0.4-android.apk` | 105968100 | `88B988630ED7A0E3994EFF99574358D788551A396326EA7B0B32AF9119B0ED22` |
+| `Auralis-1.0.4-android.aab` | 105463628 | `0ED9211BAD6B2AAC45322290822AF87FC2AC1D94E02DCBFBCDAC2E5E53B4941F` |
 
 The APK is signed with the existing Auralis release key
 (certificate SHA-256 `5ce12bd4bc70bca6e7f1bf455b597ddebd1da7499c079dde354b02765264b875`)

@@ -7,6 +7,7 @@ import {
   onAuthStateChanged,
   sendPasswordResetEmail,
   setPersistence,
+  signInWithCredential,
   signInWithEmailAndPassword,
   signInWithPopup,
   signInWithRedirect,
@@ -130,6 +131,47 @@ export async function signInWithGoogle(): Promise<AuralisUser | null> {
     }
     throw error;
   }
+}
+
+let googleTokenHandler: ((token: string) => void) | null = null;
+
+/**
+ * Android-only: open the phone's native Google account picker, then exchange
+ * the returned ID token for a Firebase credential. Returns null when the
+ * bridge is unavailable so callers can fall back to the web flow.
+ */
+export async function signInWithGoogleNative(): Promise<AuralisUser | null> {
+  const bridge = nativeBridge();
+  if (!bridge?.googleSignIn) return null;
+  (window as unknown as { __auralisGoogleToken?: (token: string) => void }).__auralisGoogleToken = (token) => {
+    const handler = googleTokenHandler;
+    googleTokenHandler = null;
+    handler?.(token || '');
+  };
+  return new Promise<AuralisUser>((resolve, reject) => {
+    googleTokenHandler = async (token) => {
+      if (!token) {
+        reject(new Error('Google sign-in was cancelled.'));
+        return;
+      }
+      try {
+        const credential = await signInWithCredential(
+          getFirebase().auth,
+          GoogleAuthProvider.credential(token),
+        );
+        await ensureUserDoc(credential.user);
+        resolve(mapUser(credential.user)!);
+      } catch (error) {
+        reject(error);
+      }
+    };
+    try {
+      bridge.googleSignIn();
+    } catch (error) {
+      googleTokenHandler = null;
+      reject(error);
+    }
+  });
 }
 
 /** Resolve a Google redirect after the WebView returns to the app. */

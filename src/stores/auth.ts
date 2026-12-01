@@ -4,6 +4,7 @@ import {
   resumeRedirect,
   signInWithEmail,
   signInWithGoogle,
+  signInWithGoogleNative,
   signOutFirebase,
   signUpWithEmail,
   sendReset,
@@ -109,7 +110,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   google: async () => {
     try {
-      const user = await signInWithGoogle();
+      const native = await signInWithGoogleNative().catch(() => null);
+      const user = native || (await signInWithGoogle());
       if (user) {
         set({ status: user.verified ? 'signedIn' : 'unverified', user });
         toast(`Signed in as ${user.name}.`, 'success');
