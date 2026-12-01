@@ -3,6 +3,7 @@ import { Pause, Play, Radio, Sparkles } from 'lucide-react';
 import type { Card, Shelf as ShelfType, Track } from '@shared/types';
 import { useAppStore } from '../stores/app';
 import { useCloudStore } from '../stores/cloud';
+import { fetchBanners, fetchHomeSections, resolveSongIds, type BannerDoc, type HomeSectionDoc } from '../lib/appConfig';
 import { useNavStore } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
 import { toast } from '../stores/ui';
@@ -179,6 +180,71 @@ function DynamicHero({ tracks }: { tracks: Track[] }) {
 }
 
 /* ------------------------------------------------------------------ */
+function FirebaseBanners() {
+  const [banners, setBanners] = useState<BannerDoc[]>([]);
+
+  useEffect(() => {
+    let alive = true;
+    void fetchBanners().then((items) => {
+      if (alive) setBanners(items);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  if (!banners.length) return null;
+
+  const open = async (banner: BannerDoc) => {
+    if (!banner.actionSongId) return;
+    const tracks = await resolveSongIds([banner.actionSongId]);
+    if (tracks[0]) usePlayerStore.getState().playTrack(tracks[0]);
+    else toast('That song is not available right now.', 'info');
+  };
+
+  return (
+    <div className="home-banner-strip">
+      {banners.map((banner) => (
+        <button
+          type="button"
+          key={banner.id}
+          className="home-banner"
+          style={{ backgroundImage: `linear-gradient(90deg, rgba(4,10,7,0.9), rgba(4,10,7,0.25)), url("${banner.imageUrl}")` }}
+          onClick={() => void open(banner)}
+        >
+          <span>{banner.title}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ServerSections() {
+  const [sections, setSections] = useState<Array<{ section: HomeSectionDoc; tracks: Track[] }>>([]);
+
+  useEffect(() => {
+    let alive = true;
+    void fetchHomeSections().then(async (items) => {
+      const resolved = await Promise.all(
+        items.map(async (section) => ({ section, tracks: await resolveSongIds(section.songIds || []) })),
+      );
+      if (alive) setSections(resolved.filter((item) => item.tracks.length));
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  if (!sections.length) return null;
+  return (
+    <>
+      {sections.map(({ section, tracks }) => (
+        <TrackShelf key={section.id} title={section.title} tracks={tracks} />
+      ))}
+    </>
+  );
+}
+
 /* Jump back in grid                                                   */
 /* ------------------------------------------------------------------ */
 
@@ -399,7 +465,9 @@ export function HomePage() {
 
   return (
     <div className="page home-page">
+      <FirebaseBanners />
       <DynamicHero tracks={tracks.length ? tracks : recent} />
+      <ServerSections />
 
       <QuickAccess recent={quickRecent} />
 
