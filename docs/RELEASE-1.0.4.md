@@ -14,6 +14,9 @@ polish pass that shipped in the published artifacts.
 
 ### Private account (Firebase, free Spark plan)
 
+- Launch opens a **brand landing screen** (logo, tag lines, Log in / Create
+  account / Continue with Google). A successful sign-in plays a brief
+  **"Welcome back"** animation before Home appears.
 - A **Splash → Login/Signup → Home** gate now opens the app. Email/password and
   Google sign-in are backed by the project's own Firebase Auth; no YouTube
   dependency for the app account.
@@ -24,6 +27,9 @@ polish pass that shipped in the published artifacts.
   an already signed-in account or add a new one); devices without Google Play
   services fall back to the web flow. Debug and release SHA-1 fingerprints and
   both Android packages are registered in Firebase.
+- **Edit profile** in Settings → Account lets the user change name, add a
+  photo (compressed in-app), date of birth and gender. All four fields are
+  written to `users/{uid}` in Firestore and read back with a real-time listener.
 - Validation covers email format, 6-character minimum password and matching
   confirmation, with errors shown in the compact toast.
 - Firebase Console + `google-services.json` setup is documented in
@@ -356,8 +362,8 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `Auralis-1.0.4-android.apk` | 105968100 | `88B988630ED7A0E3994EFF99574358D788551A396326EA7B0B32AF9119B0ED22` |
-| `Auralis-1.0.4-android.aab` | 105463628 | `0ED9211BAD6B2AAC45322290822AF87FC2AC1D94E02DCBFBCDAC2E5E53B4941F` |
+| `Auralis-1.0.4-android.apk` | 105970140 | `7B73BB5ED217FEBE89ADB593389FD0A748E92A40F5B52A160CA4CCE35B2EDC73` |
+| `Auralis-1.0.4-android.aab` | 105465675 | `4DE2F2747663B180E42C922E46D01129C3C270037FAC4CE63E3CB1A813DA9166` |
 
 The APK is signed with the existing Auralis release key
 (certificate SHA-256 `5ce12bd4bc70bca6e7f1bf455b597ddebd1da7499c079dde354b02765264b875`)
@@ -391,3 +397,4 @@ and `aapt` reports `versionCode=10004`, `versionName=1.0.4`,
 22. [Compact bottom-centre toast](screenshots/1.0.4-23-toast.png)
 23. [Login screen](screenshots/1.0.4-24-login.png)
 24. [Signup screen](screenshots/1.0.4-25-signup.png)
+25. [Launch landing screen](screenshots/1.0.4-26-landing.png)

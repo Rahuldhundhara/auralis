@@ -20,7 +20,7 @@ function GoogleMark() {
   );
 }
 
-export function AuthPage() {
+export function AuthPage({ initialMode = 'login', onBack }: { initialMode?: Mode; onBack?: () => void }) {
   const login = useAuthStore((state) => state.login);
   const signup = useAuthStore((state) => state.signup);
   const google = useAuthStore((state) => state.google);
@@ -30,7 +30,7 @@ export function AuthPage() {
   const resend = useAuthStore((state) => state.resend);
   const checkVerification = useAuthStore((state) => state.checkVerification);
   const logout = useAuthStore((state) => state.logout);
-  const [mode, setMode] = useState<Mode>('login');
+  const [mode, setMode] = useState<Mode>(initialMode);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -143,7 +143,12 @@ export function AuthPage() {
         </div>
 
         <div className="auth-heading">
-          {mode !== 'login' ? (
+          {onBack ? (
+            <button type="button" className="auth-back" onClick={onBack} aria-label="Back">
+              <ArrowLeft size={16} />
+            </button>
+          ) : null}
+          {mode !== 'login' && !onBack ? (
             <button type="button" className="auth-back" onClick={() => setMode('login')} aria-label="Back to sign in">
               <ArrowLeft size={16} />
             </button>

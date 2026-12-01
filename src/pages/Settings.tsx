@@ -1084,6 +1084,9 @@ function AccountTab() {
             <p>{authUser?.email || 'No email on this account'}</p>
           </div>
           <div className="account-card-actions">
+            <Button variant="outline" size="sm" icon={<UserRound size={15} />} onClick={() => openDialog({ type: 'edit-profile' })}>
+              Edit profile
+            </Button>
             <Button variant="ghost" size="sm" icon={<LogOut size={15} />} onClick={logoutAuralis}>
               Log out
             </Button>

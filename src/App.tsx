@@ -23,6 +23,8 @@ import { PlayerBar } from './components/PlayerBar';
 import { QueuePanel } from './components/QueuePanel';
 import { NowPlaying } from './components/NowPlaying';
 import { AuthPage } from './components/AuthPage';
+import { AuthLanding } from './components/AuthLanding';
+import { WelcomeOverlay } from './components/WelcomeOverlay';
 import { useAuthStore } from './stores/auth';
 import { startCloudSync, stopCloudSync } from './lib/sync';
 import { DialogHost } from './components/Dialogs';
@@ -180,6 +182,7 @@ export default function App() {
   const key = routeKey(route);
   const onboardingComplete = useAppStore((state) => state.settings.onboardingComplete);
   const authStatus = useAuthStore((state) => state.status);
+  const [authScreen, setAuthScreen] = useState<'landing' | 'login' | 'signup' | 'forgot'>('landing');
   const gate: 'taste' | null =
     authStatus === 'signedIn' && isAndroidShell && ready && !onboardingComplete ? 'taste' : null;
   const gateRef = useRef(false);
@@ -308,7 +311,24 @@ export default function App() {
     );
   }
 
-  if (authStatus === 'signedOut' || authStatus === 'unverified') {
+  if (authStatus === 'signedOut') {
+    return (
+      <div className="app-shell is-onboarding">
+        {authScreen === 'landing' ? (
+          <AuthLanding
+            onLogin={() => setAuthScreen('login')}
+            onSignup={() => setAuthScreen('signup')}
+            onGoogle={() => void useAuthStore.getState().google()}
+          />
+        ) : (
+          <AuthPage key={authScreen} initialMode={authScreen} onBack={() => setAuthScreen('landing')} />
+        )}
+        <Toasts />
+      </div>
+    );
+  }
+
+  if (authStatus === 'unverified') {
     return (
       <div className="app-shell is-onboarding">
         <AuthPage />
@@ -360,6 +380,7 @@ export default function App() {
           <NowPlaying />
         </>
       ) : null}
+      <WelcomeOverlay />
       <DialogHost />
       <Toasts />
       <ContextMenu />

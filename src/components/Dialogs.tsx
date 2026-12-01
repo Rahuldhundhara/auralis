@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 import type { Card, RecognizeResult } from '@shared/types';
 import { useAppStore } from '../stores/app';
+import { useAuthStore } from '../stores/auth';
 import { useNavStore } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
 import { useUiStore, type DialogState } from '../stores/ui';
@@ -140,6 +141,105 @@ function ImportSpotifyPlaylistDialog({ onClose }: { onClose: () => void }) {
           />
         </label>
         <p className="dialog-hint">{message || 'Public playlists only. Large playlists are copied as far as Spotify exposes them.'}</p>
+      </div>
+    </Modal>
+  );
+}
+
+function EditProfileDialog({ onClose }: { onClose: () => void }) {
+  const user = useAuthStore((state) => state.user);
+  const updateProfile = useAuthStore((state) => state.updateProfile);
+  const [name, setName] = useState(user?.name || '');
+  const [photoUrl, setPhotoUrl] = useState(user?.photoUrl || '');
+  const [dateOfBirth, setDateOfBirth] = useState(user?.dateOfBirth || '');
+  const [gender, setGender] = useState(user?.gender || '');
+  const [busy, setBusy] = useState(false);
+  const [photoError, setPhotoError] = useState('');
+
+  const pickPhoto = (file: File | undefined) => {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setPhotoError('Choose an image file.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const image = new Image();
+      image.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 256;
+        canvas.height = 256;
+        const context = canvas.getContext('2d');
+        if (!context) return;
+        const side = Math.min(image.width, image.height);
+        context.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 256, 256);
+        setPhotoUrl(canvas.toDataURL('image/jpeg', 0.78));
+        setPhotoError('');
+      };
+      image.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const submit = async () => {
+    if (!name.trim() || busy) return;
+    setBusy(true);
+    try {
+      await updateProfile({ name: name.trim(), photoUrl, dateOfBirth, gender });
+      onClose();
+    } catch (error: any) {
+      toast(`Could not save profile: ${error?.message || error}`, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Edit profile"
+      subtitle="These details are saved to your Auralis account in the cloud."
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button variant="primary" onClick={() => void submit()} disabled={!name.trim() || busy} icon={busy ? <Spinner size={16} /> : <Check size={16} />}>
+            Save profile
+          </Button>
+        </>
+      }
+    >
+      <div className="form-stack">
+        <div className="profile-photo-row">
+          <span className="profile-photo-preview">
+            {photoUrl ? <img src={photoUrl} alt="Profile" /> : <UserRound size={28} />}
+          </span>
+          <label className="btn btn-secondary btn-sm profile-photo-button">
+            Add photo
+            <input type="file" accept="image/*" hidden onChange={(event) => pickPhoto(event.target.files?.[0])} />
+          </label>
+          {photoUrl ? (
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPhotoUrl('')}>Remove</button>
+          ) : null}
+        </div>
+        {photoError ? <p className="dialog-hint">{photoError}</p> : null}
+        <label className="field">
+          <span>Name</span>
+          <input value={name} maxLength={60} onChange={(event) => setName(event.target.value)} placeholder="Your name" />
+        </label>
+        <label className="field">
+          <span>Date of birth</span>
+          <input type="date" value={dateOfBirth} onChange={(event) => setDateOfBirth(event.target.value)} />
+        </label>
+        <label className="field">
+          <span>Gender</span>
+          <select value={gender} onChange={(event) => setGender(event.target.value)}>
+            <option value="">Prefer not to say</option>
+            <option value="female">Female</option>
+            <option value="male">Male</option>
+            <option value="other">Other</option>
+          </select>
+        </label>
       </div>
     </Modal>
   );
@@ -861,6 +961,8 @@ function DialogContent({ dialog, onClose }: { dialog: DialogState; onClose: () =
       return <YouTubePlaylistDialog track={dialog.track} onClose={onClose} />;
     case 'import-spotify-playlist':
       return <ImportSpotifyPlaylistDialog onClose={onClose} />;
+    case 'edit-profile':
+      return <EditProfileDialog onClose={onClose} />;
     case 'eq':
       return (
         <Modal open onClose={onClose} title="Equalizer" subtitle="Fine-tune your sound in Settings → Playback.">

@@ -9,6 +9,7 @@ import {
   signUpWithEmail,
   sendReset,
   refreshUser,
+  saveProfile,
   resendVerification,
   syncCurrentUserDoc,
   watchAuth,
@@ -22,6 +23,10 @@ interface AuthState {
   status: AuthStatus;
   user: AuralisUser | null;
   ready: boolean;
+  welcomeName?: string;
+  setProfile: (profile: Partial<AuralisUser>) => void;
+  updateProfile: (profile: { name: string; photoUrl?: string; dateOfBirth?: string; gender?: string }) => Promise<void>;
+  clearWelcome: () => void;
   init: () => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
   signup: (name: string, email: string, password: string) => Promise<void>;
@@ -54,6 +59,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   ready: false,
 
+  setProfile: (profile) =>
+    set((state) => (state.user ? { user: { ...state.user, ...profile } } : {})),
+
+  updateProfile: async (profile) => {
+    await saveProfile(profile);
+    set((state) => (state.user ? { user: { ...state.user, ...profile } } : {}));
+    toast('Profile saved to your Auralis account.', 'success');
+  },
+
+  clearWelcome: () => set({ welcomeName: undefined }),
+
   init: async () => {
     if (initialized) return;
     initialized = true;
@@ -84,7 +100,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   login: async (email, password) => {
     try {
       const user = await signInWithEmail(email.trim(), password);
-      set({ status: user.verified ? 'signedIn' : 'unverified', user });
+      set({ status: user.verified ? 'signedIn' : 'unverified', user, welcomeName: user.verified ? user.name : undefined });
       toast(
         user.verified
           ? `Welcome back, ${user.name}.`
@@ -100,7 +116,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   signup: async (name, email, password) => {
     try {
       const user = await signUpWithEmail(name, email, password);
-      set({ status: 'unverified', user });
+      set({ status: 'unverified', user, welcomeName: undefined });
       toast(`Account created. Check ${user.email} for the verification link.`, 'success');
     } catch (error: any) {
       toast(message(error), 'error');
@@ -113,7 +129,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const native = await signInWithGoogleNative().catch(() => null);
       const user = native || (await signInWithGoogle());
       if (user) {
-        set({ status: user.verified ? 'signedIn' : 'unverified', user });
+        set({ status: user.verified ? 'signedIn' : 'unverified', user, welcomeName: user.verified ? user.name : undefined });
         toast(`Signed in as ${user.name}.`, 'success');
       }
       // A null result means a redirect is in progress; the auth watcher
@@ -161,7 +177,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   logout: async () => {
     try {
       await signOutFirebase();
-      set({ status: 'signedOut', user: null });
+      set({ status: 'signedOut', user: null, welcomeName: undefined });
       toast('Signed out of your Auralis account.', 'success');
     } catch (error: any) {
       toast(message(error), 'error');

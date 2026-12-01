@@ -16,6 +16,7 @@ import {
 import type { LocalPlaylist, PlayEvent, Settings, Track } from '@shared/types';
 import { getFirebase } from './firebase';
 import { useAppStore } from '../stores/app';
+import { useAuthStore } from '../stores/auth';
 import type { AuralisUser } from './firebase';
 
 type CloudTrack = {
@@ -322,6 +323,12 @@ function listenPreferences() {
     onSnapshot(userRootDoc(), (snapshot) => {
       const data = snapshot.data();
       if (!data) return;
+      useAuthStore.getState().setProfile({
+        name: typeof data.name === 'string' ? data.name : useAuthStore.getState().user?.name || '',
+        photoUrl: typeof data.photoUrl === 'string' ? data.photoUrl : undefined,
+        dateOfBirth: typeof data.dateOfBirth === 'string' ? data.dateOfBirth : undefined,
+        gender: typeof data.gender === 'string' ? data.gender : undefined,
+      });
       useAppStore.setState((state) => ({
         settings: {
           ...state.settings,

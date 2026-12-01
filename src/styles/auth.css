@@ -224,3 +224,230 @@
   font-size: 9.5px;
   text-align: center;
 }
+
+/* -------------------------------------------------------------------------
+   Launch screen
+   ------------------------------------------------------------------------- */
+
+.landing-card {
+  position: relative;
+  width: min(420px, 100%);
+  padding: 30px 24px 22px;
+  border: 1px solid var(--border);
+  border-radius: 26px;
+  background: linear-gradient(165deg, var(--surface), var(--bg-elevated));
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
+  text-align: center;
+}
+
+.landing-brand {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.landing-brand img {
+  width: 72px;
+  height: 72px;
+  border-radius: 20px;
+  box-shadow: 0 14px 30px rgba(var(--accent-rgb), 0.25);
+}
+
+.landing-brand strong {
+  margin-top: 6px;
+  font-size: 20px;
+  letter-spacing: 0.14em;
+}
+
+.landing-brand span {
+  color: var(--accent);
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: 0.2em;
+}
+
+.landing-copy {
+  margin: 26px 0 22px;
+}
+
+.landing-copy h1 {
+  margin: 0;
+  font-size: 34px;
+  font-weight: 850;
+  letter-spacing: -0.05em;
+  line-height: 1.08;
+}
+
+.landing-copy p {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.landing-tags {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.landing-tags span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  color: var(--text-secondary);
+  font-size: 9.5px;
+}
+
+.landing-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.landing-primary,
+.landing-secondary {
+  width: 100%;
+  height: 46px;
+  border-radius: 13px;
+}
+
+.landing-google {
+  display: flex;
+  width: 100%;
+  height: 46px;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+/* -------------------------------------------------------------------------
+   Welcome animation after login
+   ------------------------------------------------------------------------- */
+
+.welcome-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 800;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(120% 90% at 50% 20%, rgba(var(--accent-rgb), 0.25), var(--bg) 62%);
+  animation: welcome-fade 1900ms ease forwards;
+}
+
+.welcome-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: welcome-rise 700ms cubic-bezier(.2, .8, .2, 1) both;
+}
+
+.welcome-logo {
+  width: 92px;
+  height: 92px;
+  margin-bottom: 22px;
+  border-radius: 26px;
+  animation: welcome-pop 800ms cubic-bezier(.2, .85, .25, 1.25) both;
+}
+
+.welcome-eyebrow {
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+}
+
+.welcome-inner h1 {
+  margin: 8px 0 4px;
+  font-size: 32px;
+  font-weight: 850;
+  letter-spacing: -0.04em;
+}
+
+.welcome-inner p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.welcome-bar {
+  width: 160px;
+  height: 3px;
+  margin-top: 26px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.welcome-bar i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transform-origin: left center;
+  animation: welcome-bar 1900ms linear forwards;
+}
+
+@keyframes welcome-fade {
+  0%, 78% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes welcome-rise {
+  from { opacity: 0; transform: translateY(22px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes welcome-pop {
+  from { opacity: 0; transform: scale(0.6) rotate(-12deg); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes welcome-bar {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+/* -------------------------------------------------------------------------
+   Profile photo editor
+   ------------------------------------------------------------------------- */
+
+.profile-photo-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.profile-photo-preview {
+  display: grid;
+  width: 56px;
+  height: 56px;
+  flex: 0 0 56px;
+  overflow: hidden;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface-2);
+  color: var(--accent);
+}
+
+.profile-photo-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.profile-photo-button {
+  cursor: pointer;
+}

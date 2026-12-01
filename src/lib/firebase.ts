@@ -36,6 +36,9 @@ export interface AuralisUser {
   name: string;
   email: string;
   verified: boolean;
+  photoUrl?: string;
+  dateOfBirth?: string;
+  gender?: string;
 }
 
 let app: FirebaseApp | null = null;
@@ -201,6 +204,29 @@ export async function refreshUser(): Promise<AuralisUser | null> {
   await user.reload();
   await ensureUserDoc(user);
   return mapUser(firebaseAuth.currentUser);
+}
+
+export async function saveProfile(profile: {
+  name: string;
+  photoUrl?: string;
+  dateOfBirth?: string;
+  gender?: string;
+}): Promise<void> {
+  const { auth: firebaseAuth } = getFirebase();
+  const user = firebaseAuth.currentUser;
+  if (!user) throw new Error('Sign in to edit your profile.');
+  await setDoc(
+    doc(getFirebase().db, 'users', user.uid),
+    {
+      name: profile.name,
+      photoUrl: profile.photoUrl || '',
+      dateOfBirth: profile.dateOfBirth || '',
+      gender: profile.gender || '',
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true },
+  );
+  if (profile.name !== user.displayName) await updateProfile(user, { displayName: profile.name });
 }
 
 export async function syncCurrentUserDoc(): Promise<void> {

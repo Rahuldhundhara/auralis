@@ -29,6 +29,7 @@ export type DialogState =
   | { type: 'cookie' }
   | { type: 'yt-playlist'; track: Track }
   | { type: 'import-spotify-playlist' }
+  | { type: 'edit-profile' }
   | { type: 'eq' };
 
 export interface Toast {
