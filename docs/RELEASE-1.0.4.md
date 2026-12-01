@@ -12,6 +12,14 @@ polish pass that shipped in the published artifacts.
 
 ## What's new
 
+### In-app updates
+
+- The app checks `update.json` on the release branch at launch and every 6
+  hours. A newer `versionCode` shows a flashing download badge in the top bar;
+  the APK is downloaded in-app, SHA-256 verified, and handed to the Android
+  installer (one user confirmation). Future release steps are in
+  [docs/APP-UPDATES.md](APP-UPDATES.md).
+
 ### Private account (Firebase, free Spark plan)
 
 - Launch opens a **brand landing screen** (logo, tag lines, Log in / Create
@@ -375,8 +383,8 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `Auralis-1.0.4-android.apk` | 105971440 | `ED1B87D88C90A60ED6AAA4899E7B3B4109B580F7009A6839B1B063AE7F11F4CC` |
-| `Auralis-1.0.4-android.aab` | 105466970 | `C53D4F65FE6770246EE9AF38EAD45025070E4D606CEBD93E11D018BECC5BE012` |
+| `Auralis-1.0.4-android.apk` | 105974560 | `AC27ABF5CA894A268FA01C4D72608A0C893FD16104E5F716DF586DDB90F6CA24` |
+| `Auralis-1.0.4-android.aab` | 105470109 | `7F6812C352DCD21DD773C74CA8C87B16F90484E41C130DAF0574508FA212FE49` |
 
 The APK is signed with the existing Auralis release key
 (certificate SHA-256 `5ce12bd4bc70bca6e7f1bf455b597ddebd1da7499c079dde354b02765264b875`)

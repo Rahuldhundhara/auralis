@@ -17,8 +17,10 @@ import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.security.MessageDigest;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
@@ -134,6 +136,10 @@ public final class LocalServer extends NanoHTTPD {
             if (path.startsWith("/__ytdlp/")) {
                 return ytDlpEndpoint(path.substring("/__ytdlp/".length()), readBody(session));
             }
+            if (path.equals("/__update/download")) {
+                if (session.getMethod() != Method.POST) return text(Status.METHOD_NOT_ALLOWED, "POST required");
+                return downloadUpdate(readBody(session));
+            }
             if (path.equals("/__native/appinfo")) {
                 return json(Status.OK, ytDlp.appInfoJson());
             }
@@ -197,6 +203,53 @@ public final class LocalServer extends NanoHTTPD {
         response.addHeader("Cache-Control", "no-cache, no-store, must-revalidate");
         response.addHeader("Pragma", "no-cache");
         return response;
+    }
+
+    /** Stream an APK to app-private storage and verify its SHA-256 before install. */
+    private Response downloadUpdate(String rawBody) {
+        try {
+            JSONObject request = new JSONObject(rawBody);
+            String url = request.optString("url", "");
+            String expected = request.optString("sha256", "");
+            if (!isHttpUrl(url)) return text(Status.BAD_REQUEST, "Unsupported URL");
+            File dir = new File(ytDlp.downloadsDir(), "updates");
+            if (!dir.exists() && !dir.mkdirs()) return text(Status.INTERNAL_ERROR, "Could not create update folder");
+            File target = new File(dir, "auralis-update.apk");
+            OkHttpClient client = new OkHttpClient.Builder()
+                    .connectTimeout(20, TimeUnit.SECONDS)
+                    .readTimeout(0, TimeUnit.MILLISECONDS)
+                    .followRedirects(true)
+                    .build();
+            try (okhttp3.Response upstream = client.newCall(new Request.Builder().url(url).build()).execute()) {
+                if (!upstream.isSuccessful()) {
+                    return text(Status.INTERNAL_ERROR, "Update download failed: HTTP " + upstream.code());
+                }
+                ResponseBody body = upstream.body();
+                if (body == null) return text(Status.INTERNAL_ERROR, "Empty update response");
+                MessageDigest digest = MessageDigest.getInstance("SHA-256");
+                try (InputStream in = body.byteStream(); FileOutputStream out = new FileOutputStream(target, false)) {
+                    byte[] buffer = new byte[64 * 1024];
+                    int read;
+                    while ((read = in.read(buffer)) > 0) {
+                        out.write(buffer, 0, read);
+                        digest.update(buffer, 0, read);
+                    }
+                }
+                StringBuilder sha = new StringBuilder();
+                for (byte value : digest.digest()) sha.append(String.format("%02x", value));
+                if (!expected.isEmpty() && !sha.toString().equalsIgnoreCase(expected)) {
+                    if (!target.delete()) Log.w(TAG, "could not delete bad update file");
+                    return text(Status.INTERNAL_ERROR, "Checksum mismatch - update discarded");
+                }
+                JSONObject json = new JSONObject();
+                json.put("path", target.getAbsolutePath());
+                json.put("sha256", sha.toString());
+                json.put("size", target.length());
+                return json(Status.OK, json.toString());
+            }
+        } catch (Throwable error) {
+            return text(Status.INTERNAL_ERROR, readable(error));
+        }
     }
 
     private Response proxyFetch(String rawBody) {

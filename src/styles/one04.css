@@ -20,6 +20,38 @@ html.is-android .mobile-nav-item.mobile-nav-create:active .mobile-nav-icon {
 }
 
 /* --------------------------------------------------------------------------
+   In-app update badge
+   -------------------------------------------------------------------------- */
+
+.update-badge {
+  position: relative;
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--accent);
+  animation: update-flash 1.6s ease-in-out infinite;
+}
+
+.update-badge::after {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  content: '';
+}
+
+@keyframes update-flash {
+  0%, 100% { background: rgba(var(--accent-rgb), 0.08); }
+  50% { background: rgba(var(--accent-rgb), 0.28); }
+}
+
+/* --------------------------------------------------------------------------
    Android toasts: one small announcement at a time, bottom centre
    -------------------------------------------------------------------------- */
 

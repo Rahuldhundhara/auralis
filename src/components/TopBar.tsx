@@ -1,6 +1,7 @@
-import { AudioLines, ChevronLeft, ChevronRight, UserRound } from 'lucide-react';
+import { AudioLines, ChevronLeft, ChevronRight, Download, UserRound } from 'lucide-react';
 import { useAppStore } from '../stores/app';
 import { useAuthStore } from '../stores/auth';
+import { useUpdateStore } from '../stores/update';
 import { useNavStore } from '../stores/nav';
 import { useUiStore } from '../stores/ui';
 import { initials } from '../lib/format';
@@ -23,6 +24,7 @@ export function TopBar() {
   const hideMobileSearch = isAndroidShell && route.page === 'search';
   const session = useAppStore((state) => state.session);
   const authUser = useAuthStore((state) => state.user);
+  const updateAvailable = useUpdateStore((state) => Boolean(state.available));
   const openDialog = useUiStore((state) => state.openDialog);
 
   return (
@@ -48,6 +50,11 @@ export function TopBar() {
         {hideMobileSearch ? null : isAndroidShell ? <AndroidSearchLauncher /> : <SearchField />}
       </div>
       <div className="top-actions">
+        {updateAvailable ? (
+          <button type="button" className="update-badge" onClick={() => openDialog({ type: 'app-update' })} title="Update available">
+            <Download size={16} />
+          </button>
+        ) : null}
         <button type="button" className="recognize-pill" onClick={() => openDialog({ type: 'recognition' })} title="Identify a song">
           <AudioLines size={17} />
           <span>Identify</span>

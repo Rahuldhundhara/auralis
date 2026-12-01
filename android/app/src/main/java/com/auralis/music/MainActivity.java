@@ -789,6 +789,38 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @android.webkit.JavascriptInterface
+        public int appVersionCode() {
+            return BuildConfig.VERSION_CODE;
+        }
+
+        @android.webkit.JavascriptInterface
+        public void installUpdate(String path) {
+            runOnUiThread(() -> {
+                try {
+                    File file = new File(path);
+                    if (!file.isFile()) return;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                            && !getPackageManager().canRequestPackageInstalls()) {
+                        Intent settingsIntent = new Intent(
+                                android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                Uri.parse("package:" + getPackageName()));
+                        startActivity(settingsIntent);
+                        return;
+                    }
+                    Uri uri = androidx.core.content.FileProvider.getUriForFile(
+                            MainActivity.this, getPackageName() + ".files", file);
+                    Intent install = new Intent(Intent.ACTION_VIEW);
+                    install.setDataAndType(uri, "application/vnd.android.package-archive");
+                    install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    install.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(install);
+                } catch (Throwable error) {
+                    Log.w(TAG, "update install failed", error);
+                }
+            });
+        }
+
+        @android.webkit.JavascriptInterface
         public void googleSignIn() {
             runOnUiThread(() -> {
                 if (googleSignInClient == null || googleLauncher == null) {

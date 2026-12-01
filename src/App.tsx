@@ -27,6 +27,7 @@ import { AuthLanding } from './components/AuthLanding';
 import { WelcomeOverlay } from './components/WelcomeOverlay';
 import { useAuthStore } from './stores/auth';
 import { startCloudSync, stopCloudSync } from './lib/sync';
+import { useUpdateStore } from './stores/update';
 import { DialogHost } from './components/Dialogs';
 import { HomePage } from './pages/Home';
 import { ExplorePage } from './pages/Explore';
@@ -195,6 +196,12 @@ export default function App() {
     else stopCloudSync();
     return () => stopCloudSync();
   }, [authStatus]);
+
+  useEffect(() => {
+    void useUpdateStore.getState().check();
+    const timer = window.setInterval(() => void useUpdateStore.getState().check(), 6 * 60 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;

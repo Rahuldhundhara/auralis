@@ -30,6 +30,7 @@ export type DialogState =
   | { type: 'yt-playlist'; track: Track }
   | { type: 'import-spotify-playlist' }
   | { type: 'edit-profile' }
+  | { type: 'app-update' }
   | { type: 'eq' };
 
 export interface Toast {

@@ -16,6 +16,8 @@ export interface AndroidNativeBridge {
   downloadsDir(): string;
   firebaseConfig(): string;
   googleSignIn(): void;
+  appVersionCode(): number;
+  installUpdate(path: string): void;
   appInfo(): string;
   openExternalUrl(url: string): void;
   openFile(path: string): void;

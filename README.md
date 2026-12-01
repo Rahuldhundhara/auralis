@@ -87,6 +87,7 @@ Highlights:
 
 - **Fast playback** — a native Innertube resolver and bounded range requests cut cold start to ~200 ms when the direct path succeeds; yt-dlp remains the fallback.
 - **Private account** — email/password or Google sign-in backed by your own free Firebase project; session survives restarts and logout lives in Settings → Account. Setup: [docs/FIREBASE-SETUP.md](docs/FIREBASE-SETUP.md).
+- **In-app updates** — a flashing badge offers to download and install the next signed build without leaving the app. See [docs/APP-UPDATES.md](docs/APP-UPDATES.md).
 - **First-run setup** — pick languages, genres and artists and those choices drive Home and every radio station; sign-in for YouTube Music stays available in Settings.
 - **Smarter recommendations** — a station starts from the song you chose; your picked artists, likes and recent plays only fill gaps, so it stays in the same vibe.
 - **Clean Home** — personal shelves, artist stations and a **+** button in the bottom nav that creates a playlist instantly. Playlist cards reveal real song titles.
