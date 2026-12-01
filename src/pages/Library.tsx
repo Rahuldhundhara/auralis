@@ -32,11 +32,12 @@ import { Artwork, Button, EmptyState, ErrorPanel, IconButton, PageSkeleton } fro
 import { MediaCard, ShelfGrid } from '../components/MediaCard';
 import { TrackList } from '../components/TrackList';
 
-type LibraryTab = 'playlists' | 'songs' | 'albums' | 'artists' | 'downloads' | 'youtube';
+type LibraryTab = 'playlists' | 'songs' | 'albums' | 'artists' | 'downloads' | 'youtube' | 'history';
 
 const TABS: Array<{ id: LibraryTab; label: string; icon: React.ReactNode }> = [
   { id: 'playlists', label: 'Playlists', icon: <ListMusic size={16} /> },
   { id: 'songs', label: 'Liked songs', icon: <Heart size={16} /> },
+  { id: 'history', label: 'History', icon: <Clock3 size={16} /> },
   { id: 'albums', label: 'Albums', icon: <Disc3 size={16} /> },
   { id: 'artists', label: 'Artists', icon: <UserRound size={16} /> },
   { id: 'downloads', label: 'Downloads', icon: <Download size={16} /> },
@@ -260,7 +261,8 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
     [library.downloads],
   );
   const downloadBytes = library.downloads.reduce((sum, item) => sum + (item.size || 0), 0);
-  const routeFor = (next: LibraryTab): Route => ({ page: 'library', tab: next });
+  const routeFor = (next: LibraryTab): Route =>
+    next === 'history' ? { page: 'history' } : { page: 'library', tab: next };
 
   const shuffleLiked = () => {
     if (!library.liked.length) {

@@ -24,6 +24,12 @@ polish pass that shipped in the published artifacts.
   confirmation, with errors shown in the compact toast.
 - Firebase Console + `google-services.json` setup is documented in
   [docs/FIREBASE-SETUP.md](FIREBASE-SETUP.md).
+- Library data is now per-user in Firestore under `users/{uid}`: `likedSongs`,
+  `history`, `recentSongs` (last 20), `skippedSongs` and `playlists` with a
+  `songs` sub-collection. Likes toggle both ways, plays over 5 seconds enter
+  history/recent, and Next within 3 seconds records a skip. Real-time
+  `onSnapshot` listeners hydrate the app instantly, so the same library and
+  taste profile follow the user into another Auralis app after login.
 
 ### Android taste setup
 
@@ -346,8 +352,8 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `Auralis-1.0.4-android.apk` | 105417408 | `CEA318588BE74F0CA0B0ED8C44379B26C17740D8ED764D90EC9A8DC1727C94B1` |
-| `Auralis-1.0.4-android.aab` | 104995518 | `D7742C1C2ECCA61FA874A813B6BB93E8514E0B9B0F4691B8505948B213E1FD81` |
+| `Auralis-1.0.4-android.apk` | 105420664 | `91B4DB4A6FA1B92D30DA8A7F480EF0AD3A8C62481D2EA5D2707A42430D8DBB8E` |
+| `Auralis-1.0.4-android.aab` | 104998770 | `7A21A2223B8EE46425981E6849900069E57FB3411E317C32C177B5A3749D3630` |
 
 The APK is signed with the existing Auralis release key
 (certificate SHA-256 `5ce12bd4bc70bca6e7f1bf455b597ddebd1da7499c079dde354b02765264b875`)

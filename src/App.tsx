@@ -24,6 +24,7 @@ import { QueuePanel } from './components/QueuePanel';
 import { NowPlaying } from './components/NowPlaying';
 import { AuthPage } from './components/AuthPage';
 import { useAuthStore } from './stores/auth';
+import { startCloudSync, stopCloudSync } from './lib/sync';
 import { DialogHost } from './components/Dialogs';
 import { HomePage } from './pages/Home';
 import { ExplorePage } from './pages/Explore';
@@ -183,6 +184,13 @@ export default function App() {
     authStatus === 'signedIn' && isAndroidShell && ready && !onboardingComplete ? 'taste' : null;
   const gateRef = useRef(false);
   gateRef.current = gate !== null || authStatus !== 'signedIn';
+
+  useEffect(() => {
+    const auth = useAuthStore.getState();
+    if (auth.status === 'signedIn' && auth.user?.verified) startCloudSync(auth.user);
+    else stopCloudSync();
+    return () => stopCloudSync();
+  }, [authStatus]);
 
   useEffect(() => {
     let cancelled = false;

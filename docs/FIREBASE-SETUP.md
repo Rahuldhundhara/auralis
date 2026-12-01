@@ -67,6 +67,21 @@ If you need to recreate them on another project:
 
 ## 3. What the app stores
 
+### Firestore structure used by the app
+
+```text
+users/{uid}                         profile + synced taste preferences
+users/{uid}/likedSongs/{songId}     songId, songName, artist, imageUrl, timestamp
+users/{uid}/history/{songId}        songId, songName, artist, imageUrl, playedAt, completed
+users/{uid}/recentSongs/{songId}    last 20 played songs, playedAt
+users/{uid}/skippedSongs/{songId}   Next pressed within 3 seconds, skippedAt
+users/{uid}/playlists/{playlistId}  name, description, cover, updatedAt
+users/{uid}/playlists/{playlistId}/songs/{songId}
+```
+
+Firestore security rules already allow a user to read/write only their own
+`users/{uid}` document and everything below it.
+
 On signup the app writes this document:
 
 ```text

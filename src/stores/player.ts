@@ -4,6 +4,7 @@ import { useAppStore } from './app';
 import { useUiStore } from './ui';
 import { isTypingTarget, safeJson, shuffleArray } from '../lib/format';
 import { rankRadioCandidates, tastePool } from '../lib/smartRadio';
+import { pushHistory, pushRecent, pushSkip } from '../lib/sync';
 
 export type RepeatMode = 'off' | 'all' | 'one';
 
@@ -446,11 +447,15 @@ function finalizePlayback(completed = false) {
   const state = usePlayerStore.getState();
   if (!state.current || recorded) return;
   const listened = Math.max(state.position, audio?.currentTime || 0);
-  if (listened < 4) return;
+  if (listened < 5) return;
   recorded = true;
   const duration = state.duration || state.current.duration || 0;
   const isComplete = completed || (duration > 0 && listened >= duration * 0.9);
+  const playedAt = Date.now();
   useAppStore.getState().recordEvent(state.current, isComplete).catch(() => {});
+  useAppStore.getState().addRecent(state.current).catch(() => {});
+  void pushHistory(state.current, playedAt, isComplete);
+  void pushRecent(state.current, playedAt);
   const settings = useAppStore.getState().settings;
   if (
     settings.lastfm.enabled &&
@@ -709,7 +714,6 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     });
     updateMediaSession(track, false);
     schedulePersist();
-    useAppStore.getState().addRecent(track).catch(() => {});
     const settings = useAppStore.getState().settings;
     if (settings.lastfm.enabled && settings.lastfm.nowPlaying && settings.lastfm.sessionKey) {
       window.auralis.lastfm.nowPlaying(track).catch(() => {});
@@ -1081,7 +1085,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     },
 
     next: (fromEnded = false) => {
-      if (!fromEnded) finalizePlayback(false);
+      if (!fromEnded) {
+        const before = get();
+        const listened = Math.max(before.position, audio?.currentTime || 0);
+        if (before.current && listened >= 0 && listened < 3) {
+          void pushSkip(before.current, listened);
+        }
+        finalizePlayback(false);
+      }
       const state = get();
       if (!state.queue.length) return;
       if (state.index + 1 < state.queue.length) {

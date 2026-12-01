@@ -14,7 +14,7 @@ import { Artwork, Button, ErrorPanel, IconButton, PageSkeleton } from '../compon
 import { Shelf } from '../components/MediaCard';
 
 function QuickAccess() {
-  const recent = useAppStore((state) => state.library.recent).slice(0, 14);
+  const recent = useAppStore((state) => state.library.recent).slice(0, 20);
   const liked = useAppStore((state) => state.library.liked);
   const navigate = useNavStore((state) => state.navigate);
   const railRef = useRef<HTMLDivElement>(null);
@@ -65,7 +65,7 @@ function QuickAccess() {
   return (
     <section className="quick-access">
       <div className="section-heading">
-        <h2>Jump back in</h2>
+        <h2>Recently Played</h2>
         <div className="quick-heading-actions">
           <button type="button" className="text-button" onClick={() => navigate({ page: 'recent' })}>
             See all

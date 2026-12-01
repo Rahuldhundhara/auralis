@@ -130,6 +130,7 @@ export function RecentPage() {
 
 export function HistoryPage() {
   const session = useAppStore((state) => state.session);
+  const events = useAppStore((state) => state.library.events);
   const navigate = useNavStore((state) => state.navigate);
   const openDialog = useUiStore((state) => state.openDialog);
   const { data, loading, error, reload } = useAsync(
@@ -137,51 +138,73 @@ export function HistoryPage() {
     [session.hasCookies],
   );
 
-  if (!session.hasCookies) {
-    return (
-      <EmptyState
-        icon={<History size={28} />}
-        title="Connect YouTube Music to see your history"
-        message="Your account history stays on YouTube. Auralis only reads it to show it here, and never uploads your local activity."
-        action={
-          <Button variant="primary" icon={<CirclePlay size={16} />} onClick={() => openDialog({ type: 'cookie' })}>
-            Sign in
-          </Button>
-        }
-      />
-    );
-  }
+  const tracks = events
+    .slice()
+    .sort((a, b) => b.playedAt - a.playedAt)
+    .map((event) => ({
+      id: event.trackId,
+      type: 'song' as const,
+      title: event.title,
+      artists: event.artist ? event.artist.split(',').map((name) => ({ name: name.trim() })) : [],
+      album: event.album ? { name: event.album } : undefined,
+      duration: event.duration,
+      source: 'youtube' as const,
+    }));
 
   return (
     <div className="page history-page">
       <header className="page-hero compact-hero">
         <div>
           <span className="eyebrow">
-            <History size={14} /> YouTube Music
+            <History size={14} /> Your account
           </span>
           <h1>Listening history</h1>
-          <p>Your recent plays across every device signed in to this account.</p>
+          <p>Songs you played for more than five seconds, synced with your Auralis account.</p>
         </div>
         <div className="page-hero-actions">
-          <Button variant="outline" icon={<RefreshCw size={16} />} onClick={reload} disabled={loading}>
-            Refresh
-          </Button>
+          {session.hasCookies ? (
+            <Button variant="outline" icon={<RefreshCw size={16} />} onClick={reload} disabled={loading}>
+              Refresh YouTube history
+            </Button>
+          ) : (
+            <Button variant="outline" icon={<CirclePlay size={16} />} onClick={() => openDialog({ type: 'cookie' })}>
+              Connect YouTube Music
+            </Button>
+          )}
         </div>
       </header>
-      {loading && !data ? <PageSkeleton /> : null}
-      {error && !data ? <ErrorPanel message={error} retry={reload} /> : null}
-      {data?.shelves.length ? <ShelfGrid shelves={data.shelves} /> : null}
-      {data && !data.shelves.length && !loading ? (
+
+      {tracks.length ? (
+        <section className="library-section">
+          <div className="section-heading">
+            <div>
+              <h2>Recently played</h2>
+              <span className="section-subtitle">Saved to your Auralis account in the cloud.</span>
+            </div>
+          </div>
+          <div className="shelf-list-card">
+            <TrackList tracks={tracks.slice(0, 100)} showArt />
+          </div>
+        </section>
+      ) : (
         <EmptyState
           icon={<History size={26} />}
-          title="No history found"
-          message="Play something on YouTube Music and it will show up here."
+          title="No history yet"
+          message="Play a song for more than five seconds and it will appear here and in Firestore."
           action={
             <Button variant="primary" onClick={() => navigate({ page: 'explore' })}>
               Explore Auralis
             </Button>
           }
         />
+      )}
+
+      {session.hasCookies ? (
+        <>
+          {loading && !data ? <PageSkeleton /> : null}
+          {error && !data ? <ErrorPanel message={error} retry={reload} /> : null}
+          {data?.shelves.length ? <ShelfGrid shelves={data.shelves} /> : null}
+        </>
       ) : null}
     </div>
   );
