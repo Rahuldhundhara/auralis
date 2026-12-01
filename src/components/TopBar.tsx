@@ -1,5 +1,6 @@
 import { AudioLines, ChevronLeft, ChevronRight, UserRound } from 'lucide-react';
 import { useAppStore } from '../stores/app';
+import { useAuthStore } from '../stores/auth';
 import { useNavStore } from '../stores/nav';
 import { useUiStore } from '../stores/ui';
 import { initials } from '../lib/format';
@@ -21,6 +22,7 @@ export function TopBar() {
   // inline field on results). Showing the launcher there would duplicate it.
   const hideMobileSearch = isAndroidShell && route.page === 'search';
   const session = useAppStore((state) => state.session);
+  const authUser = useAuthStore((state) => state.user);
   const openDialog = useUiStore((state) => state.openDialog);
 
   return (
@@ -56,13 +58,17 @@ export function TopBar() {
           onClick={() => navigate({ page: 'settings', tab: 'account' })}
           title="Account"
         >
-          {session.account?.thumbnailUrl ? (
+          {authUser?.photoUrl ? (
+            <Artwork src={authUser.photoUrl} alt={authUser.name} round className="account-avatar" />
+          ) : session.account?.thumbnailUrl ? (
             <Artwork src={session.account.thumbnailUrl} alt={session.account.name} round className="account-avatar" />
           ) : (
-            <span className="account-avatar account-avatar-fallback">{session.account ? initials(session.account.name) : <UserRound size={15} />}</span>
+            <span className="account-avatar account-avatar-fallback">
+              {authUser ? initials(authUser.name) : session.account ? initials(session.account.name) : <UserRound size={15} />}
+            </span>
           )}
           <span className="account-name">
-            {session.account?.name || (session.hasCookies ? 'YouTube Music' : 'Sign in')}
+            {authUser?.name || session.account?.name || (session.hasCookies ? 'YouTube Music' : 'Sign in')}
           </span>
         </button>
       </div>

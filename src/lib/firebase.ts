@@ -206,6 +206,24 @@ export async function refreshUser(): Promise<AuralisUser | null> {
   return mapUser(firebaseAuth.currentUser);
 }
 
+/** Re-read the Firestore profile (name/photo/DOB/gender) for the signed-in user. */
+export async function loadProfile(): Promise<AuralisUser | null> {
+  const { auth: firebaseAuth, db } = getFirebase();
+  const user = firebaseAuth.currentUser;
+  if (!user) return null;
+  const snapshot = await getDoc(doc(db, 'users', user.uid));
+  const data = snapshot.data() || {};
+  return {
+    uid: user.uid,
+    name: typeof data.name === 'string' ? data.name : user.displayName || user.email?.split('@')[0] || 'Listener',
+    email: user.email || '',
+    verified: user.emailVerified || user.providerData.some((provider) => provider.providerId === 'google.com'),
+    photoUrl: typeof data.photoUrl === 'string' ? data.photoUrl : undefined,
+    dateOfBirth: typeof data.dateOfBirth === 'string' ? data.dateOfBirth : undefined,
+    gender: typeof data.gender === 'string' ? data.gender : undefined,
+  };
+}
+
 export async function saveProfile(profile: {
   name: string;
   photoUrl?: string;

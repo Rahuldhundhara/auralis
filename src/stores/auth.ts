@@ -9,6 +9,7 @@ import {
   signUpWithEmail,
   sendReset,
   refreshUser,
+  loadProfile,
   saveProfile,
   resendVerification,
   syncCurrentUserDoc,
@@ -24,6 +25,8 @@ interface AuthState {
   status: AuthStatus;
   user: AuralisUser | null;
   ready: boolean;
+  syncReady: boolean;
+  markSyncReady: () => void;
   welcomeName?: string;
   setProfile: (profile: Partial<AuralisUser>) => void;
   updateProfile: (profile: { name: string; photoUrl?: string; dateOfBirth?: string; gender?: string }) => Promise<void>;
@@ -59,6 +62,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   status: 'checking',
   user: null,
   ready: false,
+  syncReady: false,
+  markSyncReady: () => set({ syncReady: true }),
 
   setProfile: (profile) =>
     set((state) => (state.user ? { user: { ...state.user, ...profile } } : {})),
@@ -83,12 +88,29 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       if (redirected) set({ status: redirected.verified ? 'signedIn' : 'unverified', user: redirected, ready: true });
       unsubscribe = watchAuth((user) => {
         if (user) void syncCurrentUserDoc().catch(() => {});
+        const previous = get().user;
+        const merged =
+          user && previous?.uid === user.uid
+            ? {
+                ...user,
+                photoUrl: previous.photoUrl,
+                dateOfBirth: previous.dateOfBirth,
+                gender: previous.gender,
+              }
+            : user;
         set({
           status: user ? (user.verified ? 'signedIn' : 'unverified') : 'signedOut',
-          user,
+          user: merged,
           ready: true,
+          syncReady: user ? get().syncReady : false,
         });
       });
+      const restored = await loadProfile().catch(() => null);
+      if (restored) {
+        set((state) => ({
+          user: state.user?.uid === restored.uid ? { ...state.user, ...restored } : state.user,
+        }));
+      }
       // watchAuth emits the current user immediately.
       await new Promise((resolve) => window.setTimeout(resolve, 350));
       if (!get().ready) set({ ready: true });
@@ -100,8 +122,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   login: async (email, password) => {
     try {
-      const user = await signInWithEmail(email.trim(), password);
-      set({ status: user.verified ? 'signedIn' : 'unverified', user, welcomeName: user.verified ? user.name : undefined });
+      const signed = await signInWithEmail(email.trim(), password);
+      const user = (await loadProfile().catch(() => null)) || signed;
+      set({ status: user.verified ? 'signedIn' : 'unverified', user, syncReady: true, welcomeName: user.verified ? user.name : undefined });
       toast(
         user.verified
           ? `Welcome back, ${user.name}.`
@@ -130,8 +153,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const native = await signInWithGoogleNative().catch(() => null);
       const user = native || (await signInWithGoogle());
       if (user) {
-        set({ status: user.verified ? 'signedIn' : 'unverified', user, welcomeName: user.verified ? user.name : undefined });
-        toast(`Signed in as ${user.name}.`, 'success');
+        const profile = (await loadProfile().catch(() => null)) || user;
+        set({ status: profile.verified ? 'signedIn' : 'unverified', user: profile, syncReady: true, welcomeName: profile.verified ? profile.name : undefined });
+        toast(`Signed in as ${profile.name}.`, 'success');
       }
       // A null result means a redirect is in progress; the auth watcher
       // will update the status when the WebView returns.
@@ -179,7 +203,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       await signOutFirebase();
       await clearLocalUserData();
-      set({ status: 'signedOut', user: null, welcomeName: undefined });
+      set({ status: 'signedOut', user: null, welcomeName: undefined, syncReady: false });
       toast('Signed out of your Auralis account.', 'success');
     } catch (error: any) {
       toast(message(error), 'error');

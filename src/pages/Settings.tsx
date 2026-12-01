@@ -1075,9 +1075,13 @@ function AccountTab() {
     <>
       <SettingsCard title="Your Auralis account" description="Your personal account for this app." icon={<UserRound size={19} />}>
         <div className="account-card">
-          <span className="account-card-avatar account-card-fallback">
-            <UserRound size={26} />
-          </span>
+          {authUser?.photoUrl ? (
+            <img src={authUser.photoUrl} alt={authUser.name} className="account-card-avatar" />
+          ) : (
+            <span className="account-card-avatar account-card-fallback">
+              <UserRound size={26} />
+            </span>
+          )}
           <div className="account-card-copy">
             <span className="eyebrow">Signed in as</span>
             <h2>{authUser?.name || 'Listener'}</h2>

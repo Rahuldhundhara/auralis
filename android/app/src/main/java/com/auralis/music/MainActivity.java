@@ -795,7 +795,10 @@ public class MainActivity extends AppCompatActivity {
                     dispatchGoogleToken("");
                     return;
                 }
-                googleLauncher.launch(googleSignInClient.getSignInIntent());
+                // Clear the last signed-in account so the system always shows
+                // the account picker instead of silently reusing it.
+                googleSignInClient.signOut().addOnCompleteListener(task ->
+                        googleLauncher.launch(googleSignInClient.getSignInIntent()));
             });
         }
 

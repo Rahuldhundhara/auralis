@@ -338,6 +338,7 @@ function listenPreferences() {
   unsubscribers.push(
     onSnapshot(userRootDoc(), (snapshot) => {
       if (uid !== activeUid) return;
+      useAuthStore.getState().markSyncReady();
       const data = snapshot.data();
       if (!data) return;
       useAuthStore.getState().setProfile({
@@ -370,10 +371,18 @@ export async function clearLocalUserData(): Promise<void> {
   }
   useAppStore.setState((state) => ({
     library: { ...state.library, liked: [], playlists: [], recent: [], events: [] },
+    settings: {
+      ...state.settings,
+      tasteLanguages: [],
+      tasteArtists: [],
+      tasteGenres: [],
+      onboardingComplete: false,
+    },
   }));
 }
 
 export async function startCloudSync(user: AuralisUser): Promise<void> {
+  useAuthStore.setState({ syncReady: false });
   await clearLocalUserData();
   uid = user.uid;
   listenLiked();

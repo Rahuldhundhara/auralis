@@ -360,6 +360,11 @@
   animation: welcome-pop 800ms cubic-bezier(.2, .85, .25, 1.25) both;
 }
 
+.welcome-logo.is-photo {
+  border-radius: 50%;
+  object-fit: cover;
+}
+
 .welcome-eyebrow {
   color: var(--accent);
   font-size: 10px;
@@ -450,4 +455,67 @@
 
 .profile-photo-button {
   cursor: pointer;
+}
+
+.field select {
+  width: 100%;
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 13px;
+  outline: none;
+}
+
+.field select:focus {
+  border-color: rgba(var(--accent-rgb), 0.6);
+}
+
+.profile-crop {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+
+.profile-crop-frame {
+  width: 150px;
+  height: 150px;
+  margin: 0 auto;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #000;
+}
+
+.profile-crop-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 120ms ease;
+}
+
+.profile-crop-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.profile-crop-controls button {
+  flex: 0 0 auto;
+  padding: 6px 9px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.profile-crop-controls input[type='range'] {
+  min-width: 0;
+  flex: 1;
+  accent-color: var(--accent);
 }

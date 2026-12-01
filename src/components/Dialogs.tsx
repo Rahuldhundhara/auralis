@@ -155,6 +155,7 @@ function EditProfileDialog({ onClose }: { onClose: () => void }) {
   const [gender, setGender] = useState(user?.gender || '');
   const [busy, setBusy] = useState(false);
   const [photoError, setPhotoError] = useState('');
+  const [photoDraft, setPhotoDraft] = useState<{ src: string; rotation: number; zoom: number } | null>(null);
 
   const pickPhoto = (file: File | undefined) => {
     if (!file) return;
@@ -164,21 +165,33 @@ function EditProfileDialog({ onClose }: { onClose: () => void }) {
     }
     const reader = new FileReader();
     reader.onload = () => {
-      const image = new Image();
-      image.onload = () => {
-        const canvas = document.createElement('canvas');
-        canvas.width = 256;
-        canvas.height = 256;
-        const context = canvas.getContext('2d');
-        if (!context) return;
-        const side = Math.min(image.width, image.height);
-        context.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 256, 256);
-        setPhotoUrl(canvas.toDataURL('image/jpeg', 0.78));
-        setPhotoError('');
-      };
-      image.src = String(reader.result);
+      setPhotoDraft({ src: String(reader.result), rotation: 0, zoom: 1 });
+      setPhotoError('');
     };
     reader.readAsDataURL(file);
+  };
+
+  const applyCrop = () => {
+    if (!photoDraft) return;
+    const image = new Image();
+    image.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 256;
+      canvas.height = 256;
+      const context = canvas.getContext('2d');
+      if (!context) return;
+      context.fillStyle = '#000';
+      context.fillRect(0, 0, 256, 256);
+      context.save();
+      context.translate(128, 128);
+      context.rotate((photoDraft.rotation * Math.PI) / 180);
+      context.scale(photoDraft.zoom, photoDraft.zoom);
+      context.drawImage(image, -image.width / 2, -image.height / 2);
+      context.restore();
+      setPhotoUrl(canvas.toDataURL('image/jpeg', 0.8));
+      setPhotoDraft(null);
+    };
+    image.src = photoDraft.src;
   };
 
   const submit = async () => {
@@ -222,6 +235,34 @@ function EditProfileDialog({ onClose }: { onClose: () => void }) {
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPhotoUrl('')}>Remove</button>
           ) : null}
         </div>
+        {photoDraft ? (
+          <div className="profile-crop">
+            <div className="profile-crop-frame">
+              <img
+                src={photoDraft.src}
+                alt="Crop preview"
+                style={{ transform: `rotate(${photoDraft.rotation}deg) scale(${photoDraft.zoom})` }}
+              />
+            </div>
+            <div className="profile-crop-controls">
+              <button type="button" onClick={() => setPhotoDraft({ ...photoDraft, rotation: (photoDraft.rotation + 90) % 360 })}>
+                Rotate 90°
+              </button>
+              <input
+                type="range"
+                min={1}
+                max={3}
+                step={0.05}
+                value={photoDraft.zoom}
+                aria-label="Crop zoom"
+                onChange={(event) => setPhotoDraft({ ...photoDraft, zoom: Number(event.target.value) })}
+              />
+              <button type="button" onClick={applyCrop}>Apply</button>
+              <button type="button" onClick={() => setPhotoDraft(null)}>Cancel</button>
+            </div>
+            <p className="dialog-hint">Rotate and zoom to crop your square profile photo.</p>
+          </div>
+        ) : null}
         {photoError ? <p className="dialog-hint">{photoError}</p> : null}
         <label className="field">
           <span>Name</span>

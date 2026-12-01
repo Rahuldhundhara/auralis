@@ -4,6 +4,7 @@ import { useAuthStore } from '../stores/auth';
 /** Brief celebration after a successful login/sign-in, then the app appears. */
 export function WelcomeOverlay() {
   const name = useAuthStore((state) => state.welcomeName);
+  const photoUrl = useAuthStore((state) => state.user?.photoUrl);
   const clear = useAuthStore((state) => state.clearWelcome);
 
   useEffect(() => {
@@ -16,7 +17,7 @@ export function WelcomeOverlay() {
   return (
     <div className="welcome-overlay">
       <div className="welcome-inner">
-        <img src="./icon.png" alt="" draggable={false} className="welcome-logo" />
+        <img src={photoUrl || './icon.png'} alt="" draggable={false} className={`welcome-logo ${photoUrl ? 'is-photo' : ''}`} />
         <span className="welcome-eyebrow">WELCOME BACK</span>
         <h1>{name}</h1>
         <p>Your music is ready.</p>

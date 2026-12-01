@@ -182,9 +182,10 @@ export default function App() {
   const key = routeKey(route);
   const onboardingComplete = useAppStore((state) => state.settings.onboardingComplete);
   const authStatus = useAuthStore((state) => state.status);
+  const syncReady = useAuthStore((state) => state.syncReady);
   const [authScreen, setAuthScreen] = useState<'landing' | 'login' | 'signup' | 'forgot'>('landing');
   const gate: 'taste' | null =
-    authStatus === 'signedIn' && isAndroidShell && ready && !onboardingComplete ? 'taste' : null;
+    authStatus === 'signedIn' && syncReady && isAndroidShell && ready && !onboardingComplete ? 'taste' : null;
   const gateRef = useRef(false);
   gateRef.current = gate !== null || authStatus !== 'signedIn';
 
@@ -332,6 +333,15 @@ export default function App() {
     return (
       <div className="app-shell is-onboarding">
         <AuthPage />
+        <Toasts />
+      </div>
+    );
+  }
+
+  if (authStatus === 'signedIn' && !syncReady) {
+    return (
+      <div className="app-shell is-onboarding">
+        <Splash />
         <Toasts />
       </div>
     );

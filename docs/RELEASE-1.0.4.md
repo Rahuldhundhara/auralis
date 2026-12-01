@@ -28,8 +28,14 @@ polish pass that shipped in the published artifacts.
   services fall back to the web flow. Debug and release SHA-1 fingerprints and
   both Android packages are registered in Firebase.
 - **Edit profile** in Settings → Account lets the user change name, add a
-  photo (compressed in-app), date of birth and gender. All four fields are
-  written to `users/{uid}` in Firestore and read back with a real-time listener.
+  photo (with rotate and zoom/crop controls), date of birth and gender. All
+  four fields are written to `users/{uid}` in Firestore and read back with a
+  real-time listener; the profile photo is shown in the top corner avatar, the
+  account card and the welcome screen.
+- Google sign-in clears the previously selected account before opening the
+  intent, so the Android account picker is always shown. App data waits for the
+  Firestore profile snapshot before the taste gate is evaluated, so no setup
+  screen flashes after login.
 - Validation covers email format, 6-character minimum password and matching
   confirmation, with errors shown in the compact toast.
 - Firebase Console + `google-services.json` setup is documented in
@@ -369,8 +375,8 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `Auralis-1.0.4-android.apk` | 105970344 | `A4F317227ECC2B77EAB0D68C0A986285E1064535C5FC770FA1E1F68C19726058` |
-| `Auralis-1.0.4-android.aab` | 105465874 | `278C0252865AA9A84840FE05895F2BBD82BF2F084C55E16528BE62231FB95D07` |
+| `Auralis-1.0.4-android.apk` | 105971440 | `ED1B87D88C90A60ED6AAA4899E7B3B4109B580F7009A6839B1B063AE7F11F4CC` |
+| `Auralis-1.0.4-android.aab` | 105466970 | `C53D4F65FE6770246EE9AF38EAD45025070E4D606CEBD93E11D018BECC5BE012` |
 
 The APK is signed with the existing Auralis release key
 (certificate SHA-256 `5ce12bd4bc70bca6e7f1bf455b597ddebd1da7499c079dde354b02765264b875`)
