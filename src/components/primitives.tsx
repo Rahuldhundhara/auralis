@@ -277,6 +277,7 @@ export function Modal({
   footer,
   width = 480,
   className = '',
+  dismissible = true,
 }: {
   open: boolean;
   onClose: () => void;
@@ -286,28 +287,32 @@ export function Modal({
   footer?: ReactNode;
   width?: number;
   className?: string;
+  dismissible?: boolean;
 }) {
   const id = useId();
   useEffect(() => {
-    if (!open) return;
+    if (!open || !dismissible) return;
     const handler = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [open, onClose]);
+  }, [open, onClose, dismissible]);
   if (!open) return null;
+  const dismiss = dismissible ? onClose : () => {};
   return createPortal(
-    <div className="modal-layer" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+    <div className="modal-layer" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && dismiss()}>
       <div className={`modal ${className}`} role="dialog" aria-modal="true" aria-labelledby={id} style={{ width }}>
         <div className="modal-head">
           <div>
             {title ? <h2 id={id}>{title}</h2> : null}
             {subtitle ? <p>{subtitle}</p> : null}
           </div>
-          <IconButton label="Close" onClick={onClose} size="sm">
-            <X size={18} />
-          </IconButton>
+          {dismissible ? (
+            <IconButton label="Close" onClick={onClose} size="sm">
+              <X size={18} />
+            </IconButton>
+          ) : null}
         </div>
         <div className="modal-body">{children}</div>
         {footer ? <div className="modal-footer">{footer}</div> : null}

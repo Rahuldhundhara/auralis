@@ -51,7 +51,7 @@ export function TopBar() {
       </div>
       <div className="top-actions">
         {updateAvailable ? (
-          <button type="button" className="update-badge" onClick={() => openDialog({ type: 'app-update' })} title="Update available">
+          <button type="button" className="update-badge" onClick={() => useUpdateStore.getState().open()} title="Update available">
             <Download size={16} />
           </button>
         ) : null}

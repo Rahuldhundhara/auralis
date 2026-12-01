@@ -2,6 +2,6 @@
   "versionCode": 10004,
   "versionName": "1.0.4",
   "apkUrl": "https://github.com/Rahuldhundhara/auralis/releases/download/v1.0.4-android/Auralis-1.0.4-android.apk",
-  "sha256": "AC27ABF5CA894A268FA01C4D72608A0C893FD16104E5F716DF586DDB90F6CA24",
+  "sha256": "72748C24475478A9F04DD2F1E74D6367608FAFCEA3E071E1C0FDA35AEB813C4B",
   "notes": "Latest 1.0.4 build: Firebase account, per-user cloud sync, Spotify playlist copy, smoother audio and UI fixes."
 }

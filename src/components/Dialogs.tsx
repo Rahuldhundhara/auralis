@@ -288,23 +288,34 @@ function EditProfileDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-function AppUpdateDialog({ onClose }: { onClose: () => void }) {
+export function AppUpdateDialog() {
   const info = useUpdateStore((state) => state.available);
+  const prompt = useUpdateStore((state) => state.prompt);
+  const dismiss = useUpdateStore((state) => state.dismiss);
   const install = useUpdateStore((state) => state.install);
   const busy = useUpdateStore((state) => state.busy);
   const progress = useUpdateStore((state) => state.progress);
+  const forced = prompt === 'mandatory';
 
+  if (!prompt || !info) return null;
   return (
     <Modal
       open
-      onClose={onClose}
+      dismissible={!forced}
+      onClose={dismiss}
       title="Update available"
-      subtitle={info ? `Auralis ${info.versionName} is ready to download.` : 'A newer version is available.'}
+      subtitle={
+        forced
+          ? `Auralis ${info.versionName} has been waiting for over a day. Update now to continue.`
+          : `Auralis ${info.versionName} is ready to download.`
+      }
       footer={
         <>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>Later</Button>
-          <Button variant="primary" disabled={busy || !info} icon={busy ? <Spinner size={16} /> : <Download size={16} />} onClick={() => void install()}>
-            {busy ? progress || 'Working…' : 'Download & install'}
+          {forced ? null : (
+            <Button variant="ghost" onClick={dismiss} disabled={busy}>Later</Button>
+          )}
+          <Button variant="primary" disabled={busy} icon={busy ? <Spinner size={16} /> : <Download size={16} />} onClick={() => void install()}>
+            {busy ? progress || 'Working…' : 'Update now'}
           </Button>
         </>
       }
@@ -314,7 +325,7 @@ function AppUpdateDialog({ onClose }: { onClose: () => void }) {
           The APK is downloaded inside Auralis, checked against its published SHA-256, then handed to the
           Android installer. You only need to confirm the install.
         </p>
-        {info?.notes ? <p className="dialog-hint">{info.notes}</p> : null}
+        {info.notes ? <p className="dialog-hint">{info.notes}</p> : null}
       </div>
     </Modal>
   );
@@ -1038,8 +1049,6 @@ function DialogContent({ dialog, onClose }: { dialog: DialogState; onClose: () =
       return <ImportSpotifyPlaylistDialog onClose={onClose} />;
     case 'edit-profile':
       return <EditProfileDialog onClose={onClose} />;
-    case 'app-update':
-      return <AppUpdateDialog onClose={onClose} />;
     case 'eq':
       return (
         <Modal open onClose={onClose} title="Equalizer" subtitle="Fine-tune your sound in Settings → Playback.">

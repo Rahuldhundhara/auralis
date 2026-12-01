@@ -2,8 +2,14 @@
 
 Auralis checks for a newer build on launch and every 6 hours. When a newer
 `versionCode` is published, a flashing download badge appears in the top bar.
-Tapping it opens a dialog with the release notes and a **Download & install**
-button.
+
+- **First notice:** a dialog opens immediately with **Later** and **Update now**.
+  Choosing Later closes the dialog; the badge keeps flashing.
+- **After 24 hours:** if the update is still not installed, the dialog reopens
+  on app start with **only Update now** — no Close, no Later, and no backdrop
+  or Escape dismissal. The flashing badge stays.
+- Tapping the badge at any time reopens the dialog (Later is available only
+  during the first day).
 
 How it works:
 

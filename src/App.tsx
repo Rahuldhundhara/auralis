@@ -28,6 +28,7 @@ import { WelcomeOverlay } from './components/WelcomeOverlay';
 import { useAuthStore } from './stores/auth';
 import { startCloudSync, stopCloudSync } from './lib/sync';
 import { useUpdateStore } from './stores/update';
+import { AppUpdateDialog } from './components/Dialogs';
 import { DialogHost } from './components/Dialogs';
 import { HomePage } from './pages/Home';
 import { ExplorePage } from './pages/Explore';
@@ -315,6 +316,7 @@ export default function App() {
       <div className="app-shell is-onboarding">
         <Splash />
         <Toasts />
+        <AppUpdateDialog />
       </div>
     );
   }
@@ -332,6 +334,7 @@ export default function App() {
           <AuthPage key={authScreen} initialMode={authScreen} onBack={() => setAuthScreen('landing')} />
         )}
         <Toasts />
+        <AppUpdateDialog />
       </div>
     );
   }
@@ -341,6 +344,7 @@ export default function App() {
       <div className="app-shell is-onboarding">
         <AuthPage />
         <Toasts />
+        <AppUpdateDialog />
       </div>
     );
   }
@@ -350,6 +354,7 @@ export default function App() {
       <div className="app-shell is-onboarding">
         <Splash />
         <Toasts />
+        <AppUpdateDialog />
       </div>
     );
   }
@@ -360,6 +365,7 @@ export default function App() {
         <OnboardingPage />
         <DialogHost />
         <Toasts />
+        <AppUpdateDialog />
       </div>
     );
   }
