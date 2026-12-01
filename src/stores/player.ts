@@ -46,6 +46,7 @@ interface PlayerState {
   toggle: () => void;
   play: () => void;
   pause: () => void;
+  clearForLogout: () => void;
   next: (fromEnded?: boolean) => void;
   previous: () => void;
   seek: (seconds: number) => void;
@@ -261,7 +262,6 @@ async function hydrateMissingMetadata(
       library: {
         ...state.library,
         recent: state.library.recent.map(patchTrack),
-        liked: state.library.liked.map(patchTrack),
         downloads: state.library.downloads.map((item) =>
           item?.track?.id === track.id ? { ...item, track: { ...item.track, ...patch } } : item,
         ),
@@ -1694,6 +1694,49 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     },
 
     clearSleepTimer: () => set({ sleepTimerEnd: undefined, sleepTimerEndOfTrack: false }),
+
+    clearForLogout: () => {
+      clearBufferWatch();
+      window.clearTimeout(retryTimer);
+      window.clearTimeout(radioPrefetchTimer);
+      window.clearTimeout(prefetchTimer);
+      window.clearTimeout(lyricsTimer);
+      window.clearTimeout(seekCheckTimer);
+      retryTimer = undefined;
+      radioPrefetchTimer = undefined;
+      prefetchTimer = undefined;
+      lyricsTimer = undefined;
+      seekCheckTimer = undefined;
+      seekInFlight = false;
+      seekDragging = false;
+      seekResumePlayback = false;
+      activeSrc = '';
+      clearPositionHold();
+      if (audio) {
+        audio.pause();
+        audio.removeAttribute('src');
+        audio.load();
+      }
+      set({
+        queue: [],
+        index: 0,
+        current: undefined,
+        playing: false,
+        loading: false,
+        buffering: false,
+        position: 0,
+        duration: 0,
+        buffered: 0,
+        radio: false,
+        radioSeed: undefined,
+        radioContinuation: undefined,
+        radioLoading: false,
+        error: undefined,
+        streamFormat: undefined,
+        ended: false,
+      });
+      updateMediaSession(undefined, false);
+    },
 
     stop: () => {
       clearBufferWatch();

@@ -10,6 +10,7 @@ import {
   type TrackMenuContext,
 } from '../lib/actions';
 import { downloadStateForTrack, useAppStore } from '../stores/app';
+import { useCloudStore } from '../stores/cloud';
 import { usePlayerStore } from '../stores/player';
 import { Artwork, ExplicitBadge, IconButton } from './primitives';
 import { formatDuration } from '../lib/format';
@@ -45,7 +46,7 @@ export function TrackList({
   const queue = usePlayerStore((state) => state.queue);
   const playing = usePlayerStore((state) => state.playing);
   const loading = usePlayerStore((state) => state.loading);
-  const liked = useAppStore((state) => state.library.liked);
+  const liked = useCloudStore((state) => state.liked);
   const downloads = useAppStore((state) => state.library.downloads);
   const [hovered, setHovered] = useState<number | null>(null);
   const prefetchTimer = useRef<number | undefined>(undefined);

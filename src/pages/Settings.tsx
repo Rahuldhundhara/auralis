@@ -28,6 +28,7 @@ import {
 import type { LastFmState, Settings, ThemeMode } from '@shared/types';
 import { useAppStore } from '../stores/app';
 import { useAuthStore } from '../stores/auth';
+import { useCloudStore } from '../stores/cloud';
 import { useNavStore, type SettingsTab } from '../stores/nav';
 import { confirmDialog, toast, useUiStore } from '../stores/ui';
 import { formatBytes, formatDate } from '../lib/format';
@@ -803,6 +804,7 @@ function DownloadsTab() {
 
 function AccountTab() {
   const library = useAppStore((state) => state.library);
+  const cloudLiked = useCloudStore((state) => state.liked);
   const authProfile = useAuthStore((state) => state.profile);
   const firebaseLogout = useAuthStore((state) => state.logout);
 
@@ -850,7 +852,7 @@ function AccountTab() {
       <SettingsCard title="Local library" description="Auralis keeps this data on your PC, even without an account." icon={<HardDrive size={19} />}>
         <div className="account-stats">
           <div>
-            <strong>{library.liked.length}</strong>
+            <strong>{cloudLiked.length}</strong>
             <span>Liked songs</span>
           </div>
           <div>

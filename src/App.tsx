@@ -35,6 +35,8 @@ import { SettingsPage } from './pages/Settings';
 import { AuthPage } from './pages/Auth';
 import { useAuthStore } from './stores/auth';
 import { useCloudStore } from './stores/cloud';
+import { listenAppSettings, versionLessThan, type AppSettingsDoc } from './lib/appConfig';
+import { ForceUpdateScreen, MaintenanceScreen } from './components/SystemScreens';
 
 /* ------------------------------------------------------------------ */
 /* Error boundary                                                      */
@@ -172,6 +174,8 @@ export default function App() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const startApplied = useRef(false);
   const [splashDone, setSplashDone] = useState(false);
+  const [appSettings, setAppSettings] = useState<AppSettingsDoc | null>(null);
+  const appInfo = useAppStore((state) => state.appInfo);
   const onboardingCompleted = useAppStore((state) => state.settings.personalization.onboardingCompleted);
   const onboardingOpen = useUiStore((state) => state.onboardingOpen);
   const authInitializing = useAuthStore((state) => state.initializing);
@@ -180,6 +184,8 @@ export default function App() {
   const subscribeAuth = useAuthStore((state) => state.subscribe);
   const postSplash = ready && splashDone;
   const showApp = postSplash && Boolean(authUser) && onboardingCompleted;
+
+  useEffect(() => listenAppSettings(setAppSettings), []);
 
   useEffect(() => subscribeAuth(), [subscribeAuth]);
 
@@ -293,6 +299,25 @@ export default function App() {
     });
     return () => window.cancelAnimationFrame(frame);
   }, [key]);
+
+  const appVersion = String(appInfo?.version || '1.0.2');
+  if (appSettings?.maintenanceMode) {
+    return (
+      <div className="app-shell">
+        <MaintenanceScreen message={appSettings.forceUpdateMessage} />
+      </div>
+    );
+  }
+  if (appSettings?.minVersion && versionLessThan(appVersion, appSettings.minVersion)) {
+    return (
+      <div className="app-shell">
+        <ForceUpdateScreen
+          message={appSettings.forceUpdateMessage}
+          onUpdate={() => void window.auralis.app.openExternal('https://github.com/Rahuldhundhara/auralis/releases/latest')}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="app-shell">

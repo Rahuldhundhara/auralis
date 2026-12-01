@@ -3,6 +3,7 @@ import { Pause, Play, Radio, Sparkles } from 'lucide-react';
 import type { Card, Shelf as ShelfType, Track } from '@shared/types';
 import { useAppStore } from '../stores/app';
 import { useCloudStore } from '../stores/cloud';
+import { fetchBanners, fetchHomeSections, resolveSongIds, type BannerDoc, type HomeSectionDoc } from '../lib/appConfig';
 import { useNavStore } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
 import { toast } from '../stores/ui';
@@ -179,11 +180,77 @@ function DynamicHero({ tracks }: { tracks: Track[] }) {
 }
 
 /* ------------------------------------------------------------------ */
+function FirebaseBanners() {
+  const [banners, setBanners] = useState<BannerDoc[]>([]);
+
+  useEffect(() => {
+    let alive = true;
+    void fetchBanners().then((items) => {
+      if (alive) setBanners(items);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  if (!banners.length) return null;
+
+  const open = async (banner: BannerDoc) => {
+    if (!banner.actionSongId) return;
+    const tracks = await resolveSongIds([banner.actionSongId]);
+    if (tracks[0]) usePlayerStore.getState().playTrack(tracks[0]);
+    else toast('That song is not available right now.', 'info');
+  };
+
+  return (
+    <div className="home-banner-strip">
+      {banners.map((banner) => (
+        <button
+          type="button"
+          key={banner.id}
+          className="home-banner"
+          style={{ backgroundImage: `linear-gradient(90deg, rgba(4,10,7,0.9), rgba(4,10,7,0.25)), url("${banner.imageUrl}")` }}
+          onClick={() => void open(banner)}
+        >
+          <span>{banner.title}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function ServerSections() {
+  const [sections, setSections] = useState<Array<{ section: HomeSectionDoc; tracks: Track[] }>>([]);
+
+  useEffect(() => {
+    let alive = true;
+    void fetchHomeSections().then(async (items) => {
+      const resolved = await Promise.all(
+        items.map(async (section) => ({ section, tracks: await resolveSongIds(section.songIds || []) })),
+      );
+      if (alive) setSections(resolved.filter((item) => item.tracks.length));
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  if (!sections.length) return null;
+  return (
+    <>
+      {sections.map(({ section, tracks }) => (
+        <TrackShelf key={section.id} title={section.title} tracks={tracks} />
+      ))}
+    </>
+  );
+}
+
 /* Jump back in grid                                                   */
 /* ------------------------------------------------------------------ */
 
 function QuickAccess({ recent }: { recent: Track[] }) {
   const navigate = useNavStore((state) => state.navigate);
+  const liked = useCloudStore((state) => state.liked);
   const items = recent.slice(0, 6);
 
   if (!items.length) return null;
@@ -191,7 +258,7 @@ function QuickAccess({ recent }: { recent: Track[] }) {
   const createMix = () => {
     const library = useAppStore.getState().library;
     const downloaded = library.downloads.filter((item) => item.status === 'done').map((item) => item.track);
-    const pool = uniqueTracks([...library.liked, ...recent, ...downloaded]);
+    const pool = uniqueTracks([...liked, ...recent, ...downloaded]);
     if (!pool.length) {
       toast('Play or like a few songs first, then Auralis can build a mix.', 'info');
       navigate({ page: 'explore' });
@@ -271,6 +338,7 @@ export function HomePage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const localRecent = useAppStore((state) => state.library.recent);
   const cloudRecent = useCloudStore((state) => state.recent);
+  const cloudLiked = useCloudStore((state) => state.liked);
   const recent = cloudRecent.length ? cloudRecent : localRecent;
   const personalization = useAppStore((state) => state.settings.personalization);
   const { t } = useTranslation();
@@ -397,7 +465,9 @@ export function HomePage() {
 
   return (
     <div className="page home-page">
+      <FirebaseBanners />
       <DynamicHero tracks={tracks.length ? tracks : recent} />
+      <ServerSections />
 
       <QuickAccess recent={quickRecent} />
 

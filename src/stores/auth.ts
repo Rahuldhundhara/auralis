@@ -15,6 +15,9 @@ import {
 } from 'firebase/auth';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { auth, db, firebaseConfigured } from '../lib/firebase';
+import { usePlayerStore } from './player';
+import { useNavStore } from './nav';
+import { useCloudStore } from './cloud';
 
 export interface UserProfile {
   uid: string;
@@ -167,8 +170,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   logout: async () => {
-    if (!auth) return;
-    await signOut(auth);
-    set({ user: null, profile: null });
+    // 1. Stop and release playback before anything else.
+    usePlayerStore.getState().clearForLogout();
+    // 2. Clear every in-memory per-user collection.
+    useCloudStore.getState().subscribe(null);
+    // 3. Firebase sign-out.
+    if (auth) await signOut(auth).catch(() => undefined);
+    set({ user: null, profile: null, error: undefined });
+    // 4. Clear navigation history so Back cannot re-enter the app.
+    useNavStore.getState().reset({ page: 'home' });
   },
 }));
