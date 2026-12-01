@@ -236,25 +236,32 @@ export const useAppStore = create<AppState>((set, get) => ({
     toast('Settings reset to defaults.', 'success');
   },
 
-  isLiked: (trackId) => useCloudStore.getState().liked.some((track) => track.id === trackId),
+  isLiked: (trackId) => get().library.liked.some((track) => track.id === trackId),
 
   likeTrack: async (track) => {
-    // Liked state lives only in users/{uid}/likedSongs in Firestore.
-    await useCloudStore.getState().setLike(track, true);
+    if (get().isLiked(track.id)) return;
+    const library = await window.auralis.library.like(track);
+    set({ library });
+    void useCloudStore.getState().setLike(track, true).catch(() => {});
     if (get().settings.lastfm.enabled && get().settings.lastfm.sessionKey) {
       window.auralis.lastfm.love(track, true).catch(() => {});
     }
   },
 
   unlikeTrack: async (trackId) => {
-    const removed = useCloudStore.getState().liked.find((item) => item.id === trackId);
-    if (removed) await useCloudStore.getState().setLike(removed, false);
+    const removed = get().library.liked.find((item) => item.id === trackId);
+    const library = await window.auralis.library.unlike(trackId);
+    set({ library });
+    if (removed) void useCloudStore.getState().setLike(removed, false).catch(() => {});
   },
 
   toggleLike: async (track) => {
-    const liked = get().isLiked(track.id);
-    await useCloudStore.getState().setLike(track, !liked);
-    return !liked;
+    if (get().isLiked(track.id)) {
+      await get().unlikeTrack(track.id);
+      return false;
+    }
+    await get().likeTrack(track);
+    return true;
   },
 
   addRecent: async (track) => {

@@ -21,7 +21,6 @@ import {
 } from 'lucide-react';
 import type { Track } from '@shared/types';
 import { useAppStore } from '../stores/app';
-import { useCloudStore } from '../stores/cloud';
 import { useNavStore } from '../stores/nav';
 import { beginSeekDrag, endSeekDrag, usePlayerStore } from '../stores/player';
 import { toast, useUiStore, type MenuItem } from '../stores/ui';
@@ -293,7 +292,7 @@ function SleepTimerButton() {
 }
 
 function PlayerLikeButton({ track }: { track: Track }) {
-  const liked = useCloudStore((state) => state.liked.some((item) => item.id === track.id));
+  const liked = useAppStore((state) => state.library.liked.some((item) => item.id === track.id));
   return (
     <IconButton
       label={liked ? 'Remove from liked songs' : 'Add to liked songs'}
