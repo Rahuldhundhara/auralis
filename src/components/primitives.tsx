@@ -100,19 +100,16 @@ export function Artwork({
   eager?: boolean;
 }) {
   const resolved = displayArtwork(src);
-  const direct = src && /^https?:/i.test(src) ? src : undefined;
-  const [tryDirect, setTryDirect] = useState(false);
-  const imageSrc = tryDirect && direct ? direct : resolved;
   const imgRef = useRef<HTMLImageElement>(null);
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
-  // The proxy is the default because direct YouTube CDN images are often
-  // blocked by ORB, but a proxy error still gets one direct retry before the
-  // initials fallback. Reset all flags when the cover changes.
+  // Chromium's native lazy loading stalls for `auralis-media://` covers inside
+  // kept-alive pages. The proxy already caps concurrency and deduplicates
+  // requests, so eager mounting is both reliable and bounded here. Reset the
+  // flags so a new track never inherits the previous cover while loading.
   useEffect(() => {
     setFailed(false);
-    setTryDirect(false);
     setLoaded(false);
     const image = imgRef.current;
     if (image?.complete && image.naturalWidth > 0) setLoaded(true);
@@ -123,11 +120,11 @@ export function Artwork({
       className={`artwork ${round ? 'is-round' : ''} ${className}`}
       style={{ ...(size ? { width: size, height: size } : {}), ...style }}
     >
-      {imageSrc && !failed ? (
+      {resolved && !failed ? (
         <img
-          key={imageSrc}
+          key={resolved}
           ref={imgRef}
-          src={imageSrc}
+          src={resolved}
           alt={alt}
           loading="eager"
           fetchPriority={eager ? 'high' : 'auto'}
@@ -135,14 +132,7 @@ export function Artwork({
           draggable={false}
           className={loaded ? 'is-loaded' : ''}
           onLoad={() => setLoaded(true)}
-          onError={() => {
-            if (!tryDirect && direct) {
-              setTryDirect(true);
-              setLoaded(false);
-            } else {
-              setFailed(true);
-            }
-          }}
+          onError={() => setFailed(true)}
         />
       ) : null}
       {/* The skeleton sits *behind* the image while it loads, so switching

@@ -1,21 +1,16 @@
 /**
- * YouTube's image CDN intermittently returns opaque responses that Chromium's
- * ORB blocks when loaded directly. Route every remote cover through Auralis'
- * own cached image proxy so artwork loads reliably, while leaving local/data
- * URLs untouched.
+ * Visible artwork uses the original CDN URL. Chromium's own image cache is
+ * reliable here, and routing dozens of eager images through a custom protocol
+ * left some of them stuck in a pending state on Linux.
  */
 export function displayArtwork(url?: string): string | undefined {
   if (!url) return undefined;
-  if (/^(auralis-media|data|blob|file):/i.test(url)) return url;
+  if (/^(auralis-media|data|blob|file|https?):/i.test(url)) return url;
   try {
     const absolute = new URL(url, window.location.href);
-    if (absolute.origin === window.location.origin) return absolute.href;
-    if (absolute.protocol === 'http:' || absolute.protocol === 'https:') {
-      return proxiedArtwork(absolute.href);
-    }
-    return url;
+    return absolute.protocol === 'http:' || absolute.protocol === 'https:' ? absolute.href : url;
   } catch {
-    return /^https?:/i.test(url) ? proxiedArtwork(url) : url;
+    return url;
   }
 }
 
