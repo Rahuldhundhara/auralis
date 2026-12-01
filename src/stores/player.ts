@@ -1150,8 +1150,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       bindKeyboard();
 
       window.auralis.events.onMediaKey((key) => {
-        if (key === 'play-pause') get().toggle();
-        else if (key === 'next') get().next();
+        // OS/MPRIS play-pause bursts were randomly pausing fresh tracks.
+        // In-app button and the Space shortcut still toggle playback.
+        if (key === 'next') get().next();
         else if (key === 'previous') get().previous();
         else if (key === 'stop') get().stop();
         else if (key === 'like') {
