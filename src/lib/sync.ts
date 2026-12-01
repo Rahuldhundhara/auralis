@@ -35,14 +35,20 @@ function db(): Firestore {
   return getFirebase().db;
 }
 
+function activeUid(): string | undefined {
+  return uid || useAuthStore.getState().user?.uid;
+}
+
 function userRootDoc() {
-  if (!uid) throw new Error('Cloud sync is not active.');
-  return doc(db(), 'users', uid);
+  const id = activeUid();
+  if (!id) throw new Error('Cloud sync is not active.');
+  return doc(db(), 'users', id);
 }
 
 function userCollection(path: string) {
-  if (!uid) throw new Error('Cloud sync is not active.');
-  return collection(db(), 'users', uid, path);
+  const id = activeUid();
+  if (!id) throw new Error('Cloud sync is not active.');
+  return collection(db(), 'users', id, path);
 }
 
 function artistLine(track: Track): string {
@@ -101,7 +107,7 @@ function toEvent(data: Record<string, any>): PlayEvent {
 /* ------------------------------------------------------------------ */
 
 export async function pushLike(track: Track, liked: boolean): Promise<void> {
-  if (!uid) return;
+  if (!activeUid()) return;
   const ref = doc(userCollection('likedSongs'), track.id);
   try {
     if (liked) {
@@ -110,12 +116,12 @@ export async function pushLike(track: Track, liked: boolean): Promise<void> {
       await deleteDoc(ref);
     }
   } catch {
-    // Offline writes are retried on the next action; the local copy is intact.
+    // Best effort.
   }
 }
 
 export async function pushHistory(track: Track, playedAt: number, completed: boolean): Promise<void> {
-  if (!uid) return;
+  if (!activeUid()) return;
   try {
     await setDoc(doc(userCollection('history'), track.id), {
       ...cloudTrack(track),
@@ -129,7 +135,7 @@ export async function pushHistory(track: Track, playedAt: number, completed: boo
 }
 
 export async function pushRecent(track: Track, playedAt: number): Promise<void> {
-  if (!uid) return;
+  if (!activeUid()) return;
   try {
     await setDoc(doc(userCollection('recentSongs'), track.id), {
       ...cloudTrack(track),
@@ -150,7 +156,7 @@ export async function pushRecent(track: Track, playedAt: number): Promise<void> 
 }
 
 export async function pushSkip(track: Track, listened: number): Promise<void> {
-  if (!uid) return;
+  if (!activeUid()) return;
   try {
     await setDoc(doc(userCollection('skippedSongs'), track.id), {
       ...cloudTrack(track),
@@ -163,7 +169,7 @@ export async function pushSkip(track: Track, listened: number): Promise<void> {
 }
 
 export async function pushPlaylist(playlist: LocalPlaylist): Promise<void> {
-  if (!uid) return;
+  if (!activeUid()) return;
   try {
     const root = doc(userCollection('playlists'), playlist.id);
     await setDoc(root, {
@@ -191,7 +197,7 @@ export async function pushPlaylist(playlist: LocalPlaylist): Promise<void> {
 }
 
 export async function deleteCloudPlaylist(playlistId: string): Promise<void> {
-  if (!uid) return;
+  if (!activeUid()) return;
   try {
     const root = doc(userCollection('playlists'), playlistId);
     const songs = await getDocs(collection(root, 'songs'));
@@ -205,7 +211,7 @@ export async function deleteCloudPlaylist(playlistId: string): Promise<void> {
 }
 
 export async function pushPreferences(settings: Settings): Promise<void> {
-  if (!uid) return;
+  if (!activeUid()) return;
   try {
     await setDoc(
       userRootDoc(),
@@ -257,10 +263,12 @@ function applyLibrary(update: Partial<ReturnType<typeof useAppStore.getState>['l
 }
 
 function listenLiked() {
+  const activeUid = uid;
   unsubscribers.push(
     onSnapshot(
       query(userCollection('likedSongs'), orderBy('timestamp', 'desc')),
       (snapshot) => {
+        if (uid !== activeUid) return;
         const tracks = snapshot.docs.map((entry) => toTrack(entry.data())).filter((track) => track.id);
         applyLibrary({ liked: tracks });
       },
@@ -270,10 +278,12 @@ function listenLiked() {
 }
 
 function listenHistory() {
+  const activeUid = uid;
   unsubscribers.push(
     onSnapshot(
       query(userCollection('history'), orderBy('playedAt', 'desc'), limit(200)),
       (snapshot) => {
+        if (uid !== activeUid) return;
         const events = snapshot.docs.map((entry) => toEvent(entry.data())).filter((event) => event.trackId);
         applyLibrary({ events });
       },
@@ -283,10 +293,12 @@ function listenHistory() {
 }
 
 function listenRecent() {
+  const activeUid = uid;
   unsubscribers.push(
     onSnapshot(
       query(userCollection('recentSongs'), orderBy('playedAt', 'desc'), limit(20)),
       (snapshot) => {
+        if (uid !== activeUid) return;
         const tracks = snapshot.docs.map((entry) => toTrack(entry.data())).filter((track) => track.id);
         applyLibrary({ recent: tracks.slice(0, 20) });
       },
@@ -296,8 +308,10 @@ function listenRecent() {
 }
 
 function listenPlaylists() {
+  const activeUid = uid;
   unsubscribers.push(
     onSnapshot(query(userCollection('playlists'), orderBy('updatedAt', 'desc')), async (snapshot) => {
+      if (uid !== activeUid) return;
       const playlists: LocalPlaylist[] = [];
       for (const entry of snapshot.docs) {
         const data = entry.data();
@@ -313,14 +327,17 @@ function listenPlaylists() {
           tracks: songs.docs.map((song) => toTrack(song.data())).filter((track) => track.id),
         });
       }
+      if (uid !== activeUid) return;
       applyLibrary({ playlists });
     }, () => {}),
   );
 }
 
 function listenPreferences() {
+  const activeUid = uid;
   unsubscribers.push(
     onSnapshot(userRootDoc(), (snapshot) => {
+      if (uid !== activeUid) return;
       const data = snapshot.data();
       if (!data) return;
       useAuthStore.getState().setProfile({
@@ -343,15 +360,27 @@ function listenPreferences() {
   );
 }
 
-export function startCloudSync(user: AuralisUser): void {
+/** Remove every account-scoped value from the device before another user's data loads. */
+export async function clearLocalUserData(): Promise<void> {
   stopCloudSync();
+  try {
+    await window.auralis.library.clearSyncedData?.();
+  } catch {
+    // Older shell versions have no bridge method; the renderer store is still cleared.
+  }
+  useAppStore.setState((state) => ({
+    library: { ...state.library, liked: [], playlists: [], recent: [], events: [] },
+  }));
+}
+
+export async function startCloudSync(user: AuralisUser): Promise<void> {
+  await clearLocalUserData();
   uid = user.uid;
   listenLiked();
   listenHistory();
   listenRecent();
   listenPlaylists();
   listenPreferences();
-  void uploadLocalLibrary();
 }
 
 export function stopCloudSync(): void {

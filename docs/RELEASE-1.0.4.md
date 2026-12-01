@@ -34,6 +34,13 @@ polish pass that shipped in the published artifacts.
   confirmation, with errors shown in the compact toast.
 - Firebase Console + `google-services.json` setup is documented in
   [docs/FIREBASE-SETUP.md](FIREBASE-SETUP.md).
+- Logging out clears every account-scoped value on the device (liked songs,
+  playlists, history, recent and taste); a different account never inherits the
+  previous user's library. Signing back in re-hydrates from Firestore, and
+  real-time listeners keep all devices with the same UID in sync.
+- Spotify import follows the API's `next` cursor until the playlist is fully
+  read (100 per page, 429 backoff, duplicate filtering) instead of stopping at
+  a fixed page count.
 - Library data is now per-user in Firestore under `users/{uid}`: `likedSongs`,
   `history`, `recentSongs` (last 20), `skippedSongs` and `playlists` with a
   `songs` sub-collection. Likes toggle both ways, plays over 5 seconds enter
@@ -362,8 +369,8 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `Auralis-1.0.4-android.apk` | 105970140 | `7B73BB5ED217FEBE89ADB593389FD0A748E92A40F5B52A160CA4CCE35B2EDC73` |
-| `Auralis-1.0.4-android.aab` | 105465675 | `4DE2F2747663B180E42C922E46D01129C3C270037FAC4CE63E3CB1A813DA9166` |
+| `Auralis-1.0.4-android.apk` | 105970344 | `A4F317227ECC2B77EAB0D68C0A986285E1064535C5FC770FA1E1F68C19726058` |
+| `Auralis-1.0.4-android.aab` | 105465874 | `278C0252865AA9A84840FE05895F2BBD82BF2F084C55E16528BE62231FB95D07` |
 
 The APK is signed with the existing Auralis release key
 (certificate SHA-256 `5ce12bd4bc70bca6e7f1bf455b597ddebd1da7499c079dde354b02765264b875`)

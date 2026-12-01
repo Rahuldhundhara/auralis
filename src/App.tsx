@@ -190,7 +190,7 @@ export default function App() {
 
   useEffect(() => {
     const auth = useAuthStore.getState();
-    if (auth.status === 'signedIn' && auth.user?.verified) startCloudSync(auth.user);
+    if (auth.status === 'signedIn' && auth.user?.verified) void startCloudSync(auth.user);
     else stopCloudSync();
     return () => stopCloudSync();
   }, [authStatus]);

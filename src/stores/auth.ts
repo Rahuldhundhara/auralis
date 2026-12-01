@@ -15,6 +15,7 @@ import {
   watchAuth,
   type AuralisUser,
 } from '../lib/firebase';
+import { clearLocalUserData } from '../lib/sync';
 import { toast } from './ui';
 
 export type AuthStatus = 'checking' | 'signedOut' | 'unverified' | 'signedIn';
@@ -177,6 +178,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   logout: async () => {
     try {
       await signOutFirebase();
+      await clearLocalUserData();
       set({ status: 'signedOut', user: null, welcomeName: undefined });
       toast('Signed out of your Auralis account.', 'success');
     } catch (error: any) {

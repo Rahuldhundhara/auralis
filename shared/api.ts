@@ -78,6 +78,7 @@ export interface AuralisApi {
     getDownloads(): Promise<DownloadItem[]>;
     removeDownload(id: string, deleteFile?: boolean): Promise<DownloadItem[]>;
     clearDownloads(deleteFiles?: boolean): Promise<DownloadItem[]>;
+  clearSyncedData?(): Promise<void>;
   };
   yt: {
     session(): Promise<SessionState>;

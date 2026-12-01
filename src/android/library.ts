@@ -269,6 +269,20 @@ export const libraryService = {
     return downloads;
   },
 
+  /** Wipe account-scoped data when a user logs out or another account signs in. */
+  async clearSyncedData(): Promise<LibraryData> {
+    const data = libraryStore.get();
+    const next: LibraryData = {
+      ...data,
+      liked: [],
+      playlists: [],
+      recent: [],
+      events: [],
+    };
+    commit(next);
+    return next;
+  },
+
   async clearDownloads(deleteFiles = true): Promise<DownloadItem[]> {
     const data = libraryStore.get();
     if (deleteFiles) {

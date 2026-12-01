@@ -7,6 +7,7 @@ export interface SpotifySong {
   title: string;
   artist: string;
   durationMs?: number;
+  spotifyId?: string;
 }
 
 interface SpotifyPlaylist {
@@ -32,6 +33,7 @@ function songFromEmbed(entry: any): SpotifySong | undefined {
     title,
     artist: String(entry?.subtitle || '').trim(),
     durationMs: Number(entry?.duration) || undefined,
+    spotifyId: String(entry?.uri || '').split(':').pop() || undefined,
   };
 }
 
@@ -45,6 +47,7 @@ function songFromApi(track: any): SpotifySong | undefined {
       .filter(Boolean)
       .join(', '),
     durationMs: Number(track?.duration_ms) || undefined,
+    spotifyId: track?.id ? String(track.id) : undefined,
   };
 }
 
@@ -85,28 +88,43 @@ export async function fetchSpotifyPlaylist(
   }
 
   const token = state?.settings?.session?.accessToken;
-  if (token && tracks.length >= 50) {
-    onProgress?.('Loading the rest of the playlist…');
-    let offset = tracks.length;
-    for (let page = 0; page < 40; page += 1) {
-      try {
-        const res = await fetch(
-          `https://api.spotify.com/v1/playlists/${id}/tracks?limit=100&offset=${offset}` +
-            `&fields=items(track(id,name,artists,duration_ms)),next,total`,
-          { headers: { Authorization: `Bearer ${token}` } },
-        );
-        if (!res.ok) break;
-        const body = await res.json();
-        const items = Array.isArray(body?.items) ? body.items : [];
-        for (const item of items) {
-          const song = songFromApi(item?.track);
-          if (song) tracks.push(song);
+  if (token) {
+    onProgress?.('Loading the full playlist…');
+    const seenIds = new Set(tracks.map((song) => song.spotifyId).filter(Boolean));
+    let nextUrl: string | null =
+      `https://api.spotify.com/v1/playlists/${id}/tracks?limit=100&offset=${tracks.length}` +
+      `&fields=items(track(id,name,artists,duration_ms)),next,total`;
+
+    // Spotify caps a page at 100 items, so follow `next` until it runs out.
+    // 429 responses are retried with backoff instead of silently truncating.
+    for (let page = 0; nextUrl && page < 200; page += 1) {
+      let body: any = null;
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        try {
+          const res = await fetch(nextUrl, { headers: { Authorization: `Bearer ${token}` } });
+          if (res.status === 429) {
+            await new Promise((resolve) => window.setTimeout(resolve, Math.min(9000, 600 * 2 ** attempt)));
+            continue;
+          }
+          if (!res.ok) break;
+          body = await res.json();
+          break;
+        } catch {
+          break;
         }
-        if (!body?.next || items.length === 0) break;
-        offset += items.length;
-      } catch {
-        break;
       }
+      if (!body) break;
+      const items = Array.isArray(body?.items) ? body.items : [];
+      for (const item of items) {
+        const song = songFromApi(item?.track);
+        if (!song) continue;
+        if (song.spotifyId && seenIds.has(song.spotifyId)) continue;
+        if (song.spotifyId) seenIds.add(song.spotifyId);
+        tracks.push(song);
+      }
+      onProgress?.(`Reading playlist… ${tracks.length} songs`);
+      if (!body.next || items.length === 0) break;
+      nextUrl = String(body.next);
     }
   }
 

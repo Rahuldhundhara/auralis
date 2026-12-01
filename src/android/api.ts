@@ -248,6 +248,9 @@ const api: AuralisApi = {
     getDownloads: async () => libraryService.getDownloads(),
     removeDownload: async (id, deleteFile) => libraryService.removeDownload(id, deleteFile),
     clearDownloads: async (deleteFiles) => libraryService.clearDownloads(deleteFiles),
+    clearSyncedData: async () => {
+      await libraryService.clearSyncedData();
+    },
   },
 
   yt: {
