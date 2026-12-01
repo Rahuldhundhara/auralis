@@ -268,17 +268,23 @@ export interface CurateOptions {
 
 /**
  * Shapes a raw radio page into something worth queueing. YouTube's order is
- * kept (it is the relevance signal) subject to:
+ * the relevance signal and is kept, subject to:
  *  - no duplicates by video id or normalised title+artist
  *  - no songs from the repeat-avoidance window, across uploads of the same song
+ *    (relaxed for a seeded station so related songs the listener already
+ *    played are not thrown away and the station does not drift)
  *  - skip-prone artists filtered out entirely
  *  - covers/variants of the seed song (same normalised title, different
  *    artist) are dropped — the listener picked one exact performance, so
  *    every other upload of that same-named song is noise
  *  - one artist never back-to-back where the data allows it
  *  - an artist at most 3 times per page
- *  - when the profile is strong, up to three loved-artist tracks anchor the
- *    front of the page so a session opens familiar before it explores
+ *
+ * For a station seeded from a clicked/search song, the seed's own artist is
+ * pulled to the front and the rest of YouTube's order is preserved. Profile
+ * "loved artist" anchors are only used for generic (unseeded) autoplay — they
+ * must not jump ahead of the song the listener actually picked, otherwise the
+ * very next track is unrelated to the search.
  */
 export function curateRadioTracks(
   incoming: Track[],
@@ -294,8 +300,11 @@ export function curateRadioTracks(
   const strongProfile = profile.topArtists.length >= 3;
   const seedKey = options.seedTitle ? titleKey(options.seedTitle) : '';
   const seedArtistKey = key(options.seedArtist || '');
+  const seeded = Boolean(seedArtistKey);
 
   const artistOf = (track: Track) => key(track.artists[0]?.name || '');
+  const isSeedArtist = (track: Track) =>
+    (track.artists || []).some((artist) => key(artist.name) === seedArtistKey);
 
   const push = (track: Track): void => {
     out.push(track);
@@ -306,8 +315,11 @@ export function curateRadioTracks(
   for (const track of incoming) {
     if (!track?.id || seenIds.has(track.id)) continue;
     const dedupeKey = trackKey(track);
-    if (seenKeys.has(dedupeKey) || profile.recentKeys.has(dedupeKey)) continue;
-    if (profile.recentIds.has(track.id)) continue;
+    // A seeded station must keep related songs even if they were played
+    // before — dropping them makes the station thin and it drifts to a
+    // different style. Generic autoplay still honours the avoidance window.
+    if (seenKeys.has(dedupeKey) || (!seeded && profile.recentKeys.has(dedupeKey))) continue;
+    if (!seeded && profile.recentIds.has(track.id)) continue;
     const artistKey = artistOf(track);
     if (profile.skipArtists.has(artistKey)) continue;
     if ((artistCount.get(artistKey) || 0) >= 3) continue;
@@ -317,12 +329,19 @@ export function curateRadioTracks(
     seenKeys.add(dedupeKey);
   }
 
-  // Familiar anchors first (stable), then YouTube's relevance order.
-  const ordered = [
-    ...accepted.filter((entry) => entry.loved).slice(0, 3).map((entry) => entry.track),
-    ...accepted.filter((entry) => !entry.loved).map((entry) => entry.track),
-    ...accepted.filter((entry) => entry.loved).slice(3).map((entry) => entry.track),
-  ];
+  // Seeded stations follow the song the listener picked: same-artist tracks
+  // first, then YouTube's own relevance order. Loved-artist anchors are kept
+  // only for generic autoplay where there is no seed to stay faithful to.
+  const ordered = seeded
+    ? [
+        ...accepted.filter((entry) => isSeedArtist(entry.track)).map((entry) => entry.track),
+        ...accepted.filter((entry) => !isSeedArtist(entry.track)).map((entry) => entry.track),
+      ]
+    : [
+        ...accepted.filter((entry) => entry.loved).slice(0, 3).map((entry) => entry.track),
+        ...accepted.filter((entry) => !entry.loved).map((entry) => entry.track),
+        ...accepted.filter((entry) => entry.loved).slice(3).map((entry) => entry.track),
+      ];
 
   // Greedy interleave: a track that would repeat the last artist waits in
   // `pending` and jumps in at the first later slot with a different artist.
