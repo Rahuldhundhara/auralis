@@ -28,7 +28,7 @@ export type DialogState =
   | { type: 'recognition' }
   | { type: 'cookie' }
   | { type: 'yt-playlist'; track: Track }
-  | { type: 'import-spotify-playlist' }
+  | { type: 'import-playlist' }
   | { type: 'edit-profile' }
   | { type: 'eq' };
 

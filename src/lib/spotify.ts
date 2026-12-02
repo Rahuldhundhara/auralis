@@ -136,27 +136,31 @@ export async function fetchSpotifyPlaylist(
   };
 }
 
-/**
- * Resolve every Spotify song on YouTube Music, keep the original order, and
- * save the result as a local playlist. Re-importing the same link refreshes
- * the existing playlist instead of creating a duplicate.
- */
-export async function importSpotifyPlaylist(
-  url: string,
-  onProgress?: (message: string) => void,
-): Promise<{ name: string; tracks: number; found: number }> {
-  const playlist = await fetchSpotifyPlaylist(url, onProgress);
-  if (!playlist.tracks.length) throw new Error('That playlist has no songs to copy.');
+export interface SourceSong {
+  title: string;
+  artist: string;
+}
 
-  const resolved: Array<Track | undefined> = new Array(playlist.tracks.length);
+export interface ImportResult {
+  name: string;
+  tracks: number;
+  found: number;
+}
+
+/** Resolve title/artist pairs to playable YouTube Music tracks, keeping order. */
+export async function resolveSongsOnYouTube(
+  songs: SourceSong[],
+  onProgress?: (message: string) => void,
+): Promise<Track[]> {
+  const resolved: Array<Track | undefined> = new Array(songs.length);
   let cursor = 0;
   let done = 0;
   const workers = Array.from({ length: 3 }, async () => {
     for (;;) {
       const index = cursor;
       cursor += 1;
-      if (index >= playlist.tracks.length) return;
-      const song = playlist.tracks[index];
+      if (index >= songs.length) return;
+      const song = songs[index];
       try {
         const queries = [
           `${song.title} ${song.artist}`.trim(),
@@ -170,7 +174,7 @@ export async function importSpotifyPlaylist(
           if (match) break;
         }
         if (match) {
-          // Keep the Spotify names so the copied playlist looks the same, but
+          // Keep the source names so the copied playlist looks the same, but
           // use the matched YouTube video id/artwork so every song can play.
           resolved[index] = {
             ...match,
@@ -186,22 +190,48 @@ export async function importSpotifyPlaylist(
         // A single unmatched song should not fail the whole import.
       }
       done += 1;
-      onProgress?.(`Matching songs ${done}/${playlist.tracks.length}…`);
+      onProgress?.(`Matching songs ${done}/${songs.length}…`);
     }
   });
   await Promise.all(workers);
+  return resolved.filter((track): track is Track => Boolean(track));
+}
 
-  const tracks = resolved.filter((track): track is Track => Boolean(track));
+/** Save a resolved track list and take the user to the new playlist. */
+export async function saveImportedPlaylist(
+  name: string,
+  tracks: Track[],
+  total: number,
+  description: string,
+  remoteId: string,
+  onProgress?: (message: string) => void,
+): Promise<ImportResult> {
   if (!tracks.length) throw new Error('None of those songs could be found on YouTube Music.');
-
   onProgress?.('Saving the playlist…');
-  const created = await useAppStore.getState().importPlaylist(
-    playlist.name,
-    tracks,
-    `Copied from Spotify${playlist.tracks.length > tracks.length ? ` (${tracks.length}/${playlist.tracks.length} songs matched)` : ''}`,
-    `spotify:${playlist.id}`,
-  );
+  const suffix = total > tracks.length ? ` (${tracks.length}/${total} songs matched)` : '';
+  const created = await useAppStore.getState().importPlaylist(name, tracks, `${description}${suffix}`, remoteId);
   useNavStore.getState().navigate({ page: 'local', id: created.id });
   toast(`Copied “${created.name}” with ${tracks.length} songs.`, 'success');
-  return { name: created.name, tracks: playlist.tracks.length, found: tracks.length };
+  return { name: created.name, tracks: total, found: tracks.length };
+}
+
+/** Resolve every Spotify song on YouTube Music and save it as a local playlist. */
+export async function importSpotifyPlaylist(
+  url: string,
+  onProgress?: (message: string) => void,
+): Promise<ImportResult> {
+  const playlist = await fetchSpotifyPlaylist(url, onProgress);
+  if (!playlist.tracks.length) throw new Error('That playlist has no songs to copy.');
+  const tracks = await resolveSongsOnYouTube(
+    playlist.tracks.map((song) => ({ title: song.title, artist: song.artist })),
+    onProgress,
+  );
+  return saveImportedPlaylist(
+    playlist.name,
+    tracks,
+    playlist.tracks.length,
+    'Copied from Spotify',
+    `spotify:${playlist.id}`,
+    onProgress,
+  );
 }

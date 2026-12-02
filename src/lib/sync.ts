@@ -29,7 +29,27 @@ type CloudTrack = {
 };
 
 let uid: string | undefined;
+let syncEpoch = 0;
+let playlistSnapshotSeq = 0;
 const unsubscribers: Array<() => void> = [];
+
+// A Firestore callback is asynchronous: by the time it has read every song
+// subcollection, a newer snapshot (or a local edit) may already have landed.
+// These markers keep a late callback from replacing fresh local playlists.
+const pendingPlaylistWrites = new Set<string>();
+const pendingPlaylistDeletes = new Set<string>();
+const recentPlaylistWrites = new Map<string, number>();
+const playlistWriteQueue = new Map<string, Promise<void>>();
+const RECENT_WRITE_MS = 8000;
+
+function markPlaylistWritten(playlistId: string) {
+  recentPlaylistWrites.set(playlistId, Date.now());
+  window.setTimeout(() => {
+    if (Date.now() - (recentPlaylistWrites.get(playlistId) || 0) >= RECENT_WRITE_MS) {
+      recentPlaylistWrites.delete(playlistId);
+    }
+  }, RECENT_WRITE_MS + 250);
+}
 
 function db(): Firestore {
   return getFirebase().db;
@@ -168,11 +188,18 @@ export async function pushSkip(track: Track, listened: number): Promise<void> {
   }
 }
 
-export async function pushPlaylist(playlist: LocalPlaylist): Promise<void> {
-  if (!activeUid()) return;
+async function writePlaylist(playlist: LocalPlaylist, owner: string): Promise<void> {
+  // A queued write may run after an account switch; never write to the new uid.
+  if (activeUid() !== owner) return;
   try {
     const root = doc(userCollection('playlists'), playlist.id);
-    await setDoc(root, {
+    const songs = collection(root, 'songs');
+    const existing = await getDocs(songs);
+    const keep = new Set(playlist.tracks.map((track) => track.id));
+    const batch = writeBatch(db());
+    // Root and songs are committed together so a listener can never observe a
+    // freshly created playlist with an empty (or half-written) song list.
+    batch.set(root, {
       name: playlist.name,
       description: playlist.description || '',
       cover: playlist.cover || playlist.tracks.find((track) => track.thumbnail)?.thumbnail || '',
@@ -180,10 +207,6 @@ export async function pushPlaylist(playlist: LocalPlaylist): Promise<void> {
       createdAt: playlist.createdAt,
       updatedAt: serverTimestamp(),
     });
-    const songs = collection(root, 'songs');
-    const existing = await getDocs(songs);
-    const keep = new Set(playlist.tracks.map((track) => track.id));
-    const batch = writeBatch(db());
     existing.forEach((entry) => {
       if (!keep.has(entry.id)) batch.delete(entry.ref);
     });
@@ -196,17 +219,49 @@ export async function pushPlaylist(playlist: LocalPlaylist): Promise<void> {
   }
 }
 
+/**
+ * Playlist writes are serialized per id. Creating a playlist and immediately
+ * adding a song (or importing many songs) otherwise produces overlapping
+ * writes where one batch deletes songs the other one just added.
+ */
+export function pushPlaylist(playlist: LocalPlaylist): Promise<void> {
+  const owner = activeUid();
+  if (!owner) return Promise.resolve();
+  const id = playlist.id;
+  pendingPlaylistWrites.add(id);
+  const previous = playlistWriteQueue.get(id) || Promise.resolve();
+  const next = previous
+    .catch(() => undefined)
+    .then(() => writePlaylist(playlist, owner))
+    .finally(() => {
+      if (playlistWriteQueue.get(id) === next) {
+        playlistWriteQueue.delete(id);
+        pendingPlaylistWrites.delete(id);
+        markPlaylistWritten(id);
+      }
+    });
+  playlistWriteQueue.set(id, next);
+  return next;
+}
+
 export async function deleteCloudPlaylist(playlistId: string): Promise<void> {
-  if (!activeUid()) return;
+  const owner = activeUid();
+  if (!owner) return;
+  pendingPlaylistDeletes.add(playlistId);
   try {
     const root = doc(userCollection('playlists'), playlistId);
     const songs = await getDocs(collection(root, 'songs'));
+    if (activeUid() !== owner) return;
     const batch = writeBatch(db());
     songs.forEach((entry) => batch.delete(entry.ref));
     batch.delete(root);
     await batch.commit();
   } catch {
     // Best effort.
+  } finally {
+    // A snapshot captured before the delete can still be in flight; ignore it
+    // briefly so the deleted playlist does not flicker back into the grid.
+    window.setTimeout(() => pendingPlaylistDeletes.delete(playlistId), 5000);
   }
 }
 
@@ -264,11 +319,12 @@ function applyLibrary(update: Partial<ReturnType<typeof useAppStore.getState>['l
 
 function listenLiked() {
   const activeUid = uid;
+  const epoch = syncEpoch;
   unsubscribers.push(
     onSnapshot(
       query(userCollection('likedSongs'), orderBy('timestamp', 'desc')),
       (snapshot) => {
-        if (uid !== activeUid) return;
+        if (uid !== activeUid || epoch !== syncEpoch) return;
         const tracks = snapshot.docs.map((entry) => toTrack(entry.data())).filter((track) => track.id);
         applyLibrary({ liked: tracks });
       },
@@ -279,11 +335,12 @@ function listenLiked() {
 
 function listenHistory() {
   const activeUid = uid;
+  const epoch = syncEpoch;
   unsubscribers.push(
     onSnapshot(
       query(userCollection('history'), orderBy('playedAt', 'desc'), limit(200)),
       (snapshot) => {
-        if (uid !== activeUid) return;
+        if (uid !== activeUid || epoch !== syncEpoch) return;
         const events = snapshot.docs.map((entry) => toEvent(entry.data())).filter((event) => event.trackId);
         applyLibrary({ events });
       },
@@ -294,11 +351,12 @@ function listenHistory() {
 
 function listenRecent() {
   const activeUid = uid;
+  const epoch = syncEpoch;
   unsubscribers.push(
     onSnapshot(
       query(userCollection('recentSongs'), orderBy('playedAt', 'desc'), limit(20)),
       (snapshot) => {
-        if (uid !== activeUid) return;
+        if (uid !== activeUid || epoch !== syncEpoch) return;
         const tracks = snapshot.docs.map((entry) => toTrack(entry.data())).filter((track) => track.id);
         applyLibrary({ recent: tracks.slice(0, 20) });
       },
@@ -309,13 +367,18 @@ function listenRecent() {
 
 function listenPlaylists() {
   const activeUid = uid;
+  const epoch = syncEpoch;
   unsubscribers.push(
     onSnapshot(query(userCollection('playlists'), orderBy('updatedAt', 'desc')), async (snapshot) => {
-      if (uid !== activeUid) return;
+      const seq = ++playlistSnapshotSeq;
+      if (uid !== activeUid || epoch !== syncEpoch) return;
       const playlists: LocalPlaylist[] = [];
       for (const entry of snapshot.docs) {
+        if (pendingPlaylistDeletes.has(entry.id)) continue;
         const data = entry.data();
         const songs = await getDocs(query(collection(entry.ref, 'songs'), orderBy('order')));
+        // Another account (or a new sync session) started while we were reading.
+        if (uid !== activeUid || epoch !== syncEpoch) return;
         playlists.push({
           id: entry.id,
           name: String(data.name || 'Untitled playlist'),
@@ -327,17 +390,35 @@ function listenPlaylists() {
           tracks: songs.docs.map((song) => toTrack(song.data())).filter((track) => track.id),
         });
       }
-      if (uid !== activeUid) return;
-      applyLibrary({ playlists });
+      // Drop results from an older snapshot; they would hide songs/playlists
+      // that were created after that snapshot was taken.
+      if (seq !== playlistSnapshotSeq || uid !== activeUid || epoch !== syncEpoch) return;
+      useAppStore.setState((state) => {
+        const cloudIds = new Set(playlists.map((playlist) => playlist.id));
+        const merged = playlists.map((cloud) => {
+          const local = state.library.playlists.find((item) => item.id === cloud.id);
+          const fresh = pendingPlaylistWrites.has(cloud.id) || (recentPlaylistWrites.get(cloud.id) || 0) > Date.now() - RECENT_WRITE_MS;
+          return fresh && local ? local : cloud;
+        });
+        // Keep a just-created/edited playlist that is not in this snapshot yet.
+        for (const local of state.library.playlists) {
+          if (cloudIds.has(local.id) || pendingPlaylistDeletes.has(local.id)) continue;
+          if (pendingPlaylistWrites.has(local.id) || (recentPlaylistWrites.get(local.id) || 0) > Date.now() - RECENT_WRITE_MS) {
+            merged.push(local);
+          }
+        }
+        return { library: { ...state.library, playlists: merged } };
+      });
     }, () => {}),
   );
 }
 
 function listenPreferences() {
   const activeUid = uid;
+  const epoch = syncEpoch;
   unsubscribers.push(
     onSnapshot(userRootDoc(), (snapshot) => {
-      if (uid !== activeUid) return;
+      if (uid !== activeUid || epoch !== syncEpoch) return;
       useAuthStore.getState().markSyncReady();
       const data = snapshot.data();
       if (!data) return;
@@ -384,6 +465,11 @@ export async function clearLocalUserData(): Promise<void> {
 export async function startCloudSync(user: AuralisUser): Promise<void> {
   useAuthStore.setState({ syncReady: false });
   await clearLocalUserData();
+  syncEpoch += 1;
+  playlistSnapshotSeq += 1;
+  pendingPlaylistWrites.clear();
+  pendingPlaylistDeletes.clear();
+  recentPlaylistWrites.clear();
   uid = user.uid;
   listenLiked();
   listenHistory();
@@ -393,6 +479,8 @@ export async function startCloudSync(user: AuralisUser): Promise<void> {
 }
 
 export function stopCloudSync(): void {
+  syncEpoch += 1;
+  playlistSnapshotSeq += 1;
   unsubscribers.splice(0).forEach((unsubscribe) => {
     try {
       unsubscribe();

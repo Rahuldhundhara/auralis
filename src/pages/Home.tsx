@@ -335,12 +335,23 @@ export function HomePage() {
   const tasteGenres = useAppStore((state) => state.settings.tasteGenres);
   const recentCount = useAppStore((state) => state.library.recent.length);
   const likedCount = useAppStore((state) => state.library.liked.length);
+  // A string selector keeps this stable between renders while still reacting
+  // to playlist creation, imports and edits.
+  const playlistSignature = useAppStore((state) =>
+    state.library.playlists.map((playlist) => `${playlist.id}:${playlist.tracks.length}:${playlist.updatedAt}`).join('|'),
+  );
   const [personalShelves, setPersonalShelves] = useState<ShelfType[]>([]);
+  const [rotation, setRotation] = useState(0);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setRotation((value) => value + 1), 2 * 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
     const profile = currentTasteProfile();
-    if (!profile.artists.length && !profile.languages.length) {
+    if (!profile.artists.length && !profile.languages.length && !playlistSignature && !likedCount && !recentCount) {
       setPersonalShelves([]);
       return;
     }
@@ -354,7 +365,7 @@ export function HomePage() {
     return () => {
       cancelled = true;
     };
-  }, [tasteArtists, tasteLanguages, tasteGenres, recentCount, likedCount]);
+  }, [tasteArtists, tasteLanguages, tasteGenres, recentCount, likedCount, playlistSignature, rotation]);
 
   useEffect(() => {
     homeVersionRef.current += 1;

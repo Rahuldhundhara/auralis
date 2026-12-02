@@ -54,9 +54,18 @@ polish pass that shipped in the published artifacts.
   playlists, history, recent and taste); a different account never inherits the
   previous user's library. Signing back in re-hydrates from Firestore, and
   real-time listeners keep all devices with the same UID in sync.
-- Spotify import follows the API's `next` cursor until the playlist is fully
-  read (100 per page, 429 backoff, duplicate filtering) instead of stopping at
-  a fixed page count.
+- **Import playlist** now offers three sources — Spotify, YouTube Music and
+  JioSaavn — from Library and the New playlist dialog. Choose a source, paste a
+  public playlist link, and the songs are matched to playable YouTube Music
+  tracks and saved in order. Re-importing the same link refreshes the playlist
+  instead of creating a duplicate. Spotify import follows the API's `next`
+  cursor until the playlist is fully read (100 per page, 429 backoff, duplicate
+  filtering) instead of stopping at a fixed page count. JioSaavn pagination
+  tolerates both 0- and 1-based hosts and caps pages at 50 songs.
+- Created and imported playlists no longer flicker out of the Library when a
+  song is played or a card is tapped. Playlist writes are serialized per id and
+  committed atomically (root + songs), and a stale Firestore `onSnapshot` can no
+  longer replace a just-edited local playlist.
 - Library data is now per-user in Firestore under `users/{uid}`: `likedSongs`,
   `history`, `recentSongs` (last 20), `skippedSongs` and `playlists` with a
   `songs` sub-collection. Likes toggle both ways, plays over 5 seconds enter
@@ -187,9 +196,11 @@ polish pass that shipped in the published artifacts.
   dialog directly. The other destinations remain Home / Explore / Library /
   Settings. Search stays in the header and on Home.
 - Home is driven by a saved taste profile: onboarding languages, genres,
-  selected artists, saved artists, likes, recent plays and completed play
-  events. `Made for you` and `Your artists` shelves are built from those
-  signals, and the artist rail prioritises the listener's own picks.
+  selected artists, saved artists, likes, recent plays, completed play events
+  **and the listener's created/imported playlists**. `Made for you` mixes those
+  signals with the user's own tracks and reshuffles every two minutes (stable
+  within a rotation); a `From your playlists` shelf and a rotated `Your artists`
+  rail sit alongside it. The recommendation cache is scoped per Firebase UID.
 - Now Playing keeps immersive official video: the native fast resolver is used
   for `video: true` requests, with yt-dlp as fallback. If a video is unavailable
   the artwork stays in place instead of leaving an empty pane.
@@ -281,11 +292,11 @@ polish pass that shipped in the published artifacts.
 - Toasts are no longer wide stacked bars. Android now shows one compact pill
   at the bottom centre for ~2.6 seconds; the next announcement only appears
   after the current one finishes, so they never overlap.
-- **Copy a Spotify playlist:** paste a public `open.spotify.com/playlist/…`
-  link in **Library → Copy Spotify playlist** (or **New playlist → Copy from
-  Spotify**). The playlist name, order, song titles and artists are kept; each
-  song is matched to a playable YouTube Music track. Re-importing the same link
-  refreshes the playlist instead of duplicating it.
+- **Import a playlist:** use **Library → Import playlist** (or **New playlist →
+  Import playlist**), pick Spotify, YouTube Music or JioSaavn, then paste a
+  public playlist link. The playlist name, order, song titles and artists are
+  kept; each song is matched to a playable YouTube Music track where needed.
+  Re-importing the same link refreshes the playlist instead of duplicating it.
 
 ## Measured playback startup
 
@@ -350,6 +361,13 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
   copied with 50 songs in order, original titles/artists preserved, playback
   resolved to m4a, and a second import updated the same playlist instead of
   creating a duplicate.
+- Final pass verified on the x86_64 debug build through WebView CDP: the
+  **Import playlist** chooser shows Spotify / YouTube Music / JioSaavn and the
+  source-specific link step; a created playlist appears in `From your playlists`
+  on Home, survives playing a track from it and returning to Library, and
+  `Made for you` changes its track order when the rotation bucket advances.
+  JioSaavn playlist metadata/pagination was checked against the public mirror
+  (a 12-track playlist returned 11 unique playable entries across pages).
 - Toast queue verified with three rapid actions: only one 153×33 px pill was
   visible at a time, each lasting ~2.6 s, with the next appearing only after
   the previous one was gone.
@@ -385,8 +403,8 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `Auralis-1.0.4-android.apk` | 105974860 | `72748C24475478A9F04DD2F1E74D6367608FAFCEA3E071E1C0FDA35AEB813C4B` |
-| `Auralis-1.0.4-android.aab` | 105470396 | `4BE2BC030635E6124B0A2C65CB2FEE4FB624F513FD713732B02158FDE1C56A5F` |
+| `Auralis-1.0.4-android.apk` | 105976900 | `60FB6023634D92239D76E5D5FC3FEC9C6B91397722BEE7FFE6EE2B953EC510C9` |
+| `Auralis-1.0.4-android.aab` | 105472447 | `6B5B01C41F38362F56C7EA39B72F0DF280C0C89AE784F9FB45B9034F6A4F244F` |
 
 The APK is signed with the existing Auralis release key
 (certificate SHA-256 `5ce12bd4bc70bca6e7f1bf455b597ddebd1da7499c079dde354b02765264b875`)

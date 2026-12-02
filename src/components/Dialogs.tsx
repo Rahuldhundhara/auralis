@@ -16,6 +16,7 @@ import {
   Square,
   UserRound,
   CirclePlay,
+  Disc3,
   Download,
 } from 'lucide-react';
 import type { Card, RecognizeResult } from '@shared/types';
@@ -28,7 +29,7 @@ import { useUiStore, type DialogState } from '../stores/ui';
 import { toast } from '../stores/ui';
 import { useUiStore as useUi } from '../stores/ui';
 import { isAndroidShell } from '../lib/platform';
-import { importSpotifyPlaylist } from '../lib/spotify';
+import { IMPORT_SOURCES, importPlaylistFromSource, type ImportSource } from '../lib/playlistImport';
 import { Artwork, Button, IconButton, Modal, Spinner } from './primitives';
 import { SearchField } from './SearchField';
 
@@ -70,9 +71,9 @@ function CreatePlaylistDialog({ track, onClose }: { track?: import('@shared/type
           <Button
             variant="outline"
             icon={<Link2 size={16} />}
-            onClick={() => useUiStore.getState().openDialog({ type: 'import-spotify-playlist' })}
+            onClick={() => useUiStore.getState().openDialog({ type: 'import-playlist' })}
           >
-            Copy from Spotify
+            Import playlist
           </Button>
           <Button variant="primary" onClick={() => void submit()} disabled={!name.trim() || busy} icon={busy ? <Spinner size={16} /> : <Plus size={16} />}>
             {track ? 'Create and add' : 'Create playlist'}
@@ -94,56 +95,90 @@ function CreatePlaylistDialog({ track, onClose }: { track?: import('@shared/type
   );
 }
 
-function ImportSpotifyPlaylistDialog({ onClose }: { onClose: () => void }) {
+function ImportPlaylistDialog({ onClose }: { onClose: () => void }) {
+  const [source, setSource] = useState<ImportSource | null>(null);
   const [url, setUrl] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const current = IMPORT_SOURCES.find((entry) => entry.id === source);
+
+  const chooseSource = (next: ImportSource) => {
+    setSource(next);
+    setUrl('');
+    setMessage('');
+  };
 
   const submit = async () => {
-    if (!url.trim() || busy) return;
+    if (!source || !url.trim() || busy) return;
     setBusy(true);
     setMessage('');
     try {
-      await importSpotifyPlaylist(url, setMessage);
+      await importPlaylistFromSource(source, url.trim(), setMessage);
       onClose();
     } catch (error: any) {
-      toast(`Could not copy the playlist: ${error?.message || error}`, 'error');
+      toast(`Could not import the playlist: ${error?.message || error}`, 'error');
     } finally {
       setBusy(false);
     }
   };
 
+  const sourceIcon = (id: ImportSource) =>
+    id === 'spotify' ? <Disc3 size={18} /> : id === 'youtube' ? <CirclePlay size={18} /> : <AudioLines size={18} />;
+
   return (
     <Modal
       open
       onClose={onClose}
-      title="Copy a Spotify playlist"
-      subtitle="Paste a public playlist link. Songs are matched on YouTube Music and saved in the same order."
+      title="Import a playlist"
+      subtitle={source ? current?.hint : 'Choose where your playlist lives. Songs are matched on YouTube Music so they play inside Auralis.'}
       footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
+        source ? (
+          <>
+            <Button variant="ghost" onClick={() => { setSource(null); setUrl(''); setMessage(''); }} disabled={busy}>
+              Back
+            </Button>
+            <Button variant="ghost" onClick={onClose} disabled={busy}>
+              Cancel
+            </Button>
+            <Button variant="primary" onClick={() => void submit()} disabled={!url.trim() || busy} icon={busy ? <Spinner size={16} /> : <Link2 size={16} />}>
+              {busy ? 'Importing…' : 'Import'}
+            </Button>
+          </>
+        ) : (
+          <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button variant="primary" onClick={() => void submit()} disabled={!url.trim() || busy} icon={busy ? <Spinner size={16} /> : <Link2 size={16} />}>
-            {busy ? 'Copying…' : 'Copy playlist'}
-          </Button>
-        </>
+        )
       }
     >
-      <div className="form-stack">
-        <label className="field">
-          <span>Spotify playlist link</span>
-          <input
-            autoFocus
-            spellCheck={false}
-            value={url}
-            onChange={(event) => setUrl(event.target.value)}
-            placeholder="https://open.spotify.com/playlist/…"
-            onKeyDown={(event) => event.key === 'Enter' && void submit()}
-          />
-        </label>
-        <p className="dialog-hint">{message || 'Public playlists only. Large playlists are copied as far as Spotify exposes them.'}</p>
-      </div>
+      {source ? (
+        <div className="form-stack">
+          <label className="field">
+            <span>{current?.label} playlist link</span>
+            <input
+              autoFocus
+              spellCheck={false}
+              value={url}
+              onChange={(event) => setUrl(event.target.value)}
+              placeholder={current?.placeholder}
+              onKeyDown={(event) => event.key === 'Enter' && void submit()}
+            />
+          </label>
+          <p className="dialog-hint">{message || 'Public playlists only. Songs are matched to YouTube Music before saving.'}</p>
+        </div>
+      ) : (
+        <div className="playlist-picker">
+          {IMPORT_SOURCES.map((entry) => (
+            <button type="button" key={entry.id} className="playlist-picker-row" onClick={() => chooseSource(entry.id)}>
+              <span className="picker-new-icon">{sourceIcon(entry.id)}</span>
+              <span className="picker-text">
+                <span className="picker-name">{entry.label}</span>
+                <span className="picker-meta">{entry.hint}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
     </Modal>
   );
 }
@@ -1045,8 +1080,8 @@ function DialogContent({ dialog, onClose }: { dialog: DialogState; onClose: () =
       return <CookieDialog onClose={onClose} />;
     case 'yt-playlist':
       return <YouTubePlaylistDialog track={dialog.track} onClose={onClose} />;
-    case 'import-spotify-playlist':
-      return <ImportSpotifyPlaylistDialog onClose={onClose} />;
+    case 'import-playlist':
+      return <ImportPlaylistDialog onClose={onClose} />;
     case 'edit-profile':
       return <EditProfileDialog onClose={onClose} />;
     case 'eq':

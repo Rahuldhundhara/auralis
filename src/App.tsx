@@ -27,6 +27,7 @@ import { AuthLanding } from './components/AuthLanding';
 import { WelcomeOverlay } from './components/WelcomeOverlay';
 import { useAuthStore } from './stores/auth';
 import { startCloudSync, stopCloudSync } from './lib/sync';
+import { clearRecommendationCache } from './lib/recommendations';
 import { useUpdateStore } from './stores/update';
 import { AppUpdateDialog } from './components/Dialogs';
 import { DialogHost } from './components/Dialogs';
@@ -193,6 +194,7 @@ export default function App() {
 
   useEffect(() => {
     const auth = useAuthStore.getState();
+    clearRecommendationCache();
     if (auth.status === 'signedIn' && auth.user?.verified) void startCloudSync(auth.user);
     else stopCloudSync();
     return () => stopCloudSync();

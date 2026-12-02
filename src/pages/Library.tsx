@@ -303,8 +303,8 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
             <Button variant="primary" icon={<Plus size={17} />} onClick={() => openDialog({ type: 'create-playlist' })}>
               New playlist
             </Button>
-            <Button variant="secondary" icon={<Link2 size={17} />} onClick={() => openDialog({ type: 'import-spotify-playlist' })}>
-              Copy Spotify playlist
+            <Button variant="secondary" icon={<Link2 size={17} />} onClick={() => openDialog({ type: 'import-playlist' })}>
+              Import playlist
             </Button>
             <Button variant="secondary" icon={<Shuffle size={17} />} onClick={shuffleLiked}>
               Shuffle liked
