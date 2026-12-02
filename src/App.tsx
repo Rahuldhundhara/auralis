@@ -409,6 +409,10 @@ export default function App() {
       <DialogHost />
       <Toasts />
       <ContextMenu />
+      {/* Also required here: signed-in users never see an onboarding branch,
+          so without this the prompt mounts only while auth is still checking
+          and vanishes as soon as the main shell appears. */}
+      <AppUpdateDialog />
     </div>
   );
 }

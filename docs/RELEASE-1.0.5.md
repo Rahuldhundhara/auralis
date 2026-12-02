@@ -22,6 +22,12 @@ new build to every installed 1.0.4 user automatically.
   be dismissed. The APK is downloaded in-app, SHA-256 verified, and handed to
   the Android installer (one user confirmation). Future release steps are in
   [docs/APP-UPDATES.md](APP-UPDATES.md).
+- Fixed in this build: the dialog used to be mounted only in the loading and
+  onboarding branches. For a signed-in user it flashed and vanished as soon as
+  the main shell appeared, and tapping the flashing badge opened nothing.
+  `AppUpdateDialog` is now rendered in the signed-in shell as well, so the
+  dialog stays open and the badge works; the 24-hour mandatory prompt remains
+  non-dismissible.
 
 ### Private account (Firebase, free Spark plan)
 
@@ -404,8 +410,8 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `Auralis-1.0.5-android.apk` | 105976904 | `011452154CF26B695E6EB792C2A5739D818C8E4604EFED59F9D25C54C962A0EA` |
-| `Auralis-1.0.5-android.aab` | 105472438 | `BF73215DC0642421F608B8F45303B16F127CCDE959FF5F46538A492B23D4B087` |
+| `Auralis-1.0.5-android.apk` | 105976900 | `B2C4E360336658F07C6C44DE21006BA2687B86F53F32BFF66325DBFBCCFF9CF8` |
+| `Auralis-1.0.5-android.aab` | 105472431 | `E14B5BEEB9F3480C0390F47ACEC9681CA3A621322C46CE8BAE7D48D23B5200D0` |
 
 The APK is signed with the existing Auralis release key
 (certificate SHA-256 `5ce12bd4bc70bca6e7f1bf455b597ddebd1da7499c079dde354b02765264b875`)
