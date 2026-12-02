@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <strong>Windows 1.2.0</strong> · Android 1.0.3 · <strong>Linux 1.0.2</strong> · GPL-3.0-or-later
+  <strong>Windows 1.3.0</strong> · Android 1.0.3 · <strong>Linux 1.0.2</strong> · GPL-3.0-or-later
 </p>
 
 <p align="center">
@@ -60,8 +60,8 @@ Download the latest Windows x64 build from the [GitHub Releases page](https://gi
 
 | Build | File | Use it when |
 | --- | --- | --- |
-| Installer | [`Auralis-Setup-1.2.0.exe`](https://github.com/Rahuldhundhara/auralis/releases/latest/download/Auralis-Setup-1.2.0.exe) | You want Start menu and desktop shortcuts, and an uninstaller |
-| Portable | [`Auralis-Portable-1.2.0.exe`](https://github.com/Rahuldhundhara/auralis/releases/latest/download/Auralis-Portable-1.2.0.exe) | You want a single executable that does not need installation |
+| Installer | [`Auralis-Setup-1.3.0.exe`](https://github.com/Rahuldhundhara/auralis/releases/latest/download/Auralis-Setup-1.3.0.exe) | You want Start menu and desktop shortcuts, and an uninstaller |
+| Portable | [`Auralis-Portable-1.3.0.exe`](https://github.com/Rahuldhundhara/auralis/releases/latest/download/Auralis-Portable-1.3.0.exe) | You want a single executable that does not need installation |
 
 The installer is per-user by default, so it does not need administrator rights. Both builds are self-contained: Electron provides the runtime and the audio tools travel inside the app, so no separate browser runtime is required.
 
@@ -110,6 +110,12 @@ for Wayland, keyring, sandbox and troubleshooting details.
 5. Start typing in the search bar, or pick something from Home or Explore.
 
 Your Firebase account only stores your name, email and UID in Firestore. Downloads and your local library always stay on this device.
+
+### What's new in 1.3.0
+
+- In-app updates: Auralis checks GitHub on launch and offers the newest Windows release in a dialog, with a live download progress bar and an automatic restart when the update is ready.
+- **Skip for 24 hours** keeps you listening now and adds a small **Update** chip next to your profile. After 24 hours the update becomes required.
+- Downloads are checked against their SHA-256 checksum before the installer runs. Portable builds replace themselves in place. See [`docs/UPDATES.md`](docs/UPDATES.md) for publishing details.
 
 ### What's new in 1.2.0
 

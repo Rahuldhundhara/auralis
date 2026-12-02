@@ -19,7 +19,17 @@ import type {
   StreamInfo,
   Track,
   TranslationResult,
+  UpdaterState,
 } from './types';
+
+export interface AuralisUpdaterApi {
+  state(): Promise<UpdaterState>;
+  check(): Promise<UpdaterState>;
+  download(version: string): Promise<UpdaterState>;
+  install(): Promise<void>;
+  snooze(version: string): Promise<UpdaterState>;
+  onState(callback: (state: UpdaterState) => void): () => void;
+}
 
 /** Shape exposed on window.auralis by the preload script. */
 export interface AuralisApi {
@@ -178,6 +188,8 @@ export interface AuralisApi {
   shell: {
     openPath(path: string): Promise<string>;
   };
+  /** Desktop app updates. Missing on the Android shell. */
+  updater?: AuralisUpdaterApi;
 }
 
 declare global {
