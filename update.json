@@ -1,7 +1,7 @@
 {
-  "versionCode": 10004,
-  "versionName": "1.0.4",
-  "apkUrl": "https://github.com/Rahuldhundhara/auralis/releases/download/v1.0.4-android/Auralis-1.0.4-android.apk",
-  "sha256": "60FB6023634D92239D76E5D5FC3FEC9C6B91397722BEE7FFE6EE2B953EC510C9",
-  "notes": "Latest 1.0.4 build: Firebase account, per-user cloud sync, playlists stay put while you browse, taste-based Made for you that keeps shuffling, and playlist import from Spotify, YouTube Music and JioSaavn."
+  "versionCode": 10005,
+  "versionName": "1.0.5",
+  "apkUrl": "https://github.com/Rahuldhundhara/auralis/releases/download/v1.0.5-android/Auralis-1.0.5-android.apk",
+  "sha256": "011452154CF26B695E6EB792C2A5739D818C8E4604EFED59F9D25C54C962A0EA",
+  "notes": "Auralis 1.0.5: playlists no longer disappear on interaction, Made for you follows your playlists/recent songs and keeps shuffling, and playlist import now supports Spotify, YouTube Music and JioSaavn."
 }

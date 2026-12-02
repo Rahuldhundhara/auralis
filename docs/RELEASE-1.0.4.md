@@ -1,7 +1,8 @@
 # Auralis 1.0.4 (Android) — test-build notes
 
-**Status:** published as `v1.0.4-android`. These notes include the final
-polish pass that shipped in the published artifacts.
+**Status:** published as `v1.0.4-android`; superseded by `v1.0.5-android`,
+which is the build offered by the in-app updater. These notes include the final
+polish pass that shipped in the 1.0.4 artifacts.
 
 - `versionName`: `1.0.4`
 - `versionCode`: `10004`

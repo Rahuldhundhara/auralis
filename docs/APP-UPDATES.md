@@ -31,6 +31,6 @@ For the badge to appear, **both** of these must change:
 - update `update.json` in the repository with the new values and the new APK
   SHA-256, then push it to the release branch
 
-Then build the signed APK/AAB, upload them to the existing GitHub release tag,
-and commit/push the code. The app will detect the new version on its next
-check.
+Then build the signed APK/AAB, create a new release tag (for example
+`v1.0.5-android`) with those assets, and commit/push the code and tag. The app
+will detect the new `versionCode` on its next check and offer the update.
