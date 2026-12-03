@@ -711,7 +711,7 @@ a {
   width: calc(100% - 8px);
   margin: 5px 4px;
   padding: 12px 10px;
-  border: 1px dashed var(--border-strong);
+  border: 1px solid transparent;
   border-radius: 12px;
   text-align: left;
   transition: border-color var(--fast), background var(--fast);
