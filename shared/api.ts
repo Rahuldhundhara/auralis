@@ -6,6 +6,7 @@ import type {
   DownloadItem,
   DownloadProgress,
   LastFmState,
+  ImportedPlaylist,
   LibraryData,
   LocalPlaylist,
   LyricsResult,
@@ -89,6 +90,10 @@ export interface AuralisApi {
     getDownloads(): Promise<DownloadItem[]>;
     removeDownload(id: string, deleteFile?: boolean): Promise<DownloadItem[]>;
     clearDownloads(deleteFiles?: boolean): Promise<DownloadItem[]>;
+  };
+  /** Import a public Spotify/JioSaavn playlist link into the local library. */
+  playlistImport: {
+    fromUrl(url: string): Promise<ImportedPlaylist>;
   };
   yt: {
     session(): Promise<SessionState>;

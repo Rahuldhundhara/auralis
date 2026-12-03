@@ -89,6 +89,116 @@ function CreatePlaylistDialog({ track, onClose }: { track?: import('@shared/type
   );
 }
 
+const normalizeTitle = (value: string) =>
+  value.toLowerCase().replace(/[^a-z0-9\u0900-\u097f\u0a00-\u0a7f]+/g, ' ').trim();
+
+function ImportPlaylistDialog({ onClose }: { onClose: () => void }) {
+  const importPlaylist = useAppStore((state) => state.importPlaylist);
+  const navigate = useNavStore((state) => state.navigate);
+  const [url, setUrl] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState('');
+
+  const submit = async () => {
+    const link = url.trim();
+    if (!link || busy) return;
+    setBusy(true);
+    setProgress('Reading playlist link…');
+    try {
+      const info = await window.auralis.playlistImport.fromUrl(link);
+      const tracks: import('@shared/types').Track[] = [];
+      const seen = new Set<string>();
+      const total = info.tracks.length;
+      for (let offset = 0; offset < total; offset += 4) {
+        const batch = info.tracks.slice(offset, offset + 4);
+        const matches = await Promise.all(
+          batch.map(async (entry) => {
+            try {
+              const query = `${entry.title} ${entry.artist}`.trim();
+              const result = await window.auralis.yt.search(query, 'songs');
+              const wanted = normalizeTitle(entry.title);
+              return (
+                result.songs.find((track) => normalizeTitle(track.title).includes(wanted) || wanted.includes(normalizeTitle(track.title))) ||
+                result.songs[0]
+              );
+            } catch {
+              return undefined;
+            }
+          }),
+        );
+        for (const track of matches) {
+          if (track && !seen.has(track.id)) {
+            seen.add(track.id);
+            tracks.push(track);
+          }
+        }
+        setProgress(`Matching songs… ${Math.min(offset + batch.length, total)}/${total}`);
+      }
+      if (!tracks.length) throw new Error('No matching songs were found on YouTube Music.');
+      setProgress('Saving playlist…');
+      const playlist = await importPlaylist(
+        info.name || 'Imported playlist',
+        tracks,
+        info.description,
+        `${info.source}:${link}`,
+      );
+      const skipped = total - tracks.length;
+      toast(
+        skipped > 0
+          ? `Imported ${tracks.length} songs. ${skipped} could not be matched.`
+          : `Imported ${tracks.length} songs into “${playlist.name}”.`,
+        skipped > 0 ? 'info' : 'success',
+      );
+      navigate({ page: 'local', id: playlist.id });
+      onClose();
+    } catch (error: any) {
+      toast(`Could not import that playlist: ${error?.message || error}`, 'error');
+    } finally {
+      setBusy(false);
+      setProgress('');
+    }
+  };
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="Import a playlist"
+      subtitle="Paste a public Spotify or JioSaavn playlist link. Songs are matched on YouTube Music so they play inside Auralis."
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            onClick={() => void submit()}
+            disabled={!url.trim() || busy}
+            icon={busy ? <Spinner size={16} /> : <Link2 size={16} />}
+          >
+            {busy ? 'Importing…' : 'Import playlist'}
+          </Button>
+        </>
+      }
+    >
+      <div className="form-stack">
+        <label className="field">
+          <span>Playlist link</span>
+          <input
+            autoFocus
+            value={url}
+            onChange={(event) => setUrl(event.target.value)}
+            placeholder="https://open.spotify.com/playlist/…"
+            onKeyDown={(event) => event.key === 'Enter' && void submit()}
+          />
+        </label>
+        {progress ? <p className="dialog-hint">{progress}</p> : null}
+        <p className="dialog-hint">Large playlists can take a minute — each song is looked up before it is added.</p>
+      </div>
+    </Modal>
+  );
+}
+
 function RenamePlaylistDialog({ playlist, onClose }: { playlist: import('@shared/types').LocalPlaylist; onClose: () => void }) {
   const renamePlaylist = useAppStore((state) => state.renamePlaylist);
   const [name, setName] = useState(playlist.name);
@@ -218,6 +328,8 @@ function DialogContent({ dialog, onClose }: { dialog: DialogState; onClose: () =
   switch (dialog.type) {
     case 'create-playlist':
       return <CreatePlaylistDialog track={dialog.track} onClose={onClose} />;
+    case 'import-playlist':
+      return <ImportPlaylistDialog onClose={onClose} />;
     case 'rename-playlist':
       return <RenamePlaylistDialog playlist={dialog.playlist} onClose={onClose} />;
     case 'add-to-playlist':

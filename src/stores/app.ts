@@ -437,6 +437,12 @@ export const useAppStore = create<AppState>((set, get) => ({
         playlists: [playlist, ...state.library.playlists.filter((item) => item.id !== playlist.id)],
       },
     }));
+    void (async () => {
+      const cloud = useCloudStore.getState();
+      if (!cloud.uid) return;
+      await cloud.createPlaylist(name, playlist.cover, description, playlist.id);
+      for (const track of tracks) await cloud.addToPlaylist(playlist.id, track);
+    })().catch(() => undefined);
     return playlist;
   },
 

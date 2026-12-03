@@ -15,6 +15,7 @@ export interface MenuItem {
 
 export type DialogState =
   | { type: 'create-playlist'; track?: Track }
+  | { type: 'import-playlist' }
   | { type: 'rename-playlist'; playlist: LocalPlaylist }
   | { type: 'add-to-playlist'; track: Track }
   | {

@@ -4,6 +4,7 @@ import {
   Compass,
   Home,
   LibraryBig,
+  Link2,
   ListMusic,
   Plus,
   Search,
@@ -171,13 +172,22 @@ export function Sidebar() {
             </button>
           ))}
           {!collapsed ? (
-            <button type="button" className="sidebar-create-card" onClick={createPlaylist}>
-              <span className="sidebar-create-icon"><Plus size={18} /></span>
-              <span>
-                <strong>New playlist</strong>
-                <span>Build your own queue</span>
-              </span>
-            </button>
+            <>
+              <button type="button" className="sidebar-create-card" onClick={createPlaylist}>
+                <span className="sidebar-create-icon"><Plus size={18} /></span>
+                <span>
+                  <strong>New playlist</strong>
+                  <span>Build your own queue</span>
+                </span>
+              </button>
+              <button type="button" className="sidebar-create-card" onClick={() => openDialog({ type: 'import-playlist' })}>
+                <span className="sidebar-create-icon"><Link2 size={18} /></span>
+                <span>
+                  <strong>Import playlist</strong>
+                  <span>Spotify or JioSaavn link</span>
+                </span>
+              </button>
+            </>
           ) : null}
         </div>
       </div>

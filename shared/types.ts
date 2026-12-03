@@ -323,6 +323,21 @@ export interface Settings {
   sidebarCollapsed: boolean;
 }
 
+/** A playlist read from a public Spotify/JioSaavn link before YTM matching. */
+export interface ImportedTrack {
+  title: string;
+  artist: string;
+  album?: string;
+}
+
+export interface ImportedPlaylist {
+  source: 'spotify' | 'jiosaavn';
+  name: string;
+  description?: string;
+  artwork?: string;
+  tracks: ImportedTrack[];
+}
+
 export interface LocalPlaylist {
   id: string;
   name: string;

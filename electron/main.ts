@@ -26,6 +26,7 @@ import { lastfm } from './services/lastfm';
 import { discord } from './services/discord';
 import { recognition } from './services/shazam';
 import { libraryService, setLibraryChangeHandler } from './services/library';
+import { importPlaylistFromUrl } from './services/playlistImport';
 import { updater } from './services/updater';
 import {
   DEFAULT_SETTINGS,
@@ -909,6 +910,7 @@ function registerIpc() {
   });
   ipcMain.handle('library:unlike', (_event, trackId: string) => libraryService.unlike(trackId));
   ipcMain.handle('library:is-liked', (_event, trackId: string) => libraryService.isLiked(trackId));
+  ipcMain.handle('playlist:import-url', (_event, url: string) => importPlaylistFromUrl(url));
   ipcMain.handle('library:add-recent', (_event, track: Track) => libraryService.addRecent(track));
   ipcMain.handle('library:record-event', (_event, event: Parameters<typeof libraryService.recordEvent>[0]) =>
     libraryService.recordEvent(event),

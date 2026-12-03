@@ -251,6 +251,12 @@ const api: AuralisApi = {
     clearDownloads: async (deleteFiles) => libraryService.clearDownloads(deleteFiles),
   },
 
+  playlistImport: {
+    fromUrl: async () => {
+      throw new Error('Playlist link import is available on desktop only.');
+    },
+  },
+
   yt: {
     session: async () => ytm.session(),
     login: async () => {
