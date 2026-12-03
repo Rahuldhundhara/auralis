@@ -28,6 +28,10 @@ new build to every installed 1.0.4 user automatically.
   `AppUpdateDialog` is now rendered in the signed-in shell as well, so the
   dialog stays open and the badge works; the 24-hour mandatory prompt remains
   non-dismissible.
+- **Appearance:** the custom colour field used the native `<input type="color">`,
+  which opens Android's system colour-selection page. It is now hidden on
+  Android; the eight in-app accent swatches change the accent instantly with
+  no page or dialog. The accent persists across reloads.
 
 ### Private account (Firebase, free Spark plan)
 
@@ -375,6 +379,17 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
   `Made for you` changes its track order when the rotation bucket advances.
   JioSaavn playlist metadata/pagination was checked against the public mirror
   (a 12-track playlist returned 11 unique playable entries across pages).
+- Full-app pass on the final sources: Home hero/quick mix/shuffle/recently played
+  and personal shelves; Explore cards and album detail; search, filters and the
+  track menu (play, like, download, add to playlist, radio, artist, copy link);
+  player play/pause/next/previous, queue and lyrics panes, immersive video
+  toggle; Library tabs, create/rename/delete playlists and the three-source
+  import chooser; all six Settings categories with theme/accent changes and the
+  in-app profile dialog; bottom navigation and download management. No uncaught
+  errors or console errors appeared. The Appearance swatches changed `--accent`
+  in place with no native colour page and survived a reload; the updater dialog
+  stayed open in the signed-in shell and the 24-hour mandatory prompt remained
+  non-dismissible.
 - Toast queue verified with three rapid actions: only one 153×33 px pill was
   visible at a time, each lasting ~2.6 s, with the next appearing only after
   the previous one was gone.
@@ -410,8 +425,8 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `Auralis-1.0.5-android.apk` | 105976900 | `B2C4E360336658F07C6C44DE21006BA2687B86F53F32BFF66325DBFBCCFF9CF8` |
-| `Auralis-1.0.5-android.aab` | 105472431 | `E14B5BEEB9F3480C0390F47ACEC9681CA3A621322C46CE8BAE7D48D23B5200D0` |
+| `Auralis-1.0.5-android.apk` | 105976908 | `C50671C98B51E07A4D7875A9E53CEEC7D857A58FE5F4389715EAE0CA7C58F38D` |
+| `Auralis-1.0.5-android.aab` | 105472452 | `51EA35A11DDA5FE0D123CB339EBCD7E01B91E2CF8BF8C18BDAEDED9290BB9D8E` |
 
 The APK is signed with the existing Auralis release key
 (certificate SHA-256 `5ce12bd4bc70bca6e7f1bf455b597ddebd1da7499c079dde354b02765264b875`)

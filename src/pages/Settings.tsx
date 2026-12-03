@@ -395,16 +395,18 @@ function AppearanceTab() {
               {settings.accent.toLowerCase() === accent.value ? <Check size={15} /> : null}
             </button>
           ))}
-          <label className="accent-custom" title="Choose any colour">
-            <input
-              type="color"
-              value={settings.accent}
-              onChange={(event) => void update({ accent: event.target.value })}
-              aria-label="Custom accent colour"
-            />
-            <span style={{ background: settings.accent }} />
-            <span>Custom</span>
-          </label>
+          {!isAndroidShell ? (
+            <label className="accent-custom" title="Choose any colour">
+              <input
+                type="color"
+                value={settings.accent}
+                onChange={(event) => void update({ accent: event.target.value })}
+                aria-label="Custom accent colour"
+              />
+              <span style={{ background: settings.accent }} />
+              <span>Custom</span>
+            </label>
+          ) : null}
         </div>
         <div className="accent-hex">
           <span>Current colour</span>
