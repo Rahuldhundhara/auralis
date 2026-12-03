@@ -3,6 +3,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   onSnapshot,
   orderBy,
   query,
@@ -11,7 +12,7 @@ import {
   type Firestore,
   type Unsubscribe,
 } from 'firebase/firestore';
-import type { LocalPlaylist, Track } from '@shared/types';
+import type { LocalPlaylist, TasteArtist, Track } from '@shared/types';
 import { db } from '../lib/firebase';
 import { trackArtwork } from '../lib/artwork';
 
@@ -34,6 +35,14 @@ export interface CloudPlaylist {
   songs: Track[];
 }
 
+/** Taste preferences stored at users/{uid}/preferences/taste. */
+export interface CloudTaste {
+  languages: string[];
+  artists: TasteArtist[];
+  onboardingComplete: boolean;
+  updatedAt?: unknown;
+}
+
 interface CloudState {
   uid: string | null;
   ready: boolean;
@@ -42,7 +51,10 @@ interface CloudState {
   recent: Track[];
   skipped: Track[];
   playlists: CloudPlaylist[];
+  taste: CloudTaste | null;
   connect: (uid: string | null) => void;
+  loadTaste: () => Promise<CloudTaste | null>;
+  saveTaste: (taste: Omit<CloudTaste, 'updatedAt'>) => Promise<void>;
   toggleLike: (track: Track) => Promise<boolean>;
   setLike: (track: Track, liked: boolean) => Promise<void>;
   recordHistory: (track: Track) => Promise<void>;
@@ -120,6 +132,7 @@ export const useCloudStore = create<CloudState>((set, get) => ({
   recent: [],
   skipped: [],
   playlists: [],
+  taste: null,
 
   connect: (uid) => {
     clearListeners();
@@ -132,11 +145,12 @@ export const useCloudStore = create<CloudState>((set, get) => ({
         recent: [],
         skipped: [],
         playlists: [],
+        taste: null,
       });
       return;
     }
     const firestore: Firestore = db;
-    set({ uid, ready: false });
+    set({ uid, ready: false, taste: null });
 
     const watch = <T>(
       path: string,
@@ -200,6 +214,37 @@ export const useCloudStore = create<CloudState>((set, get) => ({
         () => set({ ready: true }),
       ),
     );
+  },
+
+  loadTaste: async () => {
+    const uid = get().uid;
+    if (!uid || !db) return null;
+    try {
+      const snapshot = await getDoc(doc(db, `users/${uid}/preferences`, 'taste'));
+      if (!snapshot.exists()) return null;
+      const data = snapshot.data() as Partial<CloudTaste>;
+      const taste: CloudTaste = {
+        languages: Array.isArray(data.languages) ? data.languages : [],
+        artists: Array.isArray(data.artists) ? data.artists : [],
+        onboardingComplete: Boolean(data.onboardingComplete),
+        updatedAt: data.updatedAt,
+      };
+      set({ taste });
+      return taste;
+    } catch {
+      return null;
+    }
+  },
+
+  saveTaste: async (taste) => {
+    const uid = get().uid;
+    if (!uid || !db) return;
+    await setDoc(
+      doc(db, `users/${uid}/preferences`, 'taste'),
+      { ...taste, updatedAt: serverTimestamp() },
+      { merge: true },
+    );
+    set({ taste: { ...taste, updatedAt: Date.now() } });
   },
 
   toggleLike: async (track) => {

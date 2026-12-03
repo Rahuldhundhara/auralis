@@ -21,6 +21,7 @@ import type { Card, RecognizeResult } from '@shared/types';
 import { useAppStore } from '../stores/app';
 import { useNavStore } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
+import { useCloudStore } from '../stores/cloud';
 import { useUiStore, type DialogState } from '../stores/ui';
 import { toast } from '../stores/ui';
 import { useUiStore as useUi } from '../stores/ui';
@@ -140,10 +141,25 @@ function RenamePlaylistDialog({ playlist, onClose }: { playlist: import('@shared
 }
 
 function AddToPlaylistDialog({ track, onClose }: { track: import('@shared/types').Track; onClose: () => void }) {
-  const playlists = useAppStore((state) => state.library.playlists);
+  const localPlaylists = useAppStore((state) => state.library.playlists);
+  const cloudPlaylists = useCloudStore((state) => state.playlists);
+  const cloudUid = useCloudStore((state) => state.uid);
+  const cloudAdd = useCloudStore((state) => state.addToPlaylist);
   const addToPlaylist = useAppStore((state) => state.addToPlaylist);
   const openDialog = useUiStore((state) => state.openDialog);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const playlists = useMemo(
+    () =>
+      cloudUid
+        ? cloudPlaylists.map((playlist) => ({
+            id: playlist.id,
+            name: playlist.name,
+            cover: playlist.cover,
+            tracks: playlist.songs,
+          }))
+        : localPlaylists,
+    [cloudUid, cloudPlaylists, localPlaylists],
+  );
   return (
     <Modal open onClose={onClose} title="Add to playlist" subtitle={`“${track.title}”`}>
       <div className="playlist-picker">
@@ -168,7 +184,8 @@ function AddToPlaylistDialog({ track, onClose }: { track: import('@shared/types'
               onClick={async () => {
                 setBusyId(playlist.id);
                 try {
-                  await addToPlaylist(playlist.id, track);
+                  if (cloudUid) await cloudAdd(playlist.id, track);
+                  else await addToPlaylist(playlist.id, track);
                   toast(`Added to “${playlist.name}”.`, 'success');
                   onClose();
                 } catch (error: any) {

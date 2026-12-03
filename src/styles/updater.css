@@ -2,60 +2,33 @@
    In-app updates — top bar chip and update dialog
    ========================================================================== */
 
+/* Sits immediately before the window buttons, like a native menu item. */
 .update-chip {
-  position: relative;
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
   gap: 7px;
-  height: 34px;
-  padding: 0 12px 0 10px;
-  border: 1px solid rgba(var(--accent-rgb), 0.34);
+  height: 32px;
+  margin-right: 4px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
   border-radius: var(--radius-pill);
-  background: linear-gradient(180deg, rgba(var(--accent-rgb), 0.18), rgba(var(--accent-rgb), 0.08));
-  color: var(--text);
+  background: var(--glass-bg-soft);
+  color: var(--text-secondary);
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
-  transition:
-    transform var(--fast),
-    background var(--fast),
-    border-color var(--fast);
+  transition: background var(--fast), border-color var(--fast), color var(--fast);
 }
 
 .update-chip:hover {
-  transform: translateY(-1px);
-  border-color: rgba(var(--accent-rgb), 0.55);
-  background: rgba(var(--accent-rgb), 0.2);
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
 }
 
 .update-chip svg {
   color: var(--accent);
-}
-
-.update-chip-dot {
-  position: absolute;
-  top: -2px;
-  right: -2px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 2px var(--surface);
-  animation: update-dot-pulse 2.4s ease-in-out infinite;
-}
-
-@keyframes update-dot-pulse {
-  0%,
-  100% {
-    box-shadow:
-      0 0 0 2px var(--surface),
-      0 0 0 0 rgba(var(--accent-rgb), 0.35);
-  }
-  50% {
-    box-shadow:
-      0 0 0 2px var(--surface),
-      0 0 0 5px rgba(var(--accent-rgb), 0);
-  }
 }
 
 .update-modal .modal-head h2 {
@@ -226,7 +199,7 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--accent), #7dd3fc);
+  background: var(--accent);
   transition: width 250ms var(--ease);
 }
 

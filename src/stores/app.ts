@@ -11,7 +11,7 @@ import type {
   Track,
 } from '@shared/types';
 import { toast } from './ui';
-import { useCloudStore } from './cloud';
+import { useCloudStore, type CloudPlaylist, type CloudTaste } from './cloud';
 
 interface AppState {
   ready: boolean;
@@ -20,6 +20,10 @@ interface AppState {
   session: SessionState;
   appInfo?: AppInfo;
   init: () => Promise<void>;
+  /** Clears device-local data when the signed-in account changes. */
+  switchIdentity: (uid: string | null) => Promise<boolean>;
+  /** Applies taste preferences hydrated from this user's Firestore doc. */
+  applyCloudTaste: (taste: CloudTaste | null) => void;
   refreshLibrary: () => Promise<void>;
   refreshSession: () => Promise<void>;
   updateSettings: (patch: Partial<Settings>) => Promise<void>;
@@ -110,6 +114,21 @@ const EMPTY_LIBRARY: LibraryData = {
 
 const EMPTY_SESSION: SessionState = { hasCookies: false, authUser: '0' };
 
+/** Remembers which account owns the device-local library. */
+const IDENTITY_KEY = 'auralis.identity.v1';
+
+function playlistFromCloud(playlist: CloudPlaylist): LocalPlaylist {
+  return {
+    id: playlist.id,
+    name: playlist.name,
+    description: playlist.description || '',
+    cover: playlist.cover,
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    tracks: playlist.songs,
+  };
+}
+
 function resolvedTheme(theme: Settings['theme']): 'dark' | 'light' | 'black' {
   if (theme === 'system') {
     return window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
@@ -191,8 +210,15 @@ export const useAppStore = create<AppState>((set, get) => ({
       cloudMirrorBound = true;
       useCloudStore.subscribe((cloud) => {
         if (!cloud.uid) return;
+        // Everything shown in the library comes from the signed-in user's
+        // Firestore tree, never from the previous account's device cache.
         set((state) => ({
-          library: { ...state.library, liked: cloud.liked },
+          library: {
+            ...state.library,
+            liked: cloud.liked,
+            recent: cloud.recent,
+            playlists: cloud.playlists.map(playlistFromCloud),
+          },
         }));
       });
     }
@@ -254,6 +280,47 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
   },
 
+  switchIdentity: async (uid) => {
+    const owner = uid || '';
+    let previous: string | null = null;
+    try {
+      previous = localStorage.getItem(IDENTITY_KEY);
+    } catch {
+      // Storage may be blocked; treat it as an identity change to stay safe.
+    }
+    if (previous === owner) return false;
+    try {
+      localStorage.setItem(IDENTITY_KEY, owner);
+    } catch {
+      // Ignore; the in-memory reset still prevents cross-account leakage.
+    }
+    const empty: LibraryData = JSON.parse(JSON.stringify(EMPTY_LIBRARY)) as LibraryData;
+    await window.auralis.library.replace(empty).catch(() => undefined);
+    const tastePatch = { tasteLanguages: [], tasteArtists: [], onboardingComplete: false };
+    set((state) => ({ library: empty, settings: { ...state.settings, ...tastePatch } }));
+    await window.auralis.settings.set(tastePatch).catch(() => undefined);
+    return true;
+  },
+
+  applyCloudTaste: (taste) => {
+    if (!taste) return;
+    const current = get().settings;
+    const sameLanguages =
+      current.tasteLanguages.length === taste.languages.length &&
+      current.tasteLanguages.every((item) => taste.languages.includes(item));
+    const sameArtists = JSON.stringify(current.tasteArtists) === JSON.stringify(taste.artists);
+    if (sameLanguages && sameArtists && current.onboardingComplete === taste.onboardingComplete) return;
+    const patch = {
+      tasteLanguages: taste.languages,
+      tasteArtists: taste.artists,
+      onboardingComplete: taste.onboardingComplete,
+    };
+    set((state) => ({ settings: { ...state.settings, ...patch } }));
+    // Persist locally without calling updateSettings, which would write the
+    // same preferences straight back to Firestore.
+    void window.auralis.settings.set(patch).catch(() => undefined);
+  },
+
   refreshLibrary: async () => {
     const library = await window.auralis.library.get();
     set({ library });
@@ -272,6 +339,19 @@ export const useAppStore = create<AppState>((set, get) => ({
       const settings = await window.auralis.settings.set(patch);
       set({ settings });
       applyAppearance(settings);
+      const cloud = useCloudStore.getState();
+      if (
+        cloud.uid &&
+        ('tasteLanguages' in patch || 'tasteArtists' in patch || 'onboardingComplete' in patch)
+      ) {
+        void cloud
+          .saveTaste({
+            languages: settings.tasteLanguages,
+            artists: settings.tasteArtists,
+            onboardingComplete: settings.onboardingComplete,
+          })
+          .catch(() => undefined);
+      }
     } catch (error: any) {
       toast(`Could not save settings: ${error?.message || error}`, 'error');
     }

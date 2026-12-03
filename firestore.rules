@@ -35,6 +35,12 @@ service cloud.firestore {
           allow read, write: if owns(userId);
         }
       }
+
+      // Taste preferences and recommendation signals follow the account to
+      // every device/platform the listener signs in on.
+      match /preferences/{docId} {
+        allow read, write: if owns(userId);
+      }
     }
   }
 }

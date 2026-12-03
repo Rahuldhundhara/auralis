@@ -3160,3 +3160,39 @@ h1, h2, h3, span, div {
     width: auto;
   }
 }
+
+/* Progress is already shown by the filled rail. The separate white knob on
+   the seek bar read as a stray marker, so hide it in every interaction state. */
+.player-bar .seek-range::-webkit-slider-thumb,
+.player-bar .seek-range:hover::-webkit-slider-thumb,
+.player-bar .seek-range:active::-webkit-slider-thumb,
+.player-bar .seek-range:focus-visible::-webkit-slider-thumb,
+.mini-progress-range::-webkit-slider-thumb,
+.mini-progress:hover .mini-progress-range::-webkit-slider-thumb,
+.mini-progress-range:focus-visible::-webkit-slider-thumb {
+  width: 0;
+  height: 0;
+  margin: 0;
+  opacity: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+.player-bar .seek-range::-moz-range-thumb,
+.mini-progress-range::-moz-range-thumb {
+  width: 0;
+  height: 0;
+  opacity: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+
+/* Quiet decorative motion: the interface keeps its colour and layout, but
+   stops drawing attention with endless pulsing. */
+.play-button.is-playing::before,
+.home-page .vibe-ambient {
+  animation: none !important;
+}

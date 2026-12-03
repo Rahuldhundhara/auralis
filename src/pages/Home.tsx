@@ -12,6 +12,7 @@ import { THOUGHT_INTERVAL_MS, heroThought, thoughtBucket, type HeroThought } fro
 import { heroCopy, paletteVars, useHeroPalette } from '../lib/hero';
 import { proxiedArtwork, trackArtwork } from '../lib/artwork';
 import { curateRadioTracks, discoverSeed, onRepeatMix, recommendTracks, tasteProfile, trackKey } from '../lib/taste';
+import { detectLane } from '../lib/lane';
 import { languageSummary, artistMeta } from '../lib/onboarding';
 import { useAsync } from '../lib/useAsync';
 import { tracksFromPage } from '../lib/actions';
@@ -106,8 +107,6 @@ function HomeVibeStage({ thought, heroTrack }: { thought: HeroThought; heroTrack
       <div className="vibe-backdrop" aria-hidden="true">
         {art ? <img key={art} src={art} alt="" decoding="async" draggable={false} /> : null}
       </div>
-      <span className="vibe-glow" aria-hidden="true" />
-      <div className="vibe-brand" aria-hidden="true">Auralis</div>
       <div className="vibe-row">
         <div className="vibe-art">
           {art ? (
@@ -161,7 +160,7 @@ function cardsForShelf(tracks: Track[]): Card[] {
 
 /** Home revisits reuse the daily mix instead of refetching radio. */
 const DISCOVER_TTL_MS = 30 * 60 * 1000;
-let discoverCache: { shelf: ShelfType; at: number } | null = null;
+const discoverCache = new Map<string, { shelf: ShelfType; at: number }>();
 
 /**
  * "Made for you": Spotify-style shelves built from Auralis's own play
@@ -171,9 +170,8 @@ let discoverCache: { shelf: ShelfType; at: number } | null = null;
  */
 function MadeForYou() {
   const library = useAppStore((state) => state.library);
-  const [discover, setDiscover] = useState<ShelfType | null>(() =>
-    discoverCache && Date.now() - discoverCache.at < DISCOVER_TTL_MS ? discoverCache.shelf : null,
-  );
+  const [discover, setDiscover] = useState<ShelfType | null>(null);
+  const [discoverKey, setDiscoverKey] = useState('');
   const [forYou, setForYou] = useState<ShelfType | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -187,6 +185,19 @@ function MadeForYou() {
   );
   const profile = useMemo(() => tasteProfile(library, cloudSignals), [library, cloudSignals]);
   const repeat = onRepeatMix(profile);
+  const playingLanes = usePlayerStore((state) => state.lanes);
+  const tasteLanguages = useAppStore((state) => state.settings.tasteLanguages);
+  const cloudUid = useCloudStore((state) => state.uid);
+  // A song playing now wins; otherwise use this account's saved taste so a
+  // fresh session starts in the listener's own language lane.
+  const activeLanes = useMemo(
+    () => (playingLanes.length ? playingLanes : tasteLanguages),
+    [playingLanes, tasteLanguages],
+  );
+  const laneKey = `${cloudUid || 'local'}:${activeLanes.join(',') || 'all'}`;
+  useEffect(() => {
+    setForYou(null);
+  }, [laneKey]);
 
   // "For you": collect radio from the listener's strongest artists and rank
   // the results by their profile affinity, so the shelf matches their taste.
@@ -195,8 +206,16 @@ function MadeForYou() {
     setLoading(true);
     void (async () => {
       const pools = [...cloudLiked, ...cloudHistory];
-      const seeds = profile.topArtists
-        .map((artist) => pools.find((track) => track.artists[0]?.name.toLowerCase() === artist.name))
+      const lanePool = activeLanes.length
+        ? pools.filter((track) => detectLane([track]).some((lane) => activeLanes.includes(lane)))
+        : pools;
+      const artists = activeLanes.length
+        ? profile.topArtists.filter((artist) =>
+            lanePool.some((track) => track.artists[0]?.name.toLowerCase() === artist.name),
+          )
+        : profile.topArtists;
+      const seeds = artists
+        .map((artist) => lanePool.find((track) => track.artists[0]?.name.toLowerCase() === artist.name))
         .filter((track): track is Track => Boolean(track?.id))
         .slice(0, 4);
       if (!seeds.length) {
@@ -207,7 +226,7 @@ function MadeForYou() {
         const pages = await Promise.all(
           seeds.map((seed) => window.auralis.yt.next({ videoId: seed.id, playlistId: `RDAMVM${seed.id}` }).catch(() => null)),
         );
-        const ranked = recommendTracks(pages.flatMap((page) => page?.tracks || []), profile, 12);
+        const ranked = recommendTracks(pages.flatMap((page) => page?.tracks || []), profile, 12, activeLanes);
         if (ranked.length >= 4) setForYou({ title: 'For you', items: cardsForShelf(ranked) });
       } catch {
         // Optional shelf; silence keeps Home clean.
@@ -215,17 +234,31 @@ function MadeForYou() {
         setLoading(false);
       }
     })();
-  }, [forYou, loading, profile, cloudLiked, cloudHistory]);
+  }, [forYou, loading, profile, cloudLiked, cloudHistory, activeLanes]);
 
   useEffect(() => {
-    if (discover || loading) return;
-    const seed = discoverSeed(profile, cloudSignals);
-    if (!seed) return;
+    const cacheKey = laneKey;
+    if (discover && discoverKey === cacheKey) return;
+    const cached = discoverCache.get(cacheKey);
+    if (cached && Date.now() - cached.at < DISCOVER_TTL_MS) {
+      setDiscover(cached.shelf);
+      setDiscoverKey(cacheKey);
+      return;
+    }
+    if (loading) return;
+    const profileSeed = discoverSeed(profile, cloudSignals);
+    if (!profileSeed) return;
+    const inLane = activeLanes.length
+      ? [...cloudLiked, ...cloudHistory].find((track) =>
+          detectLane([track]).some((lane) => activeLanes.includes(lane)),
+        )
+      : undefined;
+    const seed = inLane || profileSeed;
     setLoading(true);
     void (async () => {
       try {
         const result = await window.auralis.yt.next({ videoId: seed.id, playlistId: `RDAMVM${seed.id}` });
-        const fresh = curateRadioTracks(result.tracks, profile)
+        const fresh = curateRadioTracks(result.tracks, profile, Date.now(), { lanes: activeLanes })
           .filter((track) => !profile.playedKeys.has(trackKey(track)))
           .slice(0, 12);
         if (fresh.length < 6) return;
@@ -233,15 +266,16 @@ function MadeForYou() {
           title: 'Discover mix',
           items: cardsForShelf(fresh),
         };
-        discoverCache = { shelf, at: Date.now() };
+        discoverCache.set(cacheKey, { shelf, at: Date.now() });
         setDiscover(shelf);
+        setDiscoverKey(cacheKey);
       } catch {
         // The mix is optional chrome; a failed fetch keeps Home clean.
       } finally {
         setLoading(false);
       }
     })();
-  }, [profile, discover, loading]);
+  }, [profile, discover, discoverKey, laneKey, loading, activeLanes, cloudLiked, cloudHistory]);
 
   if (!repeat && !discover && !forYou) return null;
 

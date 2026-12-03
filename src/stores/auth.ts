@@ -19,6 +19,8 @@ import { auth, db } from '../lib/firebase';
 import { isAndroidShell } from '../lib/platform';
 import { toast } from './ui';
 import { useCloudStore } from './cloud';
+import { useAppStore } from './app';
+import { usePlayerStore } from './player';
 
 export interface FirebaseProfile {
   uid: string;
@@ -130,14 +132,33 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const unsubscribe = onAuthStateChanged(
       auth,
       (next) => {
+        const previousUid = get().user?.uid ?? null;
+        const nextUid = next?.uid ?? null;
         set({
           user: next ? profile(next) : null,
           emailVerified: next ? next.emailVerified : false,
           ready: true,
           busy: false,
         });
-        useCloudStore.getState().connect(next?.uid || null);
-        if (next) void ensureProfile(next).catch(() => undefined);
+        void (async () => {
+          if (previousUid === nextUid) {
+            useCloudStore.getState().connect(nextUid);
+          } else {
+            // Stop old listeners before touching the library so a late
+            // snapshot from the previous UID can never repopulate it.
+            useCloudStore.getState().connect(null);
+            const switched = await useAppStore.getState().switchIdentity(nextUid);
+            // A cold start with the same stored account keeps its restored
+            // queue; a real sign-in/sign-out always stops playback.
+            if (switched || previousUid) usePlayerStore.getState().resetForIdentity();
+            useCloudStore.getState().connect(nextUid);
+            if (nextUid) {
+              const taste = await useCloudStore.getState().loadTaste();
+              if (taste) useAppStore.getState().applyCloudTaste(taste);
+            }
+          }
+          if (next) void ensureProfile(next).catch(() => undefined);
+        })();
       },
       () => {
         set({ ready: true, user: null });
@@ -344,6 +365,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   logout: async () => {
     if (!auth) return;
     set({ busy: true });
+    // Stop the audio and clear the restored queue the moment sign-out starts.
+    usePlayerStore.getState().resetForIdentity();
+    useCloudStore.getState().connect(null);
+    await useAppStore.getState().switchIdentity(null);
     try {
       await signOut(auth);
       useCloudStore.getState().connect(null);

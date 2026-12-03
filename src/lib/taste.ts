@@ -1,4 +1,5 @@
 import type { LibraryData, PlayEvent, Track } from '@shared/types';
+import { laneRank } from './lane';
 
 /**
  * The local recommender. Spotify-style ranking built entirely from the
@@ -264,6 +265,8 @@ export interface CurateOptions {
   seedTitle?: string;
   /** Primary artist of the seed. */
   seedArtist?: string;
+  /** Language/style lane the session started in (e.g. `['punjabi']`). */
+  lanes?: string[];
 }
 
 /**
@@ -332,15 +335,27 @@ export function curateRadioTracks(
   // Seeded stations follow the song the listener picked: same-artist tracks
   // first, then YouTube's own relevance order. Loved-artist anchors are kept
   // only for generic autoplay where there is no seed to stay faithful to.
+  // A session that started in Punjabi (or any other lane) keeps that lane.
+  // Same-language songs come first; songs from another language are only used
+  // as a last-resort filler when the radio page has nothing in the lane.
+  const laneOptions = options.lanes || [];
+  const inLane = laneOptions.length
+    ? accepted.filter((entry) => laneRank(entry.track, laneOptions) === 0)
+    : accepted;
+  const fallbackLane = laneOptions.length
+    ? [...inLane, ...accepted.filter((entry) => laneRank(entry.track, laneOptions) === 1)]
+    : accepted;
+  const lanePool = inLane.length >= 4 ? inLane : fallbackLane.length ? fallbackLane : accepted;
+
   const ordered = seeded
     ? [
-        ...accepted.filter((entry) => isSeedArtist(entry.track)).map((entry) => entry.track),
-        ...accepted.filter((entry) => !isSeedArtist(entry.track)).map((entry) => entry.track),
+        ...lanePool.filter((entry) => isSeedArtist(entry.track)).map((entry) => entry.track),
+        ...lanePool.filter((entry) => !isSeedArtist(entry.track)).map((entry) => entry.track),
       ]
     : [
-        ...accepted.filter((entry) => entry.loved).slice(0, 3).map((entry) => entry.track),
-        ...accepted.filter((entry) => !entry.loved).map((entry) => entry.track),
-        ...accepted.filter((entry) => entry.loved).slice(3).map((entry) => entry.track),
+        ...lanePool.filter((entry) => entry.loved).slice(0, 3).map((entry) => entry.track),
+        ...lanePool.filter((entry) => !entry.loved).map((entry) => entry.track),
+        ...lanePool.filter((entry) => entry.loved).slice(3).map((entry) => entry.track),
       ];
 
   // Greedy interleave: a track that would repeat the last artist waits in
@@ -431,9 +446,23 @@ export function recommendTracks(
   incoming: Track[],
   profile: TasteProfile,
   limit = 12,
+  lanes: string[] = [],
 ): Track[] {
   const seen = new Set<string>();
-  return incoming
+  const grouped = lanes.length
+    ? (() => {
+        const ranked = incoming.map((track) => ({ track, rank: laneRank(track, lanes) }));
+        const best = Math.min(...ranked.map((item) => item.rank));
+        const pool = ranked.filter((item) => item.rank === best || (best > 0 && item.rank === best + 1));
+        // If the radio page has a decent set of in-lane songs, ignore the
+        // other-language tail entirely instead of mixing it into the shelf.
+        if (best === 0 && ranked.filter((item) => item.rank === 0).length >= 4) {
+          return ranked.filter((item) => item.rank === 0);
+        }
+        return pool;
+      })().map((item) => item.track)
+    : incoming;
+  return grouped
     .filter((track) => {
       if (!track?.id || seen.has(track.id)) return false;
       if (profile.playedIds.has(track.id) || profile.playedKeys.has(trackKey(track))) return false;

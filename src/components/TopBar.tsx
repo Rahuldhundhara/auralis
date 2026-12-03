@@ -54,19 +54,6 @@ export function TopBar() {
         )}
       </div>
       <div className="top-actions">
-        {update ? (
-          <button
-            type="button"
-            className={`update-chip ${updateBusy ? 'is-busy' : ''}`}
-            onClick={() => setUpdateOpen(true)}
-            title={`Update to Auralis ${update.version}`}
-            aria-label={`Update available: Auralis ${update.version}`}
-          >
-            {updateBusy ? <Loader2 size={15} className="spin" /> : <Download size={15} />}
-            <span className="update-chip-label">Update</span>
-            <span className="update-chip-dot" aria-hidden="true" />
-          </button>
-        ) : null}
         <button
           type="button"
           className="account-chip"
@@ -82,6 +69,18 @@ export function TopBar() {
         </button>
       </div>
       {!isAndroidShell ? <div className="topbar-drag-region" aria-hidden="true" /> : null}
+      {update ? (
+        <button
+          type="button"
+          className={`update-chip ${updateBusy ? 'is-busy' : ''}`}
+          onClick={() => setUpdateOpen(true)}
+          title={`Update to Auralis ${update.version}`}
+          aria-label={`Update available: Auralis ${update.version}`}
+        >
+          {updateBusy ? <Loader2 size={15} className="spin" /> : <Download size={15} />}
+          <span className="update-chip-label">Update</span>
+        </button>
+      ) : null}
       {!isAndroidShell ? <WindowControls className="is-topbar" /> : null}
     </header>
   );
