@@ -284,8 +284,12 @@ export interface TasteArtist {
   subtitle?: string;
 }
 
+export type ThemePresetId = 'auralis' | 'midnight' | 'violet' | 'sunset' | 'mono';
+
 export interface Settings {
   theme: ThemeMode;
+  /** Named colour theme; `auralis` is the original emerald look. */
+  themePreset: ThemePresetId;
   accent: string;
   language: string;
   region: string;

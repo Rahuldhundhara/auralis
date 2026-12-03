@@ -155,6 +155,86 @@
   color-scheme: light;
 }
 
+/* Named app themes. `auralis` has no overrides — it is the original look and
+   the default. Each preset only tints the dark surfaces; the accent itself is
+   applied inline by applyAppearance() from the saved settings. */
+:root[data-theme-preset='midnight'][data-theme='dark'],
+:root[data-theme-preset='midnight'][data-theme='system'] {
+  --bg: #080c16;
+  --bg-rgb: 8, 12, 22;
+  --bg-elevated: #0b1120;
+  --sidebar: #0a0f1a;
+  --titlebar: #080c16;
+  --surface: #111a2b;
+  --surface-rgb: 17, 26, 43;
+  --surface-2: #172238;
+  --surface-3: #1e2c46;
+  --surface-hover: #1a2740;
+  --glass-bg: rgba(17, 26, 43, 0.5);
+  --glass-bg-strong: rgba(10, 15, 26, 0.72);
+  --glass-bg-soft: rgba(13, 20, 34, 0.4);
+}
+
+:root[data-theme-preset='violet'][data-theme='dark'],
+:root[data-theme-preset='violet'][data-theme='system'] {
+  --bg: #0c0814;
+  --bg-rgb: 12, 8, 20;
+  --bg-elevated: #110c1d;
+  --sidebar: #0e0a18;
+  --titlebar: #0c0814;
+  --surface: #181129;
+  --surface-rgb: 24, 17, 41;
+  --surface-2: #201834;
+  --surface-3: #2a2042;
+  --surface-hover: #241b3b;
+  --glass-bg: rgba(24, 17, 41, 0.5);
+  --glass-bg-strong: rgba(14, 10, 24, 0.72);
+  --glass-bg-soft: rgba(18, 13, 31, 0.4);
+}
+
+:root[data-theme-preset='sunset'][data-theme='dark'],
+:root[data-theme-preset='sunset'][data-theme='system'] {
+  --bg: #120a0d;
+  --bg-rgb: 18, 10, 13;
+  --bg-elevated: #180e12;
+  --sidebar: #140a0e;
+  --titlebar: #120a0d;
+  --surface: #241319;
+  --surface-rgb: 36, 19, 25;
+  --surface-2: #2e1a22;
+  --surface-3: #3a222c;
+  --surface-hover: #331c25;
+  --glass-bg: rgba(36, 19, 25, 0.5);
+  --glass-bg-strong: rgba(20, 10, 14, 0.72);
+  --glass-bg-soft: rgba(26, 13, 18, 0.4);
+}
+
+:root[data-theme-preset='mono'][data-theme='dark'],
+:root[data-theme-preset='mono'][data-theme='system'] {
+  --bg: #0b0b0d;
+  --bg-rgb: 11, 11, 13;
+  --bg-elevated: #111114;
+  --sidebar: #0d0d10;
+  --titlebar: #0b0b0d;
+  --surface: #17171b;
+  --surface-rgb: 23, 23, 27;
+  --surface-2: #1f1f24;
+  --surface-3: #29292f;
+  --surface-hover: #242429;
+  --glass-bg: rgba(23, 23, 27, 0.5);
+  --glass-bg-strong: rgba(13, 13, 16, 0.72);
+  --glass-bg-soft: rgba(17, 17, 21, 0.4);
+}
+
+:root[data-theme-preset='midnight'][data-theme='black'],
+:root[data-theme-preset='violet'][data-theme='black'],
+:root[data-theme-preset='sunset'][data-theme='black'],
+:root[data-theme-preset='mono'][data-theme='black'] {
+  --surface-2: #111117;
+  --surface-3: #191921;
+  --surface-hover: #16161d;
+}
+
 /* -------------------------------------------------------------------------- */
 /* Reset                                                                      */
 /* -------------------------------------------------------------------------- */

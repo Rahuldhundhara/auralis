@@ -43,6 +43,7 @@ import { formatBytes, formatDate } from '../lib/format';
 import { proxiedArtwork } from '../lib/artwork';
 import { TRANSLATION_LANGUAGES } from '../lib/languages';
 import { languageSummary } from '../lib/onboarding';
+import { THEME_PRESETS } from '../lib/themes';
 import { isAndroidShell } from '../lib/platform';
 import { Button, IconButton, Range } from '../components/primitives';
 
@@ -361,6 +362,7 @@ function AppearanceTab() {
   const update = useAppStore((state) => state.updateSettings);
   const collapsed = useUiStore((state) => state.sidebarCollapsed);
   const setCollapsed = useUiStore((state) => state.setSidebarCollapsed);
+  const activePreset = settings.themePreset || 'auralis';
 
   const themes: Array<{ id: ThemeMode; label: string; description: string; icon: ReactNode }> = [
     { id: 'dark', label: 'Dark', description: 'Soft charcoal surfaces', icon: <Moon size={18} /> },
@@ -371,6 +373,31 @@ function AppearanceTab() {
 
   return (
     <>
+      <SettingsCard title="App themes" description="Pick a complete look. Auralis is the default; everything else is optional." icon={<Sparkles size={19} />}>
+        <div className="theme-preset-grid">
+          {THEME_PRESETS.map((preset) => (
+            <button
+              type="button"
+              key={preset.id}
+              className={`theme-preset-card ${activePreset === preset.id ? 'is-active' : ''}`}
+              onClick={() => void update({ theme: preset.theme, accent: preset.accent, themePreset: preset.id })}
+            >
+              <span
+                className="theme-preset-preview"
+                style={{ background: `linear-gradient(135deg, ${preset.swatch[0]}, ${preset.swatch[1]})` }}
+              />
+              <span className="theme-preset-text">
+                <span className="theme-preset-name">
+                  {preset.name}
+                  {activePreset === preset.id ? <Check size={14} className="theme-check" /> : null}
+                </span>
+                <span className="theme-preset-desc">{preset.description}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      </SettingsCard>
+
       <SettingsCard title="Theme" description={`Auralis switches instantly. System follows your ${isAndroidShell ? 'Android' : 'Windows'} appearance.`} icon={<Palette size={19} />}>
         <div className="theme-grid">
           {themes.map((theme) => (

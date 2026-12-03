@@ -61,6 +61,7 @@ interface AppState {
 
 const EMPTY_SETTINGS: Settings = {
   theme: 'dark',
+  themePreset: 'auralis',
   accent: '#10b981',
   language: 'en',
   region: 'US',
@@ -162,6 +163,7 @@ function accentContrast(rgb: [number, number, number]): string {
 export function applyAppearance(settings: Settings) {
   const theme = resolvedTheme(settings.theme);
   document.documentElement.dataset.theme = theme;
+  document.documentElement.dataset.themePreset = settings.themePreset || 'auralis';
   document.documentElement.style.colorScheme = theme === 'light' ? 'light' : 'dark';
   const accent = settings.accent || '#10b981';
   document.documentElement.style.setProperty('--accent', accent);
