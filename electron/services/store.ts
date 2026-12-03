@@ -32,7 +32,6 @@ export function downloadsDir(): string {
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'dark',
-  themePreset: 'auralis',
   accent: '#10b981',
   language: 'en',
   region: 'US',
