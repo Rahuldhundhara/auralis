@@ -549,7 +549,7 @@ export function PlayerBar() {
       className="player-bar"
       {...(isAndroidShell ? { onClick: openFromBar, onTouchStart: beginSwipe, onTouchEnd: endSwipe } : {})}
     >
-      {isAndroidShell ? <AndroidMiniProgress /> : <MiniProgress />}
+      {isAndroidShell ? <AndroidMiniProgress /> : null}
       <div className="player-left">
         <PlayerTrackInfo track={current} />
       </div>
