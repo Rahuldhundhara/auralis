@@ -364,7 +364,10 @@ function QuickAccess() {
 }
 
 export function HomePage() {
-  const { data, loading, error, reload } = useAsync(() => window.auralis.yt.home(), []);
+  const cloudUid = useCloudStore((state) => state.uid);
+  const { data, loading, error, reload } = useAsync(() => window.auralis.yt.home(), [], {
+    cacheKey: `home:${cloudUid || 'local'}`,
+  });
   const [extraShelves, setExtraShelves] = useState<ShelfType[]>([]);
   const [continuation, setContinuation] = useState<string | undefined>();
   const [loadingMore, setLoadingMore] = useState(false);

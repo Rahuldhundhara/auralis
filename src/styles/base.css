@@ -353,17 +353,17 @@ a {
 
 .route-stage {
   min-height: 100%;
-  animation: route-in 300ms var(--ease);
+  animation: route-in 140ms ease-out;
 }
 
+/* Pages fade in quickly without shifting layout; the old slide made every
+   navigation feel like it waited before the content was usable. */
 @keyframes route-in {
   from {
     opacity: 0;
-    transform: translateY(7px);
   }
   to {
     opacity: 1;
-    transform: none;
   }
 }
 

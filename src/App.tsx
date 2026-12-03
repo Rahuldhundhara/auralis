@@ -281,12 +281,9 @@ export default function App() {
   useLayoutEffect(() => {
     const node = scrollRef.current;
     if (!node) return;
-    const saved = useScrollStore.getState().positions[key] ?? 0;
-    node.scrollTop = saved;
-    const timer = window.setTimeout(() => {
-      if (scrollRef.current) scrollRef.current.scrollTop = useScrollStore.getState().positions[key] ?? 0;
-    }, 90);
-    return () => window.clearTimeout(timer);
+    // Layout effect runs before paint, so one synchronous restore is enough.
+    // The old delayed second write could yank the view while it was settling.
+    node.scrollTop = useScrollStore.getState().positions[key] ?? 0;
   }, [key]);
 
   return (

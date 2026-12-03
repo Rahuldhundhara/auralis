@@ -957,7 +957,7 @@
 }
 
 .detail-track-list {
-  animation: route-in 300ms var(--ease);
+  animation: route-in 140ms ease-out;
 }
 
 .detail-related {
@@ -1278,7 +1278,7 @@
 }
 
 .youtube-library {
-  animation: route-in 280ms var(--ease);
+  animation: route-in 140ms ease-out;
 }
 
 .library-playlist-grid {
