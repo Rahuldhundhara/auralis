@@ -5,15 +5,18 @@ import {
   Home,
   LibraryBig,
   ListMusic,
-
+  Plus,
   Search,
   Settings,
   UserRound,
 } from 'lucide-react';
+import { useAppStore } from '../stores/app';
 import { useAuthStore } from '../stores/auth';
+import { useCloudStore } from '../stores/cloud';
 import { useNavStore } from '../stores/nav';
 import { useUiStore } from '../stores/ui';
 import { initials } from '../lib/format';
+import { Artwork, IconButton } from './primitives';
 
 function NavItem({
   icon,
@@ -54,7 +57,26 @@ export function Sidebar() {
   const navigate = useNavStore((state) => state.navigate);
   const route = useNavStore((state) => state.entries[state.index]);
   const user = useAuthStore((state) => state.user);
+  const localPlaylists = useAppStore((state) => state.library.playlists);
+  const cloudPlaylists = useCloudStore((state) => state.playlists);
+  const cloudUid = useCloudStore((state) => state.uid);
+  const openDialog = useUiStore((state) => state.openDialog);
   const updateSettings = useUiStore((state) => state.setSidebarCollapsed);
+
+  const playlists = cloudUid
+    ? cloudPlaylists.map((playlist) => ({
+        id: playlist.id,
+        name: playlist.name,
+        count: playlist.songs.length,
+        cover: playlist.cover || playlist.songs.find((track) => track.thumbnail)?.thumbnail,
+      }))
+    : localPlaylists.map((playlist) => ({
+        id: playlist.id,
+        name: playlist.name,
+        count: playlist.tracks.length,
+        cover: playlist.cover || playlist.tracks.find((track) => track.thumbnail)?.thumbnail,
+      }));
+  const createPlaylist = () => openDialog({ type: 'create-playlist' });
 
   const toggleCollapsed = () => {
     setCollapsed(!collapsed);
@@ -119,6 +141,46 @@ export function Sidebar() {
         </nav>
       </div>
 
+      <div className="sidebar-playlists">
+        {!collapsed ? (
+          <div className="playlist-title-row">
+            <div className="sidebar-section-title">Playlists</div>
+            <IconButton label="Create playlist" size="sm" onClick={createPlaylist}>
+              <Plus size={16} />
+            </IconButton>
+          </div>
+        ) : null}
+        <div className="playlist-scroll">
+          {playlists.map((playlist) => (
+            <button
+              type="button"
+              key={playlist.id}
+              className={`sidebar-playlist ${route.page === 'local' && route.id === playlist.id ? 'is-active' : ''}`}
+              onClick={() => navigate({ page: 'local', id: playlist.id })}
+              title={collapsed ? playlist.name : undefined}
+            >
+              <Artwork src={playlist.cover} alt="" className="sidebar-playlist-art" />
+              {!collapsed ? (
+                <span className="sidebar-playlist-text">
+                  <span className="sidebar-playlist-name">{playlist.name}</span>
+                  <span className="sidebar-playlist-meta">
+                    {playlist.count} {playlist.count === 1 ? 'song' : 'songs'}
+                  </span>
+                </span>
+              ) : null}
+            </button>
+          ))}
+          {!collapsed ? (
+            <button type="button" className="sidebar-create-card" onClick={createPlaylist}>
+              <span className="sidebar-create-icon"><Plus size={18} /></span>
+              <span>
+                <strong>New playlist</strong>
+                <span>Build your own queue</span>
+              </span>
+            </button>
+          ) : null}
+        </div>
+      </div>
 
       <div className="sidebar-footer">
         <button
