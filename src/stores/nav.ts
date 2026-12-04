@@ -7,6 +7,7 @@ export type SettingsTab =
   | 'playback'
   | 'lyrics'
   | 'downloads'
+  | 'update'
   | 'integrations'
   | 'account'
   | 'about';

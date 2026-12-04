@@ -28,6 +28,11 @@ new build to every installed 1.0.4 user automatically.
   `AppUpdateDialog` is now rendered in the signed-in shell as well, so the
   dialog stays open and the badge works; the 24-hour mandatory prompt remains
   non-dismissible.
+- Taste setup is no longer a forced gate: tapping Appearance (or any Settings
+  category) opens directly instead of the language/artist selection screen.
+- Settings now has an **Update** section with current version/build info, a
+  force **Check now** action and a GitHub repository link. The YouTube Music
+  sign-in card was removed from **Account**.
 - **Appearance:** the custom colour field used the native `<input type="color">`,
   which opens Android's system colour-selection page. It is now hidden on
   Android; the eight in-app accent swatches change the accent instantly with
@@ -425,8 +430,8 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `Auralis-1.0.5-android.apk` | 105976908 | `C50671C98B51E07A4D7875A9E53CEEC7D857A58FE5F4389715EAE0CA7C58F38D` |
-| `Auralis-1.0.5-android.aab` | 105472452 | `51EA35A11DDA5FE0D123CB339EBCD7E01B91E2CF8BF8C18BDAEDED9290BB9D8E` |
+| `Auralis-1.0.5-android.apk` | 105974064 | `3430523A2CFD1D4C7ED7F903928420EC75EA7FE6DAFCE54EAB9EA26727135928` |
+| `Auralis-1.0.5-android.aab` | 105469598 | `85C93989000B4ADAECD201C0DF57C7947DA7D60216B90D7627DCCCF096C50A80` |
 
 The APK is signed with the existing Auralis release key
 (certificate SHA-256 `5ce12bd4bc70bca6e7f1bf455b597ddebd1da7499c079dde354b02765264b875`)

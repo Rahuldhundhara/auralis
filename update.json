@@ -2,6 +2,6 @@
   "versionCode": 10005,
   "versionName": "1.0.5",
   "apkUrl": "https://github.com/Rahuldhundhara/auralis/releases/download/v1.0.5-android/Auralis-1.0.5-android.apk",
-  "sha256": "C50671C98B51E07A4D7875A9E53CEEC7D857A58FE5F4389715EAE0CA7C58F38D",
-  "notes": "Auralis 1.0.5: playlists stay put, Made for you follows your taste and keeps shuffling, import from Spotify/YouTube Music/JioSaavn, updater dialog fixed, and Appearance no longer opens a system colour picker on Android."
+  "sha256": "3430523A2CFD1D4C7ED7F903928420EC75EA7FE6DAFCE54EAB9EA26727135928",
+  "notes": "Auralis 1.0.5: playlists stay put, Made for you follows your taste and keeps shuffling, import from Spotify/YouTube Music/JioSaavn, updater dialog fixed, Appearance opens directly, Settings has a new Update section, and YouTube login removed from Account."
 }

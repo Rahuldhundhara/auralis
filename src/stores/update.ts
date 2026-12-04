@@ -23,7 +23,7 @@ interface UpdateState {
   prompt: UpdatePrompt;
   busy: boolean;
   progress: string;
-  check: () => Promise<void>;
+  check: (force?: boolean) => Promise<void>;
   open: () => void;
   dismiss: () => void;
   install: () => Promise<void>;
@@ -58,9 +58,9 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
   busy: false,
   progress: '',
 
-  check: async () => {
+  check: async (force = false) => {
     const now = Date.now();
-    if (now - lastCheck < 10 * 60 * 1000) return;
+    if (!force && now - lastCheck < 10 * 60 * 1000) return;
     lastCheck = now;
     try {
       const response = await fetch(UPDATE_URL, { cache: 'no-store' });

@@ -183,12 +183,12 @@ export default function App() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const startApplied = useRef(false);
   const key = routeKey(route);
-  const onboardingComplete = useAppStore((state) => state.settings.onboardingComplete);
   const authStatus = useAuthStore((state) => state.status);
   const syncReady = useAuthStore((state) => state.syncReady);
   const [authScreen, setAuthScreen] = useState<'landing' | 'login' | 'signup' | 'forgot'>('landing');
-  const gate: 'taste' | null =
-    authStatus === 'signedIn' && syncReady && isAndroidShell && ready && !onboardingComplete ? 'taste' : null;
+  // Taste selection is optional now: never block the app (or a Settings tap)
+  // behind the language/artist setup screen.
+  const gate: 'taste' | null = null;
   const gateRef = useRef(false);
   gateRef.current = gate !== null || authStatus !== 'signedIn';
 

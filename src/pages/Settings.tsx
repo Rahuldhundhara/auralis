@@ -23,6 +23,7 @@ import {
   Music2,
   Palette,
   Play,
+  RefreshCw,
   RotateCcw,
   Settings2,
   ShieldCheck,
@@ -36,11 +37,13 @@ import {
 import type { LastFmState, Settings, ThemeMode } from '@shared/types';
 import { useAppStore } from '../stores/app';
 import { useAuthStore } from '../stores/auth';
+import { useUpdateStore } from '../stores/update';
 import { useNavStore, type SettingsTab } from '../stores/nav';
 import { confirmDialog, toast, useUiStore } from '../stores/ui';
 import { formatBytes, formatDate } from '../lib/format';
 import { TRANSLATION_LANGUAGES } from '../lib/languages';
 import { isAndroidShell } from '../lib/platform';
+import { nativeBridge } from '../android/store';
 import { Button, IconButton, Range } from '../components/primitives';
 
 const TABS: Array<{ id: SettingsTab; label: string; icon: ReactNode }> = [
@@ -49,6 +52,7 @@ const TABS: Array<{ id: SettingsTab; label: string; icon: ReactNode }> = [
   { id: 'playback', label: 'Playback & EQ', icon: <AudioLines size={17} /> },
   { id: 'lyrics', label: 'Lyrics', icon: <Music2 size={17} /> },
   { id: 'downloads', label: 'Downloads', icon: <Download size={17} /> },
+  { id: 'update', label: 'Update', icon: <RefreshCw size={17} /> },
   { id: 'integrations', label: 'Integrations', icon: <Link2 size={17} /> },
   { id: 'account', label: 'Account', icon: <UserRound size={17} /> },
   { id: 'about', label: 'About', icon: <ShieldCheck size={17} /> },
@@ -853,6 +857,84 @@ function DownloadsTab() {
   );
 }
 
+function UpdateTab() {
+  const appInfo = useAppStore((state) => state.appInfo);
+  const available = useUpdateStore((state) => state.available);
+  const openDialog = useUpdateStore((state) => state.open);
+  const check = useUpdateStore((state) => state.check);
+  const busy = useUpdateStore((state) => state.busy);
+  const [checking, setChecking] = useState(false);
+  const currentCode = nativeBridge()?.appVersionCode?.() ?? 10005;
+  const currentVersion = appInfo?.version || '1.0.5';
+  const updateReady = Boolean(available && available.versionCode > currentCode);
+
+  const checkNow = async () => {
+    if (checking || busy) return;
+    setChecking(true);
+    try {
+      await check(true);
+      const info = useUpdateStore.getState().available;
+      if (info && info.versionCode > currentCode) {
+        toast(`Update available: Auralis ${info.versionName}`, 'success');
+      } else {
+        toast('You are on the latest version.', 'success');
+      }
+    } catch {
+      toast('Could not check for updates right now.', 'error');
+    } finally {
+      setChecking(false);
+    }
+  };
+
+  return (
+    <>
+      <SettingsCard title="Current version" description="The build installed on this device." icon={<RefreshCw size={19} />}>
+        <div className="account-stats">
+          <div>
+            <strong>{currentVersion}</strong>
+            <span>Version</span>
+          </div>
+          <div>
+            <strong>{currentCode}</strong>
+            <span>Build number</span>
+          </div>
+        </div>
+        <SettingRow label="Check for updates" description="Fetch the latest release information from GitHub.">
+          <Button
+            variant="primary"
+            size="sm"
+            icon={checking ? <RefreshCw size={15} className="spin" /> : <RefreshCw size={15} />}
+            onClick={() => void checkNow()}
+            disabled={checking || busy}
+          >
+            {checking ? 'Checking…' : 'Check now'}
+          </Button>
+        </SettingRow>
+        {updateReady && available ? (
+          <SettingRow label={`Auralis ${available.versionName} is available`} description={available.notes || 'A newer build is ready to download.'}>
+            <Button variant="outline" size="sm" icon={<Download size={15} />} onClick={openDialog} disabled={busy}>
+              Update now
+            </Button>
+          </SettingRow>
+        ) : null}
+      </SettingsCard>
+
+      <SettingsCard title="Source code" description="Auralis is open source and GPL-licensed." icon={<Link2 size={19} />}>
+        <SettingRow label="GitHub repository" description="Releases, source and issue tracker.">
+          <Button
+            variant="outline"
+            size="sm"
+            icon={<ExternalLink size={15} />}
+            onClick={() => void window.auralis.app.openExternal('https://github.com/Rahuldhundhara/auralis')}
+          >
+            Open GitHub
+          </Button>
+        </SettingRow>
+      </SettingsCard>
+    </>
+  );
+}
+
 function IntegrationsTab() {
   const settings = useAppStore((state) => state.settings);
   const update = useAppStore((state) => state.updateSettings);
@@ -1031,14 +1113,10 @@ function IntegrationsTab() {
 }
 
 function AccountTab() {
-  const session = useAppStore((state) => state.session);
-  const login = useAppStore((state) => state.login);
-  const clearSession = useAppStore((state) => state.clearSession);
   const library = useAppStore((state) => state.library);
   const openDialog = useUiStore((state) => state.openDialog);
   const authUser = useAuthStore((state) => state.user);
   const authLogout = useAuthStore((state) => state.logout);
-  const [busy, setBusy] = useState(false);
 
   const logoutAuralis = () => {
     confirmDialog({
@@ -1047,29 +1125,6 @@ function AccountTab() {
       confirmLabel: 'Log out',
       danger: true,
       onConfirm: () => void authLogout(),
-    });
-  };
-
-  const signIn = async () => {
-    setBusy(true);
-    try {
-      await login();
-    } catch (error: any) {
-      toast(`Sign in failed: ${error?.message || error}`, 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const signOut = () => {
-    confirmDialog({
-      title: 'Sign out of YouTube Music?',
-      message: `Your local library, playlists and downloads stay on this ${isAndroidShell ? 'device' : 'PC'}. Synced likes will stop updating.`,
-      confirmLabel: 'Sign out',
-      danger: true,
-      onConfirm: async () => {
-        await clearSession();
-      },
     });
   };
 
@@ -1100,57 +1155,6 @@ function AccountTab() {
         </div>
       </SettingsCard>
 
-      <SettingsCard title="YouTube Music" description="Auralis signs in with a private Google window and stores only the cookies it needs." icon={<CirclePlay size={19} />}>
-        {session.hasCookies ? (
-          <div className="account-card">
-            {session.account?.thumbnailUrl ? (
-              <img src={session.account.thumbnailUrl} alt="" className="account-card-avatar" />
-            ) : (
-              <span className="account-card-avatar account-card-fallback">
-                <UserRound size={30} />
-              </span>
-            )}
-            <div className="account-card-copy">
-              <span className="eyebrow">Connected account</span>
-              <h2>{session.account?.name || 'YouTube Music'}</h2>
-              <p>
-                {session.account?.channelHandle || session.account?.email || 'Your session is active'}
-                {session.account?.channelId ? ` · ${session.account.channelId}` : ''}
-              </p>
-            </div>
-            <div className="account-card-actions">
-              <Button variant="outline" size="sm" icon={<ExternalLink size={15} />} onClick={() => openDialog({ type: 'cookie' })}>
-                Manage
-              </Button>
-              <Button variant="ghost" size="sm" icon={<LogOut size={15} />} onClick={signOut}>
-                Sign out
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <div className="account-empty">
-            <span className="account-empty-icon">
-              <CirclePlay size={30} />
-            </span>
-            <div>
-              <h2>Connect your YouTube Music account</h2>
-              <p>
-                Sign in to like songs, edit playlists, view your history and sync everything with the YouTube Music app. Auralis uses a
-                separate Google window and never sees your password.
-              </p>
-            </div>
-            <div className="account-empty-actions">
-              <Button variant="primary" icon={<LogIn size={16} />} onClick={() => void signIn()} disabled={busy}>
-                {busy ? 'Waiting for sign in…' : 'Sign in with Google'}
-              </Button>
-              <Button variant="outline" onClick={() => openDialog({ type: 'cookie' })}>
-                Paste cookies
-              </Button>
-            </div>
-          </div>
-        )}
-      </SettingsCard>
-
       <SettingsCard title="Local library" description={`Auralis keeps this data on your ${isAndroidShell ? 'device' : 'PC'}, even without an account.`} icon={<HardDrive size={19} />}>
         <div className="account-stats">
           <div>
@@ -1175,8 +1179,7 @@ function AccountTab() {
           </div>
         </div>
         <p className="settings-footnote">
-          Liked songs are stored twice: in your local Auralis library and, when connected, in YouTube Music. Removing a like updates
-          both.
+          Liked songs stay in your local Auralis library and sync with your Auralis account when you are signed in.
         </p>
       </SettingsCard>
 
@@ -1184,7 +1187,7 @@ function AccountTab() {
         <div className="privacy-list">
           <div>
             <Check size={15} />
-            <span>YouTube Music requests use your own session. No Auralis account is required.</span>
+            <span>Your Auralis account only stores your library and preferences; music playback stays anonymous.</span>
           </div>
           <div>
             <Check size={15} />
@@ -1322,6 +1325,7 @@ function SettingsTabPanel({ tab }: { tab: SettingsTab }) {
       {tab === 'playback' ? <PlaybackTab /> : null}
       {tab === 'lyrics' ? <LyricsTab /> : null}
       {tab === 'downloads' ? <DownloadsTab /> : null}
+      {tab === 'update' ? <UpdateTab /> : null}
       {tab === 'integrations' ? <IntegrationsTab /> : null}
       {tab === 'account' ? <AccountTab /> : null}
       {tab === 'about' ? <AboutTab /> : null}
@@ -1335,6 +1339,7 @@ const TAB_DESCRIPTIONS: Record<SettingsTab, string> = {
   playback: 'Streaming quality, volume, speed and the ten-band equalizer.',
   lyrics: 'Provider order, translations and lyric keys.',
   downloads: 'Offline storage and download quality.',
+  update: 'Current version, update check and source code.',
   integrations: 'Last.fm, Discord and your YouTube Music session.',
   account: 'Your connected account and local library.',
   about: 'Versions, bundled tools and open-source credits.',
