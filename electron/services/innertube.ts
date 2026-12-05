@@ -2,7 +2,12 @@ import crypto from 'node:crypto';
 import type { AccountInfo, NavEndpoint } from '../../shared/types';
 import { cookieValue, sanitizeCookieString, sessionStore } from './store';
 
-const API_KEY = 'AIzaSyC9XL3ZjWddXya6X74dJoCTL0kn8m3XvR0';
+/**
+ * Public YouTube client identifier (not a credential). It is sent by every
+ * YouTube Music web player to the Innertube API and is safe by design.
+ */
+export const PUBLIC_API_KEY = 'AIzaSyC9XL3ZjWddXya6X74dJoCTL0kn8m3XvR0';
+const API_KEY = PUBLIC_API_KEY;
 const ORIGIN = 'https://music.youtube.com';
 const API_BASE = `${ORIGIN}/youtubei/v1`;
 const CLIENT_NAME = 'WEB_REMIX';
