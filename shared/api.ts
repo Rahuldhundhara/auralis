@@ -6,6 +6,7 @@ import type {
   DownloadItem,
   DownloadProgress,
   LastFmState,
+  ImportedPlaylist,
   LibraryData,
   LocalPlaylist,
   LyricsResult,
@@ -19,7 +20,17 @@ import type {
   StreamInfo,
   Track,
   TranslationResult,
+  UpdaterState,
 } from './types';
+
+export interface AuralisUpdaterApi {
+  state(): Promise<UpdaterState>;
+  check(): Promise<UpdaterState>;
+  download(version: string): Promise<UpdaterState>;
+  install(): Promise<void>;
+  snooze(version: string): Promise<UpdaterState>;
+  onState(callback: (state: UpdaterState) => void): () => void;
+}
 
 /** Shape exposed on window.auralis by the preload script. */
 export interface AuralisApi {
@@ -79,6 +90,10 @@ export interface AuralisApi {
     getDownloads(): Promise<DownloadItem[]>;
     removeDownload(id: string, deleteFile?: boolean): Promise<DownloadItem[]>;
     clearDownloads(deleteFiles?: boolean): Promise<DownloadItem[]>;
+  };
+  /** Import a public Spotify/JioSaavn playlist link into the local library. */
+  playlistImport: {
+    fromUrl(url: string): Promise<ImportedPlaylist>;
   };
   yt: {
     session(): Promise<SessionState>;
@@ -178,6 +193,8 @@ export interface AuralisApi {
   shell: {
     openPath(path: string): Promise<string>;
   };
+  /** Desktop app updates. Missing on the Android shell. */
+  updater?: AuralisUpdaterApi;
 }
 
 declare global {

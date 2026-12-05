@@ -9,12 +9,25 @@ import {
   Mail,
   ShieldCheck,
   Sparkles,
+  UserRoundPlus,
 } from 'lucide-react';
 import logoMark from '../assets/splash/a.png';
 import { Button } from '../components/primitives';
 import { useAuthStore } from '../stores/auth';
 
-type Panel = 'password' | 'forgot';
+type Panel = 'choose' | 'password' | 'forgot';
+
+/** The multi-coloured Google mark, inline so no icon pack is needed. */
+function GoogleMark() {
+  return (
+    <svg className="auth-google-mark" viewBox="0 0 48 48" aria-hidden="true">
+      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+    </svg>
+  );
+}
 
 export function FirebaseLoginPage() {
   const signIn = useAuthStore((state) => state.signIn);
@@ -23,7 +36,7 @@ export function FirebaseLoginPage() {
   const setMode = useAuthStore((state) => state.setMode);
   const busy = useAuthStore((state) => state.busy);
 
-  const [panel, setPanel] = useState<Panel>('password');
+  const [panel, setPanel] = useState<Panel>('choose');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -102,7 +115,47 @@ export function FirebaseLoginPage() {
             <ShieldCheck size={14} /> Secure sign-in with Firebase
           </span>
 
-          {panel === 'forgot' ? (
+          {panel === 'choose' ? (
+            <>
+              <h2 id="auth-title">Welcome to Auralis</h2>
+              <p className="auth-card-copy">Choose how you want to continue.</p>
+
+              <div className="auth-choice">
+                <button
+                  type="button"
+                  className="auth-choice-btn auth-choice-primary"
+                  onClick={() => switchPanel('password')}
+                >
+                  <Mail size={21} />
+                  <span>Log in</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="auth-choice-btn auth-choice-outline"
+                  onClick={() => setMode('signup')}
+                  disabled={busy}
+                >
+                  <UserRoundPlus size={21} />
+                  <span>Create account</span>
+                </button>
+
+                <button
+                  type="button"
+                  className="auth-choice-btn auth-choice-outline"
+                  onClick={() => void signInGoogle()}
+                  disabled={busy}
+                >
+                  <GoogleMark />
+                  <span>Continue with Google</span>
+                </button>
+              </div>
+
+              <p className="auth-choice-note">
+                Your library, playlists and preferences stay in one calm place — synced to your account.
+              </p>
+            </>
+          ) : panel === 'forgot' ? (
             <>
               <h2 id="auth-title">Reset password</h2>
               <p className="auth-card-copy">We will email you a link to choose a new password.</p>
@@ -134,6 +187,10 @@ export function FirebaseLoginPage() {
             <>
               <h2 id="auth-title">Welcome back</h2>
               <p className="auth-card-copy">Sign in with your Auralis account to continue.</p>
+
+              <button type="button" className="auth-back" onClick={() => switchPanel('choose')}>
+                <ArrowLeft size={14} /> All sign-in options
+              </button>
 
               <form onSubmit={(event) => void submit(event)} className="auth-form">
                 <label className="auth-field">

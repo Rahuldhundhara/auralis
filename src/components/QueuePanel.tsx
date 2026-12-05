@@ -17,6 +17,7 @@ import { useUiStore } from '../stores/ui';
 import { artistsLine, formatDuration } from '../lib/format';
 import { showTrackMenu, toggleLikeTrack } from '../lib/actions';
 import { Artwork, EmptyState, IconButton, Spinner } from './primitives';
+import { trackArtwork } from '../lib/artwork';
 
 function QueueNowCard({ track, queueIndex }: { track: Track; queueIndex: number }) {
   const playing = usePlayerStore((state) => state.playing);
@@ -29,7 +30,7 @@ function QueueNowCard({ track, queueIndex }: { track: Track; queueIndex: number 
   return (
     <div className="queue-now">
       <div className="queue-now-art-wrap">
-        <Artwork src={track.thumbnail} alt={track.title} className="queue-now-art" />
+        <Artwork src={trackArtwork(track)} alt={track.title} className="queue-now-art" />
         <button
           type="button"
           className="queue-now-play"
@@ -118,7 +119,7 @@ function QueueRow({
       }}
     >
       <button type="button" className="queue-row-main" onClick={activate}>
-        <Artwork src={track.thumbnail} alt={track.title} className="queue-art" />
+        <Artwork src={trackArtwork(track)} alt={track.title} className="queue-art" />
         <span className="queue-text">
           <span className="queue-title">
             {current ? <span className="queue-current-dot" /> : null}

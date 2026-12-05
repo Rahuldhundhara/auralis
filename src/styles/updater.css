@@ -1,0 +1,272 @@
+/* ==========================================================================
+   In-app updates — top bar chip and update dialog
+   ========================================================================== */
+
+/* Sits immediately before the window buttons, like a native menu item. */
+.update-chip {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  margin-right: 4px;
+  padding: 0 11px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--glass-bg-soft);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--fast), border-color var(--fast), color var(--fast);
+}
+
+.update-chip:hover {
+  border-color: var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.update-chip svg {
+  color: var(--accent);
+}
+
+.update-modal .modal-head h2 {
+  font-size: 20px;
+}
+
+.update-version-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 16px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.update-version-pill {
+  padding: 5px 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: rgba(var(--text-rgb), 0.055);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.01em;
+}
+
+.update-version-pill.is-new {
+  border-color: rgba(var(--accent-rgb), 0.36);
+  background: rgba(var(--accent-rgb), 0.1);
+  color: var(--accent);
+}
+
+.update-size {
+  margin-left: 1px;
+}
+
+.update-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.update-mode svg {
+  color: var(--accent);
+}
+
+.update-required-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-bottom: 15px;
+  padding: 11px 12px;
+  border: 1px solid rgba(245, 192, 109, 0.28);
+  border-radius: var(--radius-md);
+  background: rgba(245, 192, 109, 0.1);
+  color: var(--warning, #f5c06d);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.update-required-note svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.update-notes {
+  margin-top: 16px;
+}
+
+.update-notes-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.update-notes-label svg {
+  color: var(--accent);
+}
+
+.update-notes-body {
+  max-height: 210px;
+  overflow-y: auto;
+  padding: 13px 14px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-md);
+  background: rgba(var(--bg-rgb), 0.3);
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.62;
+  overflow-wrap: anywhere;
+}
+
+.update-notes-body p {
+  margin: 0 0 8px;
+}
+
+.update-notes-body p:last-child {
+  margin-bottom: 0;
+}
+
+.update-notes-body ul {
+  display: grid;
+  gap: 4px;
+  margin: 0 0 10px;
+  padding-left: 18px;
+}
+
+.update-notes-body ul:last-child {
+  margin-bottom: 0;
+}
+
+.update-notes-body li::marker {
+  color: var(--accent);
+}
+
+.update-notes-heading {
+  display: block;
+  margin: 1px 0 8px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.update-notes-body strong {
+  color: var(--text);
+}
+
+.update-progress-block {
+  margin: 0 0 15px;
+  padding: 13px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: rgba(var(--bg-rgb), 0.3);
+}
+
+.update-progress-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 9px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.update-progress-head strong {
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.update-progress-track {
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-pill);
+  background: rgba(var(--text-rgb), 0.08);
+}
+
+.update-progress-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width 250ms var(--ease);
+}
+
+.update-progress-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 7px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.update-error-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin-bottom: 15px;
+  padding: 11px 12px;
+  border: 1px solid rgba(255, 105, 105, 0.24);
+  border-radius: var(--radius-md);
+  background: var(--danger-bg, rgba(255, 105, 105, 0.13));
+  color: var(--danger, #ff8d8d);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.update-error-note svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.update-footnote {
+  margin-top: 14px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+
+.update-restart-note {
+  margin-right: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+@media (max-width: 760px) {
+  .update-chip {
+    height: 32px;
+    padding: 0 9px;
+  }
+
+  .update-chip-label {
+    display: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .update-mode {
+    display: none;
+  }
+
+  .update-modal .modal-footer {
+    flex-wrap: wrap;
+  }
+
+  .update-restart-note {
+    flex: 1 0 100%;
+    margin-bottom: 6px;
+  }
+}

@@ -42,6 +42,11 @@ export function proxiedArtwork(src?: string): string | undefined {
     let sharp = src;
     if (/ytimg\.com\/vi\//i.test(sharp)) {
       sharp = sharp.replace(/\/mqdefault\.(jpg|webp)(?=($|[?&]))/i, '/hqdefault.$1');
+      // hq720 URLs carry signed `sqp`/`rs` tokens that expire. The plain
+      // hqdefault poster is always available and never goes stale.
+      if (/\/hq720\.jpg(?=($|[?&]))/i.test(sharp)) {
+        sharp = sharp.replace(/\/hq720\.jpg(?=($|[?&]))/i, '/hqdefault.jpg').replace(/[?&].*$/, '');
+      }
     }
     sharp = sharp.replace(/=w(\d+)-h(\d+)/i, (match, w: string, h: string) =>
       Math.max(Number(w) || 0, Number(h) || 0) < 480 ? '=w544-h544' : match,
@@ -52,6 +57,20 @@ export function proxiedArtwork(src?: string): string | undefined {
   } catch {
     return src;
   }
+}
+
+const YOUTUBE_ID = /^[\w-]{11}$/;
+
+/**
+ * Artwork for a track/card. Some library entries (older imports and radio
+ * results) were saved without a thumbnail at all; for any YouTube item the
+ * video ID is enough to reconstruct a stable, always-available cover.
+ */
+export function trackArtwork(item: { id?: string; thumbnail?: string } | undefined | null): string | undefined {
+  if (!item) return undefined;
+  if (item.thumbnail) return item.thumbnail;
+  if (item.id && YOUTUBE_ID.test(item.id)) return `https://i.ytimg.com/vi/${item.id}/hqdefault.jpg`;
+  return undefined;
 }
 
 /**

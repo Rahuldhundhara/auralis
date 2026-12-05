@@ -2,8 +2,11 @@ import { create } from 'zustand';
 import type { Settings, Track } from '@shared/types';
 import { useAppStore } from './app';
 import { useUiStore } from './ui';
+import { useNavStore } from './nav';
+import { useCloudStore } from './cloud';
 import { isTypingTarget, safeJson, shuffleArray } from '../lib/format';
 import { curateRadioTracks, tasteProfile } from '../lib/taste';
+import { detectLane, routeLaneHint, type Lane } from '../lib/lane';
 
 export type RepeatMode = 'off' | 'all' | 'one';
 
@@ -24,6 +27,8 @@ interface PlayerState {
   radio: boolean;
   radioSeed?: string;
   radioContinuation?: string;
+  /** Language/style lane this listening session stays in. */
+  lanes: Lane[];
   radioLoading: boolean;
   sleepTimerEnd?: number;
   sleepTimerEndOfTrack: boolean;
@@ -61,6 +66,8 @@ interface PlayerState {
   setSleepTimer: (minutes: number | 'end' | null) => void;
   clearSleepTimer: () => void;
   stop: () => void;
+  /** Hard reset used when the signed-in identity changes or on logout. */
+  resetForIdentity: () => void;
 }
 
 const STORAGE_KEY = 'auralis.player.v1';
@@ -96,6 +103,9 @@ let loadToken = 0;
 let pendingSeek = 0;
 let recorded = false;
 let playbackStartedAt = 0;
+let cloudPlayStartedAt = 0;
+let cloudHistoryRecorded = false;
+let cloudRecentRecorded = false;
 let lastPositionUpdate = 0;
 let lastPersist = 0;
 let persistTimer: number | undefined;
@@ -136,6 +146,17 @@ export function getPlayerAnalyser(): AnalyserNode | null {
 export function isTrackLiked(track?: Track): boolean {
   if (!track) return false;
   return useAppStore.getState().library.liked.some((item) => item.id === track.id);
+}
+
+/** The player's ranking uses this account's cloud signals on every device. */
+function sessionTasteProfile() {
+  const cloud = useCloudStore.getState();
+  return tasteProfile(useAppStore.getState().library, {
+    liked: cloud.liked,
+    history: cloud.history,
+    recent: cloud.recent,
+    skipped: cloud.skipped,
+  });
 }
 
 /**
@@ -313,6 +334,7 @@ function persistNow() {
     radio: state.radio,
     radioSeed: state.radioSeed,
     radioContinuation: state.radioContinuation,
+    lanes: state.lanes,
     repeat: state.repeat,
     shuffle: state.shuffle,
   };
@@ -440,8 +462,16 @@ function attachAudioListeners() {
       updatePositionState();
     }
     if (Date.now() - lastPersist > 15000) schedulePersist();
+
+    // Cloud history: count only real listening time past five seconds.
+    const track = state.current;
+    if (track && position >= 5 && !cloudHistoryRecorded) {
+      cloudHistoryRecorded = true;
+      void useCloudStore.getState().recordHistory(track).catch(() => undefined);
+    }
   });
   audio.addEventListener('play', () => {
+    cloudPlayStartedAt = Date.now();
     usePlayerStore.setState({ playing: true, buffering: false, error: undefined });
     updateMediaSession(usePlayerStore.getState().current, true);
     notifyDiscord();
@@ -595,6 +625,7 @@ function restoreSession() {
     radio: boolean;
     radioSeed?: string;
     radioContinuation?: string;
+    lanes?: Lane[];
     repeat: RepeatMode;
     shuffle: boolean;
   } | null>(localStorage.getItem(STORAGE_KEY), null);
@@ -614,6 +645,7 @@ function restoreSession() {
     radio: Boolean(saved.radio),
     radioSeed: saved.radioSeed,
     radioContinuation: saved.radioContinuation,
+    lanes: Array.isArray(saved.lanes) ? saved.lanes : [],
     repeat: saved.repeat || 'off',
     shuffle: Boolean(saved.shuffle),
   });
@@ -638,6 +670,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     const token = loadToken;
     recorded = false;
     playbackStartedAt = Date.now();
+    cloudPlayStartedAt = 0;
+    cloudHistoryRecorded = false;
+    cloudRecentRecorded = false;
     pendingSeek = startAt;
     el.pause();
     set({
@@ -653,6 +688,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     updateMediaSession(track, false);
     schedulePersist();
     useAppStore.getState().addRecent(track).catch(() => {});
+    if (!cloudRecentRecorded) {
+      cloudRecentRecorded = true;
+      void useCloudStore.getState().recordRecent(track).catch(() => undefined);
+    }
     const settings = useAppStore.getState().settings;
     if (settings.lastfm.enabled && settings.lastfm.nowPlaying && settings.lastfm.sessionKey) {
       window.auralis.lastfm.nowPlaying(track).catch(() => {});
@@ -735,15 +774,22 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
    * is thin does it fall back to a high-affinity profile seed.
    */
   const fallbackSeed = (currentSeed: string): Track | undefined => {
+    const lanes = get().lanes;
     const sessionPlayed = get()
       .queue.slice(0, get().index + 1)
       .filter((track) => track.id && track.id !== currentSeed);
+    const inLane = lanes.length
+      ? sessionPlayed.filter((track) => detectLane([track]).some((lane) => lanes.includes(lane)))
+      : sessionPlayed;
+    if (inLane.length) {
+      const ordered = [...inLane].reverse();
+      return ordered[radioFallbacks % ordered.length];
+    }
     if (sessionPlayed.length) {
       const ordered = [...sessionPlayed].reverse();
       return ordered[radioFallbacks % ordered.length];
     }
-    const library = useAppStore.getState().library;
-    const profile = tasteProfile(library);
+    const profile = sessionTasteProfile();
     const existing = new Set(get().queue.map((track) => track.id));
     const candidates = profile.seedTracks.filter((track) => track.id !== currentSeed && !existing.has(track.id));
     if (!candidates.length) return undefined;
@@ -771,10 +817,11 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
           nextToken,
         );
         if (get().radioSeed !== seed) return 'stale';
-        const profile = tasteProfile(useAppStore.getState().library);
+        const profile = sessionTasteProfile();
         const curated = curateRadioTracks(result.tracks, profile, Date.now(), {
           seedTitle: info?.title,
           seedArtist: info?.artist,
+          lanes: get().lanes,
         });
         const existing = new Set(get().queue.map((track) => track.id));
         const extra = curated.filter((track) => {
@@ -840,6 +887,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     radio: false,
     radioSeed: undefined,
     radioContinuation: undefined,
+    lanes: [],
     radioLoading: false,
     sleepTimerEnd: undefined,
     sleepTimerEndOfTrack: false,
@@ -934,18 +982,24 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         shuffleBackup = null;
       }
       // A fresh queue resets the station context: fallback counter and the
-      // seed song used for same-name filtering.
+      // seed song used for same-name filtering. The lane comes from the song
+      // (or the search/browse query that produced it) so autoplay keeps the
+      // same language even when YouTube's related page drifts.
       radioFallbacks = 0;
       const seedTrack = options.seed ? list.find((track) => track.id === options.seed) : undefined;
       radioSeedInfo = seedTrack
         ? { id: seedTrack.id, title: seedTrack.title, artist: seedTrack.artists[0]?.name || '' }
         : undefined;
+      const route = useNavStore.getState().route();
+      const hint = routeLaneHint(route);
+      const lanes = detectLane(seedTrack ? [seedTrack] : list.slice(0, 3), hint);
       set({
         queue,
         index,
         radio: Boolean(options.radio),
         radioSeed: options.seed,
         radioContinuation: undefined,
+        lanes,
         radioLoading: false,
       });
       const startAt = options.startAt || 0;
@@ -963,17 +1017,21 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       useUiStore.getState().toast(`Starting radio for “${track.title}”…`);
       get().playQueue([track], 0, { radio: true, seed: track.id });
       radioSeedInfo = { id: track.id, title: track.title, artist: track.artists[0]?.name || '' };
-      set({ radioLoading: true });
+      set({
+        radioLoading: true,
+        lanes: detectLane([track], routeLaneHint(useNavStore.getState().route())),
+      });
       try {
         const result = await window.auralis.yt.next({
           videoId: track.id,
           playlistId: `RDAMVM${track.id}`,
         });
         if (get().radioSeed !== track.id) return;
-        const profile = tasteProfile(useAppStore.getState().library);
+        const profile = sessionTasteProfile();
         const curated = curateRadioTracks(result.tracks, profile, Date.now(), {
           seedTitle: track.title,
           seedArtist: track.artists[0]?.name,
+          lanes: get().lanes,
         });
         const existing = new Set(get().queue.map((item) => item.id));
         const extra = curated.filter((item) => {
@@ -1066,7 +1124,13 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     },
 
     next: (fromEnded = false) => {
-      if (!fromEnded) finalizePlayback(false);
+      if (!fromEnded) {
+        const skipped = get().current;
+        if (skipped && cloudPlayStartedAt && Date.now() - cloudPlayStartedAt < 3000) {
+          void useCloudStore.getState().recordSkipped(skipped).catch(() => undefined);
+        }
+        finalizePlayback(false);
+      }
       const state = get();
       if (!state.queue.length) return;
       if (state.index + 1 < state.queue.length) {
@@ -1100,7 +1164,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       // listening session continues with related songs.
       const seed = state.current?.id || state.queue[state.index]?.id;
       if (seed) {
-        set({ radio: true, radioSeed: seed });
+        // Once an album/playlist queue finishes, the next songs follow the
+        // lane of the track that actually ended — not the first track used to
+        // start the queue.
+        set({ radio: true, radioSeed: seed, lanes: detectLane([state.current || state.queue[state.index]]) });
         void appendRadioPage(seed).then((result) => {
           if (result === 'ended' || result === 'error') {
             set({ playing: false, position: state.duration || state.position });
@@ -1334,6 +1401,55 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       updateMediaSession(get().current, false);
       notifyDiscord();
       persistNow();
+    },
+
+    resetForIdentity: () => {
+      // No finalizePlayback here: a signed-out listener must not leave play
+      // events or history behind for the next account on this device.
+      loadToken++;
+      cancelPrefetch();
+      window.clearTimeout(hoverPrefetchTimer);
+      window.clearTimeout(persistTimer);
+      prefetchedAt.clear();
+      radioFallbacks = 0;
+      radioSeedInfo = undefined;
+      shuffleBackup = null;
+      recorded = false;
+      errorRetries = 0;
+      resolveFailures = 0;
+      if (audio) {
+        audio.pause();
+        audio.removeAttribute('src');
+        audio.load();
+      }
+      try {
+        localStorage.removeItem(STORAGE_KEY);
+      } catch {
+        // Storage may be unavailable in a private WebView.
+      }
+      set({
+        queue: [],
+        index: 0,
+        current: undefined,
+        playing: false,
+        loading: false,
+        buffering: false,
+        position: 0,
+        duration: 0,
+        radio: false,
+        radioSeed: undefined,
+        radioContinuation: undefined,
+        lanes: [],
+        radioLoading: false,
+        sleepTimerEnd: undefined,
+        sleepTimerEndOfTrack: false,
+        error: undefined,
+        streamFormat: undefined,
+      });
+      updateMediaSession(undefined, false);
+      notifyDiscord();
+      useUiStore.getState().setQueueOpen(false);
+      useUiStore.getState().setNowPlayingOpen(false);
     },
   };
 });

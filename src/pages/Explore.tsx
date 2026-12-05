@@ -1,6 +1,7 @@
 import { BarChart3, Compass, Disc3, Flame, Smile, Sparkles } from 'lucide-react';
 import type { NavEndpoint } from '@shared/types';
 import { useNavStore } from '../stores/nav';
+import { useCloudStore } from '../stores/cloud';
 import { useAsync } from '../lib/useAsync';
 import { Button, Chips, ErrorPanel, PageSkeleton } from '../components/primitives';
 import { ShelfGrid } from '../components/MediaCard';
@@ -44,12 +45,13 @@ export function ExplorePage({ tab: initialTab }: { tab?: ExploreTab }) {
   const tab = initialTab || 'explore';
   const navigate = useNavStore((state) => state.navigate);
   const navigateEndpoint = useNavStore((state) => state.navigateEndpoint);
+  const cloudUid = useCloudStore((state) => state.uid);
   const { data, loading, error, reload } = useAsync(() => {
     if (tab === 'charts') return window.auralis.yt.charts();
     if (tab === 'new') return window.auralis.yt.newReleases();
     if (tab === 'moods') return window.auralis.yt.moods();
     return window.auralis.yt.explore();
-  }, [tab]);
+  }, [tab], { cacheKey: `explore:${tab}:${cloudUid || 'local'}` });
   const meta = TABS.find((entry) => entry.id === tab) || TABS[0];
   // The curated 15-tile mood grid replaces the payload's small untitled
   // mood strip on the main Explore tab.

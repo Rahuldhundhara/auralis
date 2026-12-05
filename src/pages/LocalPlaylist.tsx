@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Download, MoreHorizontal, Pencil, Play, Plus, Search, Shuffle, Trash2 } from 'lucide-react';
 import type { Track } from '@shared/types';
 import { useAppStore } from '../stores/app';
+import { useCloudStore } from '../stores/cloud';
 import { useNavStore } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
 import { confirmDialog, toast, useUiStore } from '../stores/ui';
@@ -11,7 +12,23 @@ import { Artwork, Button, EmptyState, IconButton, Spinner } from '../components/
 import { TrackList } from '../components/TrackList';
 
 export function LocalPlaylistPage({ id }: { id: string }) {
-  const playlist = useAppStore((state) => state.library.playlists.find((item) => item.id === id));
+  const localPlaylist = useAppStore((state) => state.library.playlists.find((item) => item.id === id));
+  const cloudPlaylist = useCloudStore((state) => state.playlists.find((item) => item.id === id));
+  const cloudUid = useCloudStore((state) => state.uid);
+  const cloudRemove = useCloudStore((state) => state.removeFromPlaylist);
+  const cloudAdd = useCloudStore((state) => state.addToPlaylist);
+  const cloudDelete = useCloudStore((state) => state.deletePlaylist);
+  const isCloud = Boolean(cloudUid && cloudPlaylist);
+  const playlist = localPlaylist || (cloudPlaylist ? {
+    id: cloudPlaylist.id,
+    name: cloudPlaylist.name,
+    description: cloudPlaylist.description || '',
+    cover: cloudPlaylist.cover,
+    tracks: cloudPlaylist.songs,
+    remoteId: undefined,
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  } : undefined);
   const removeFromPlaylist = useAppStore((state) => state.removeFromPlaylist);
   const addToPlaylist = useAppStore((state) => state.addToPlaylist);
   const deletePlaylist = useAppStore((state) => state.deletePlaylist);
@@ -60,12 +77,12 @@ export function LocalPlaylistPage({ id }: { id: string }) {
   };
 
   const removeTrack = (track: Track) => {
-    void removeFromPlaylist(playlist.id, track.id)
+    void (isCloud ? cloudRemove(playlist.id, track.id) : removeFromPlaylist(playlist.id, track.id))
       .then(() => {
         toast(`Removed “${track.title}”.`, 'info', {
           label: 'Undo',
           onClick: () => {
-            void addToPlaylist(playlist.id, track).catch(() => {});
+            void (isCloud ? cloudAdd(playlist.id, track) : addToPlaylist(playlist.id, track)).catch(() => {});
           },
         });
       })
@@ -79,7 +96,8 @@ export function LocalPlaylistPage({ id }: { id: string }) {
       confirmLabel: 'Delete playlist',
       danger: true,
       onConfirm: async () => {
-        await deletePlaylist(playlist.id);
+        if (isCloud) await cloudDelete(playlist.id);
+        else await deletePlaylist(playlist.id);
         toast('Playlist deleted.', 'success');
         navigate({ page: 'library', tab: 'playlists' });
       },

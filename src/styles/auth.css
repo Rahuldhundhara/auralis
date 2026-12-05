@@ -355,6 +355,77 @@
   color: #4285f4;
 }
 
+/* Sign-in chooser: three large, centred buttons like the reference. */
+.auth-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 22px;
+}
+
+.auth-choice-btn {
+  display: flex;
+  width: 100%;
+  min-height: 62px;
+  align-items: center;
+  justify-content: center;
+  gap: 13px;
+  padding: 0 20px;
+  border: 1px solid transparent;
+  border-radius: 20px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition: background var(--fast), border-color var(--fast), color var(--fast), transform var(--fast);
+}
+
+.auth-choice-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.auth-choice-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.auth-choice-primary {
+  background: #8ab0fb;
+  color: #101828;
+  box-shadow: 0 10px 30px rgba(99, 150, 245, 0.2);
+}
+
+.auth-choice-primary:hover:not(:disabled) {
+  background: #9dbffa;
+}
+
+.auth-choice-outline {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(18, 20, 26, 0.72);
+  color: #9aa3b2;
+}
+
+.auth-choice-outline:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.24);
+  background: rgba(28, 31, 39, 0.9);
+  color: #ffffff;
+}
+
+.auth-google-mark {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+}
+
+.auth-choice-note {
+  margin: 20px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+}
+
 .auth-phone,
 .auth-back {
   display: flex;

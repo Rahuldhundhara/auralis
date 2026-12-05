@@ -11,6 +11,7 @@ import { useAppStore, downloadForTrack } from '../stores/app';
 import { prefetchTrackSoon, usePlayerStore } from '../stores/player';
 import { Artwork, ExplicitBadge, IconButton } from './primitives';
 import { formatDuration } from '../lib/format';
+import { trackArtwork } from '../lib/artwork';
 
 interface TrackListProps {
   tracks: Track[];
@@ -98,7 +99,7 @@ export function TrackList({
               )}
             </div>
             {showArt ? (
-              <Artwork src={track.thumbnail} alt={track.title} className="track-art" />
+              <Artwork src={trackArtwork(track)} alt={track.title} className="track-art" />
             ) : null}
             <div className="track-main">
               <div className="track-title-line">

@@ -13,7 +13,9 @@ import { useNavStore } from './stores/nav';
 import { useAppStore } from './stores/app';
 import { usePlayerStore } from './stores/player';
 import { useUiStore } from './stores/ui';
+import { useUpdaterStore } from './stores/updater';
 import { Button, ContextMenu, Toasts, useScrollStore } from './components/primitives';
+import { UpdateDialog } from './components/UpdateDialog';
 import { TitleBar } from './components/TitleBar';
 import { Sidebar } from './components/Sidebar';
 import { TopBar } from './components/TopBar';
@@ -160,6 +162,7 @@ export default function App() {
   const authReady = useAuthStore((state) => state.ready);
   const authMode = useAuthStore((state) => state.mode);
   const initAuth = useAuthStore((state) => state.init);
+  const initUpdater = useUpdaterStore((state) => state.init);
   const showApp = ready && splashDone;
   // Firebase is the single sign-in gate. The YouTube Music connection is now
   // optional and lives in Settings, so playback features keep working.
@@ -172,6 +175,7 @@ export default function App() {
   const key = routeKey(route);
 
   useEffect(() => initAuth(), [initAuth]);
+  useEffect(() => initUpdater(), [initUpdater]);
 
   useEffect(() => {
     // Let the cold-start reveal finish before the library appears. The app
@@ -277,12 +281,9 @@ export default function App() {
   useLayoutEffect(() => {
     const node = scrollRef.current;
     if (!node) return;
-    const saved = useScrollStore.getState().positions[key] ?? 0;
-    node.scrollTop = saved;
-    const timer = window.setTimeout(() => {
-      if (scrollRef.current) scrollRef.current.scrollTop = useScrollStore.getState().positions[key] ?? 0;
-    }, 90);
-    return () => window.clearTimeout(timer);
+    // Layout effect runs before paint, so one synchronous restore is enough.
+    // The old delayed second write could yank the view while it was settling.
+    node.scrollTop = useScrollStore.getState().positions[key] ?? 0;
   }, [key]);
 
   return (
@@ -324,6 +325,7 @@ export default function App() {
       ) : null}
       {showOnboarding ? <Onboarding /> : null}
       <DialogHost />
+      <UpdateDialog />
       <Toasts />
       <ContextMenu />
     </div>

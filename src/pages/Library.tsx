@@ -19,6 +19,7 @@ import type { LocalPlaylist } from '@shared/types';
 import { useAppStore } from '../stores/app';
 import { useNavStore, type Route } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
+import { useCloudStore, type CloudPlaylist } from '../stores/cloud';
 import { confirmDialog, toast, useUiStore } from '../stores/ui';
 import { formatBytes, formatLongDuration, shuffleArray, timeAgo } from '../lib/format';
 import { isAndroidShell } from '../lib/platform';
@@ -26,16 +27,60 @@ import { Artwork, Button, EmptyState, IconButton } from '../components/primitive
 import { MediaCard } from '../components/MediaCard';
 import { TrackList } from '../components/TrackList';
 
-type LibraryTab = 'playlists' | 'songs' | 'albums' | 'artists' | 'downloads' | 'recent';
+type LibraryTab = 'playlists' | 'songs' | 'history' | 'albums' | 'artists' | 'downloads' | 'recent';
 
 const TABS: Array<{ id: LibraryTab; label: string; icon: React.ReactNode }> = [
   { id: 'playlists', label: 'Playlists', icon: <ListMusic size={16} /> },
   { id: 'songs', label: 'Liked songs', icon: <Heart size={16} /> },
+  { id: 'history', label: 'History', icon: <Clock3 size={16} /> },
   { id: 'albums', label: 'Albums', icon: <Disc3 size={16} /> },
   { id: 'artists', label: 'Artists', icon: <UserRound size={16} /> },
   { id: 'downloads', label: 'Downloads', icon: <Download size={16} /> },
   { id: 'recent', label: 'Recently played', icon: <Clock3 size={16} /> },
 ];
+
+function CloudPlaylistCard({ playlist }: { playlist: CloudPlaylist }) {
+  const navigate = useNavStore((state) => state.navigate);
+  const openMenu = useUiStore((state) => state.openMenu);
+  const deletePlaylist = useCloudStore((state) => state.deletePlaylist);
+  const menu = (event: React.MouseEvent) => {
+    event.preventDefault();
+    openMenu(event.clientX, event.clientY, [
+      { label: 'Play', icon: Play, onClick: () => playlist.songs.length && usePlayerStore.getState().playQueue(playlist.songs, 0) },
+      {
+        label: 'Delete playlist',
+        icon: Trash2,
+        danger: true,
+        onClick: () =>
+          confirmDialog({
+            title: 'Delete playlist?',
+            message: `“${playlist.name}” will be removed from your cloud library.`,
+            confirmLabel: 'Delete',
+            danger: true,
+            onConfirm: async () => {
+              await deletePlaylist(playlist.id);
+              toast('Playlist deleted.', 'success');
+            },
+          }),
+      },
+    ]);
+  };
+  return (
+    <article className="media-card media-card-grid local-card" onContextMenu={menu}>
+      <div className="card-art-wrap">
+        <button type="button" className="card-art-button" onClick={() => navigate({ page: 'local', id: playlist.id })} title={playlist.name}>
+          <Artwork src={playlist.cover || playlist.songs[0]?.thumbnail} alt={playlist.name} className="card-art" />
+          <span className="card-play" aria-hidden="true"><Play size={20} fill="currentColor" /></span>
+        </button>
+        <IconButton label="More options" size="sm" className="card-more" onClick={menu}><MoreHorizontal size={17} /></IconButton>
+      </div>
+      <button type="button" className="card-text" onClick={() => navigate({ page: 'local', id: playlist.id })}>
+        <span className="card-title">{playlist.name}</span>
+        <span className="card-subtitle">{playlist.songs.length} {playlist.songs.length === 1 ? 'song' : 'songs'} · Synced</span>
+      </button>
+    </article>
+  );
+}
 
 function playlistCover(playlist: LocalPlaylist): string | undefined {
   return playlist.cover || playlist.tracks.find((track) => track.thumbnail)?.thumbnail;
@@ -104,6 +149,12 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
   const openDialog = useUiStore((state) => state.openDialog);
   const refreshLibrary = useAppStore((state) => state.refreshLibrary);
   const clearRecent = useAppStore((state) => state.clearRecent);
+  const cloudUid = useCloudStore((state) => state.uid);
+  const cloudLiked = useCloudStore((state) => state.liked);
+  const cloudHistory = useCloudStore((state) => state.history);
+  const cloudPlaylists = useCloudStore((state) => state.playlists);
+  const liked = cloudUid ? cloudLiked : library.liked;
+  const recent = cloudUid && useCloudStore.getState().recent.length ? useCloudStore.getState().recent : library.recent;
 
   const downloadedTracks = useMemo(
     () => library.downloads.filter((item) => item.status === 'done').map((item) => item.track),
@@ -122,11 +173,12 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
 
   const stats: Array<{ id: LibraryTab; value: number; label: string }> = [
     { id: 'playlists', value: library.playlists.length, label: 'Playlists' },
-    { id: 'songs', value: library.liked.length, label: 'Liked songs' },
+    { id: 'songs', value: liked.length, label: 'Liked songs' },
+    { id: 'history', value: cloudHistory.length, label: 'History' },
     { id: 'albums', value: library.savedAlbums.length, label: 'Albums' },
     { id: 'artists', value: library.savedArtists.length, label: 'Artists' },
     { id: 'downloads', value: downloadedTracks.length, label: 'Downloads' },
-    { id: 'recent', value: library.recent.length, label: 'Recent' },
+    { id: 'recent', value: recent.length, label: 'Recent' },
   ];
 
   const tiles = [
@@ -153,7 +205,7 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
             <Button variant="primary" icon={<Plus size={17} />} onClick={() => openDialog({ type: 'create-playlist' })}>
               New playlist
             </Button>
-            <Button variant="secondary" icon={<Shuffle size={17} />} onClick={() => playTracks(library.liked, true)}>
+            <Button variant="secondary" icon={<Shuffle size={17} />} onClick={() => playTracks(liked, true)}>
               Shuffle liked
             </Button>
           </div>
@@ -192,15 +244,15 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
               Create
             </Button>
           </div>
-          {library.playlists.length ? (
+          {(cloudUid ? cloudPlaylists : library.playlists).length ? (
             <div className="media-grid library-playlist-grid">
               <button type="button" className="create-playlist-card" onClick={() => openDialog({ type: 'create-playlist' })}>
                 <span className="create-playlist-icon"><Plus size={26} /></span>
                 <strong>New playlist</strong>
               </button>
-              {library.playlists.map((playlist) => (
-                <LocalPlaylistCard key={playlist.id} playlist={playlist} />
-              ))}
+              {cloudUid
+                ? cloudPlaylists.map((playlist) => <CloudPlaylistCard key={playlist.id} playlist={playlist} />)
+                : library.playlists.map((playlist) => <LocalPlaylistCard key={playlist.id} playlist={playlist} />)}
             </div>
           ) : (
             <EmptyState
@@ -218,18 +270,34 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
           <div className="section-heading">
             <h2>Liked songs</h2>
             <div className="section-heading-actions">
-              <Button variant="primary" size="sm" icon={<Play size={16} fill="currentColor" />} disabled={!library.liked.length} onClick={() => playTracks(library.liked)}>Play</Button>
-              <IconButton label="Shuffle liked songs" size="md" variant="surface" onClick={() => playTracks(library.liked, true)} disabled={!library.liked.length}><Shuffle size={17} /></IconButton>
+              <Button variant="primary" size="sm" icon={<Play size={16} fill="currentColor" />} disabled={!liked.length} onClick={() => playTracks(liked)}>Play</Button>
+              <IconButton label="Shuffle liked songs" size="md" variant="surface" onClick={() => playTracks(liked, true)} disabled={!liked.length}><Shuffle size={17} /></IconButton>
             </div>
           </div>
-          {library.liked.length ? (
-            <div className="shelf-list-card"><TrackList tracks={library.liked} showArt showAlbum /></div>
+          {liked.length ? (
+            <div className="shelf-list-card"><TrackList tracks={liked} showArt showAlbum /></div>
           ) : (
             <EmptyState
               icon={<Heart size={27} />}
               title="No liked songs yet"
               message="Tap the heart on any song to keep it here."
               action={<Button variant="primary" icon={<BarChart3 size={16} />} onClick={() => navigate({ page: 'explore' })}>Find music</Button>}
+            />
+          )}
+        </section>
+      ) : null}
+
+      {tab === 'history' ? (
+        <section className="library-section">
+          <div className="section-heading"><h2>Listening history</h2></div>
+          {cloudHistory.length ? (
+            <div className="shelf-list-card"><TrackList tracks={cloudHistory} showArt showAlbum /></div>
+          ) : (
+            <EmptyState
+              icon={<Clock3 size={27} />}
+              title="No history yet"
+              message="Songs you listen to for more than five seconds appear here."
+              action={<Button variant="primary" onClick={() => navigate({ page: 'home' })}>Go to Home</Button>}
             />
           )}
         </section>

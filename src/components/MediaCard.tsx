@@ -5,6 +5,7 @@ import { openCard, playCard, queueForShelf, showCardMenu, tracksFromPage } from 
 import { useNavStore } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
 import { Artwork, Button, ExplicitBadge, IconButton } from './primitives';
+import { trackArtwork } from '../lib/artwork';
 import { TrackList } from './TrackList';
 
 export function MediaCard({
@@ -83,7 +84,7 @@ export function MediaCard({
           aria-label={card.track ? `Play ${card.title}` : `Open ${card.title}`}
           title={card.title}
         >
-          <Artwork src={card.thumbnail} alt={card.title} round={round} className="card-art" />
+          <Artwork src={trackArtwork(card)} alt={card.title} round={round} className="card-art" />
           {card.type === 'video' ? (
             <span className="card-kind" title="Video">
               <Video size={13} />

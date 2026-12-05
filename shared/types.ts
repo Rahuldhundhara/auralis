@@ -190,6 +190,51 @@ export interface AppInfo {
   skipLogin?: boolean;
 }
 
+/* -------------------------------------------------------------------------- */
+/* In-app updates                                                             */
+/* -------------------------------------------------------------------------- */
+
+export type UpdatePhase =
+  | 'idle'
+  | 'checking'
+  | 'available'
+  | 'downloading'
+  | 'ready'
+  | 'installing'
+  | 'error';
+
+export interface UpdateInfo {
+  version: string;
+  name: string;
+  notes: string;
+  publishedAt: string;
+  size: number;
+  assetName: string;
+}
+
+export interface UpdateProgress {
+  /** 0..100 */
+  percent: number;
+  transferred: number;
+  total: number;
+  bytesPerSecond: number;
+}
+
+export interface UpdaterState {
+  phase: UpdatePhase;
+  currentVersion: string;
+  update: UpdateInfo | null;
+  progress: UpdateProgress | null;
+  error: string | null;
+  /** Epoch ms until the 24 hour skip window ends. */
+  skippedUntil: number | null;
+  /** Version the skip was recorded for. */
+  skippedVersion: string | null;
+  /** How this build was launched, used to choose the right installer. */
+  mode: 'installed' | 'portable' | 'development';
+  checkedAt: number | null;
+}
+
 export type ThemeMode = 'dark' | 'light' | 'black' | 'system';
 export type AudioQuality = 'auto' | 'high' | 'medium' | 'low' | 'best';
 
@@ -276,6 +321,21 @@ export interface Settings {
   hardwareAcceleration: boolean;
   scrobbleThreshold: number;
   sidebarCollapsed: boolean;
+}
+
+/** A playlist read from a public Spotify/JioSaavn link before YTM matching. */
+export interface ImportedTrack {
+  title: string;
+  artist: string;
+  album?: string;
+}
+
+export interface ImportedPlaylist {
+  source: 'spotify' | 'jiosaavn';
+  name: string;
+  description?: string;
+  artwork?: string;
+  tracks: ImportedTrack[];
 }
 
 export interface LocalPlaylist {

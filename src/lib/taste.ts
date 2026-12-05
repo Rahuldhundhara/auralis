@@ -1,4 +1,5 @@
 import type { LibraryData, PlayEvent, Track } from '@shared/types';
+import { laneRank } from './lane';
 
 /**
  * The local recommender. Spotify-style ranking built entirely from the
@@ -82,9 +83,22 @@ function recencyWeight(playedAt: number, now: number): number {
  * is a plus, bailing after 4+ seconds is a skip. Likes and downloads are
  * persistent taste, the recent list is a light touch.
  */
-export function buildTasteProfile(library: LibraryData, now = Date.now()): TasteProfile {
+export interface CloudSignals {
+  liked: Track[];
+  history: Track[];
+  recent: Track[];
+  skipped: Track[];
+}
+
+export function buildTasteProfile(library: LibraryData, now = Date.now(), cloud?: CloudSignals): TasteProfile {
   const events = (library.events || []).slice(0, MAX_EVENTS);
-  if (!events.length && !library.liked.length && !library.downloads.length) return EMPTY_PROFILE;
+  const cloudLiked = cloud?.liked || [];
+  const cloudHistory = cloud?.history || [];
+  const cloudRecent = cloud?.recent || [];
+  const cloudSkipped = cloud?.skipped || [];
+  if (!events.length && !library.liked.length && !library.downloads.length && !cloudLiked.length && !cloudHistory.length) {
+    return EMPTY_PROFILE;
+  }
 
   const raw = new Map<string, number>();
   const skipStats = new Map<string, { skips: number; plays: number }>();
@@ -93,6 +107,12 @@ export function buildTasteProfile(library: LibraryData, now = Date.now()): Taste
   const playedKeys = new Set<string>();
   const recentKeys = new Set<string>();
   const completions = new Map<string, { count: number; lastAt: number; event: PlayEvent }>();
+
+  for (const track of [...cloudHistory, ...cloudRecent]) {
+    if (!track?.id) continue;
+    playedIds.add(track.id);
+    playedKeys.add(trackKey(track));
+  }
 
   for (const event of events) {
     playedIds.add(event.trackId);
@@ -119,18 +139,33 @@ export function buildTasteProfile(library: LibraryData, now = Date.now()): Taste
     }
   }
 
-  for (const track of library.liked) {
+  for (const track of [...library.liked, ...cloudLiked]) {
     if (!track) continue;
-    raw.set(key(track.artists[0]?.name || ''), (raw.get(key(track.artists[0]?.name || '')) || 0) + 2.5);
+    const artist = key(track.artists[0]?.name || '');
+    raw.set(artist, (raw.get(artist) || 0) + 2.5);
+  }
+  // Cloud history: recent plays are a strong "keep giving me this" signal.
+  for (const track of cloudHistory) {
+    if (!track) continue;
+    const artist = key(track.artists[0]?.name || '');
+    raw.set(artist, (raw.get(artist) || 0) + 1.2);
+  }
+  // Skipped early: penalise the artist so recommendations drift away from it.
+  for (const track of cloudSkipped) {
+    if (!track) continue;
+    const artist = key(track.artists[0]?.name || '');
+    raw.set(artist, (raw.get(artist) || 0) - 2);
+    skipStats.set(artist, { skips: (skipStats.get(artist)?.skips || 0) + 1, plays: (skipStats.get(artist)?.plays || 0) + 1 });
   }
   for (const download of library.downloads || []) {
     const track = download.track;
     if (!track) continue;
     raw.set(key(track.artists[0]?.name || ''), (raw.get(key(track.artists[0]?.name || '')) || 0) + 1.5);
   }
-  for (const track of library.recent || []) {
+  for (const track of [...(library.recent || []), ...cloudRecent]) {
     if (!track) continue;
-    raw.set(key(track.artists[0]?.name || ''), (raw.get(key(track.artists[0]?.name || '')) || 0) + 0.3);
+    const artist = key(track.artists[0]?.name || '');
+    raw.set(artist, (raw.get(artist) || 0) + 0.3);
   }
 
   const scores = [...raw.values()].filter((value) => value > 0);
@@ -155,7 +190,7 @@ export function buildTasteProfile(library: LibraryData, now = Date.now()): Taste
   // On repeat: completed plays, ranked by completions and recency, resolved
   // to full Track objects so they are playable.
   const trackIndex = new Map<string, Track>();
-  for (const track of [...library.recent, ...library.liked]) {
+  for (const track of [...library.recent, ...library.liked, ...cloudHistory, ...cloudRecent, ...cloudLiked]) {
     if (track?.id && !trackIndex.has(track.id)) trackIndex.set(track.id, track);
   }
   const onRepeat: Track[] = [];
@@ -181,7 +216,7 @@ export function buildTasteProfile(library: LibraryData, now = Date.now()): Taste
   // single heavy artist cannot own every radio session.
   const perArtist = new Map<string, number>();
   const seedTracks: Track[] = [];
-  const candidates = [...library.liked, ...onRepeat, ...(library.downloads || []).map((d) => d.track)].filter(Boolean) as Track[];
+  const candidates = [...library.liked, ...cloudLiked, ...onRepeat, ...(library.downloads || []).map((d) => d.track)].filter(Boolean) as Track[];
   const seen = new Set<string>();
   for (const track of candidates) {
     if (seen.has(track.id)) continue;
@@ -203,11 +238,20 @@ export function buildTasteProfile(library: LibraryData, now = Date.now()): Taste
  */
 let cachedProfile: TasteProfile | undefined;
 let cachedSignature = '';
-export function tasteProfile(library: LibraryData): TasteProfile {
-  const signature = `${library.events?.length || 0}:${library.liked?.length || 0}:${library.recent?.length || 0}:${library.downloads?.length || 0}`;
+export function tasteProfile(library: LibraryData, cloud?: CloudSignals): TasteProfile {
+  const signature = [
+    library.events?.length || 0,
+    library.liked?.length || 0,
+    library.recent?.length || 0,
+    library.downloads?.length || 0,
+    cloud?.liked.length || 0,
+    cloud?.history.length || 0,
+    cloud?.recent.length || 0,
+    cloud?.skipped.length || 0,
+  ].join(':');
   if (signature === cachedSignature && cachedProfile) return cachedProfile;
   cachedSignature = signature;
-  cachedProfile = buildTasteProfile(library);
+  cachedProfile = buildTasteProfile(library, Date.now(), cloud);
   return cachedProfile;
 }
 
@@ -221,21 +265,29 @@ export interface CurateOptions {
   seedTitle?: string;
   /** Primary artist of the seed. */
   seedArtist?: string;
+  /** Language/style lane the session started in (e.g. `['punjabi']`). */
+  lanes?: string[];
 }
 
 /**
  * Shapes a raw radio page into something worth queueing. YouTube's order is
- * kept (it is the relevance signal) subject to:
+ * the relevance signal and is kept, subject to:
  *  - no duplicates by video id or normalised title+artist
  *  - no songs from the repeat-avoidance window, across uploads of the same song
+ *    (relaxed for a seeded station so related songs the listener already
+ *    played are not thrown away and the station does not drift)
  *  - skip-prone artists filtered out entirely
  *  - covers/variants of the seed song (same normalised title, different
  *    artist) are dropped — the listener picked one exact performance, so
  *    every other upload of that same-named song is noise
  *  - one artist never back-to-back where the data allows it
  *  - an artist at most 3 times per page
- *  - when the profile is strong, up to three loved-artist tracks anchor the
- *    front of the page so a session opens familiar before it explores
+ *
+ * For a station seeded from a clicked/search song, the seed's own artist is
+ * pulled to the front and the rest of YouTube's order is preserved. Profile
+ * "loved artist" anchors are only used for generic (unseeded) autoplay — they
+ * must not jump ahead of the song the listener actually picked, otherwise the
+ * very next track is unrelated to the search.
  */
 export function curateRadioTracks(
   incoming: Track[],
@@ -251,8 +303,11 @@ export function curateRadioTracks(
   const strongProfile = profile.topArtists.length >= 3;
   const seedKey = options.seedTitle ? titleKey(options.seedTitle) : '';
   const seedArtistKey = key(options.seedArtist || '');
+  const seeded = Boolean(seedArtistKey);
 
   const artistOf = (track: Track) => key(track.artists[0]?.name || '');
+  const isSeedArtist = (track: Track) =>
+    (track.artists || []).some((artist) => key(artist.name) === seedArtistKey);
 
   const push = (track: Track): void => {
     out.push(track);
@@ -263,8 +318,11 @@ export function curateRadioTracks(
   for (const track of incoming) {
     if (!track?.id || seenIds.has(track.id)) continue;
     const dedupeKey = trackKey(track);
-    if (seenKeys.has(dedupeKey) || profile.recentKeys.has(dedupeKey)) continue;
-    if (profile.recentIds.has(track.id)) continue;
+    // A seeded station must keep related songs even if they were played
+    // before — dropping them makes the station thin and it drifts to a
+    // different style. Generic autoplay still honours the avoidance window.
+    if (seenKeys.has(dedupeKey) || (!seeded && profile.recentKeys.has(dedupeKey))) continue;
+    if (!seeded && profile.recentIds.has(track.id)) continue;
     const artistKey = artistOf(track);
     if (profile.skipArtists.has(artistKey)) continue;
     if ((artistCount.get(artistKey) || 0) >= 3) continue;
@@ -274,12 +332,31 @@ export function curateRadioTracks(
     seenKeys.add(dedupeKey);
   }
 
-  // Familiar anchors first (stable), then YouTube's relevance order.
-  const ordered = [
-    ...accepted.filter((entry) => entry.loved).slice(0, 3).map((entry) => entry.track),
-    ...accepted.filter((entry) => !entry.loved).map((entry) => entry.track),
-    ...accepted.filter((entry) => entry.loved).slice(3).map((entry) => entry.track),
-  ];
+  // Seeded stations follow the song the listener picked: same-artist tracks
+  // first, then YouTube's own relevance order. Loved-artist anchors are kept
+  // only for generic autoplay where there is no seed to stay faithful to.
+  // A session that started in Punjabi (or any other lane) keeps that lane.
+  // Same-language songs come first; songs from another language are only used
+  // as a last-resort filler when the radio page has nothing in the lane.
+  const laneOptions = options.lanes || [];
+  const inLane = laneOptions.length
+    ? accepted.filter((entry) => laneRank(entry.track, laneOptions) === 0)
+    : accepted;
+  const fallbackLane = laneOptions.length
+    ? [...inLane, ...accepted.filter((entry) => laneRank(entry.track, laneOptions) === 1)]
+    : accepted;
+  const lanePool = inLane.length >= 4 ? inLane : fallbackLane.length ? fallbackLane : accepted;
+
+  const ordered = seeded
+    ? [
+        ...lanePool.filter((entry) => isSeedArtist(entry.track)).map((entry) => entry.track),
+        ...lanePool.filter((entry) => !isSeedArtist(entry.track)).map((entry) => entry.track),
+      ]
+    : [
+        ...lanePool.filter((entry) => entry.loved).slice(0, 3).map((entry) => entry.track),
+        ...lanePool.filter((entry) => !entry.loved).map((entry) => entry.track),
+        ...lanePool.filter((entry) => entry.loved).slice(3).map((entry) => entry.track),
+      ];
 
   // Greedy interleave: a track that would repeat the last artist waits in
   // `pending` and jumps in at the first later slot with a different artist.
@@ -335,14 +412,66 @@ export function onRepeatMix(profile: TasteProfile): MixResult | null {
  * played. Seeded from a rotating profile seed so the mix changes daily,
  * filled from the real YouTube radio for that seed.
  */
-export function discoverSeed(profile: TasteProfile): Track | null {
+export function discoverSeed(profile: TasteProfile, cloud?: CloudSignals): Track | null {
   const seeds = profile.seedTracks;
   if (!seeds.length) return null;
   const day = Math.floor(Date.now() / DAY_MS);
-  // Prefer a strong artist, but rotate through the top seeds day by day.
+
+  // When cloud taste is available, prefer a song from the user's strongest
+  // artists so YouTube's radio starts inside their actual preference, not a
+  // random liked one-off.
+  const pools = [...(cloud?.liked || []), ...(cloud?.history || []), ...seeds];
+  for (const artist of profile.topArtists) {
+    const pool = pools.filter(
+      (track) => key(track.artists[0]?.name || '') === artist.name && !profile.skipArtists.has(artist.name),
+    );
+    if (!pool.length) continue;
+    const dayPool = pool[day % pool.length];
+    if (dayPool?.id) return dayPool;
+  }
+
   const ordered = [...seeds].sort(
     (a, b) => artistScore(profile, b) - artistScore(profile, a),
   );
   const strong = ordered.slice(0, Math.min(5, ordered.length));
   return strong[day % strong.length] || seeds[0];
+}
+
+/**
+ * Ranks raw recommendation candidates by the listener's profile: liked and
+ * frequently played artists first, skip-prone artists last, already-heard
+ * songs removed. Used for the "For you" shelf.
+ */
+export function recommendTracks(
+  incoming: Track[],
+  profile: TasteProfile,
+  limit = 12,
+  lanes: string[] = [],
+): Track[] {
+  const seen = new Set<string>();
+  const grouped = lanes.length
+    ? (() => {
+        const ranked = incoming.map((track) => ({ track, rank: laneRank(track, lanes) }));
+        const best = Math.min(...ranked.map((item) => item.rank));
+        const pool = ranked.filter((item) => item.rank === best || (best > 0 && item.rank === best + 1));
+        // If the radio page has a decent set of in-lane songs, ignore the
+        // other-language tail entirely instead of mixing it into the shelf.
+        if (best === 0 && ranked.filter((item) => item.rank === 0).length >= 4) {
+          return ranked.filter((item) => item.rank === 0);
+        }
+        return pool;
+      })().map((item) => item.track)
+    : incoming;
+  return grouped
+    .filter((track) => {
+      if (!track?.id || seen.has(track.id)) return false;
+      if (profile.playedIds.has(track.id) || profile.playedKeys.has(trackKey(track))) return false;
+      if (profile.skipArtists.has(key(track.artists[0]?.name || ''))) return false;
+      seen.add(track.id);
+      return true;
+    })
+    .map((track) => ({ track, score: artistScore(profile, track) }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map((entry) => entry.track);
 }

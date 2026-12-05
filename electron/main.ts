@@ -26,6 +26,8 @@ import { lastfm } from './services/lastfm';
 import { discord } from './services/discord';
 import { recognition } from './services/shazam';
 import { libraryService, setLibraryChangeHandler } from './services/library';
+import { importPlaylistFromUrl } from './services/playlistImport';
+import { updater } from './services/updater';
 import {
   DEFAULT_SETTINGS,
   downloadsDir,
@@ -882,6 +884,11 @@ function registerIpc() {
     app.relaunch();
     app.exit(0);
   });
+  ipcMain.handle('updater:state', () => updater.getState());
+  ipcMain.handle('updater:check', () => updater.check(true));
+  ipcMain.handle('updater:download', (_event, version: string) => updater.download(String(version)));
+  ipcMain.handle('updater:install', () => updater.install());
+  ipcMain.handle('updater:snooze', (_event, version: string) => updater.snooze(String(version)));
   ipcMain.handle('shell:open-path', (_event, target: string) => {
     if (!target) return 'Missing path.';
     return shell.openPath(target);
@@ -903,6 +910,7 @@ function registerIpc() {
   });
   ipcMain.handle('library:unlike', (_event, trackId: string) => libraryService.unlike(trackId));
   ipcMain.handle('library:is-liked', (_event, trackId: string) => libraryService.isLiked(trackId));
+  ipcMain.handle('playlist:import-url', (_event, url: string) => importPlaylistFromUrl(url));
   ipcMain.handle('library:add-recent', (_event, track: Track) => libraryService.addRecent(track));
   ipcMain.handle('library:record-event', (_event, event: Parameters<typeof libraryService.recordEvent>[0]) =>
     libraryService.recordEvent(event),
@@ -1087,11 +1095,13 @@ async function bootstrap() {
   registerMediaProtocol();
   registerIpc();
   setLibraryChangeHandler((data) => broadcast('library-change', data));
+  updater.onChange((state) => broadcast('updater:event', state));
   libraryService.reconcileDownloads();
   await startLocalRendererServer();
   createWindow();
   createTray();
   registerShortcuts();
+  updater.start();
   setTimeout(() => {
     void trimBrowserCacheOnce();
   }, 15000);

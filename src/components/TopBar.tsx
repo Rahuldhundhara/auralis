@@ -1,6 +1,7 @@
-import { ChevronLeft, ChevronRight, UserRound } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Loader2, UserRound } from 'lucide-react';
 import { useAuthStore } from '../stores/auth';
 import { useNavStore } from '../stores/nav';
+import { useUpdaterStore } from '../stores/updater';
 import { initials } from '../lib/format';
 import { isAndroidShell } from '../lib/platform';
 import { IconButton } from './primitives';
@@ -21,6 +22,10 @@ export function TopBar() {
   // inline field on results). Showing the launcher there would duplicate it.
   const hideMobileSearch = isAndroidShell && route.page === 'search';
   const user = useAuthStore((state) => state.user);
+  const updateState = useUpdaterStore((state) => state.state);
+  const setUpdateOpen = useUpdaterStore((state) => state.setDialogOpen);
+  const update = updateState?.update;
+  const updateBusy = updateState?.phase === 'downloading' || updateState?.phase === 'installing';
 
   return (
     <header className="top-bar">
@@ -64,6 +69,18 @@ export function TopBar() {
         </button>
       </div>
       {!isAndroidShell ? <div className="topbar-drag-region" aria-hidden="true" /> : null}
+      {update ? (
+        <button
+          type="button"
+          className={`update-chip ${updateBusy ? 'is-busy' : ''}`}
+          onClick={() => setUpdateOpen(true)}
+          title={`Update to Auralis ${update.version}`}
+          aria-label={`Update available: Auralis ${update.version}`}
+        >
+          {updateBusy ? <Loader2 size={15} className="spin" /> : <Download size={15} />}
+          <span className="update-chip-label">Update</span>
+        </button>
+      ) : null}
       {!isAndroidShell ? <WindowControls className="is-topbar" /> : null}
     </header>
   );

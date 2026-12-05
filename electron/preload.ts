@@ -56,6 +56,9 @@ const api: AuralisApi = {
     removeDownload: (id, deleteFile) => invoke('library:remove-download', id, deleteFile),
     clearDownloads: (deleteFiles) => invoke('library:clear-downloads', deleteFiles),
   },
+  playlistImport: {
+    fromUrl: (url) => invoke('playlist:import-url', url),
+  },
   yt: {
     session: () => invoke('yt:session'),
     setCookies: (cookie) => invoke('yt:set-cookies', cookie),
@@ -142,6 +145,14 @@ const api: AuralisApi = {
   },
   shell: {
     openPath: (target) => invoke('shell:open-path', target),
+  },
+  updater: {
+    state: () => invoke('updater:state'),
+    check: () => invoke('updater:check'),
+    download: (version) => invoke('updater:download', version),
+    install: () => invoke('updater:install'),
+    snooze: (version) => invoke('updater:snooze', version),
+    onState: (callback) => on('updater:event', callback),
   },
 };
 
