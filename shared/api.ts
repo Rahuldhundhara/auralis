@@ -35,6 +35,7 @@ export interface AuralisApi {
     flashFrame(flag: boolean): Promise<void>;
     setTheme(dark: boolean): Promise<void>;
     relaunch(): Promise<void>;
+    scheduleDailyNotification(title: string, message: string): Promise<void>;
   };
   settings: {
     get(): Promise<Settings>;

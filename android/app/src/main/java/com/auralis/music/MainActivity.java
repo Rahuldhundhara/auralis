@@ -2,6 +2,8 @@ package com.auralis.music;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlarmManager;
+import android.app.PendingIntent;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -16,6 +18,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.SystemClock;
 import android.provider.DocumentsContract;
 import android.provider.Settings;
 import android.speech.RecognitionListener;
@@ -858,6 +861,30 @@ public class MainActivity extends AppCompatActivity {
         @android.webkit.JavascriptInterface
         public void showMessage(String message) {
             runOnUiThread(() -> Toast.makeText(MainActivity.this, message, Toast.LENGTH_SHORT).show());
+        }
+
+        @android.webkit.JavascriptInterface
+        public void scheduleDailyNotification(String title, String message) {
+            runOnUiThread(() -> {
+                requestNotificationPermissionIfNeeded();
+                try {
+                    Intent intent = new Intent(MainActivity.this, DailyNotificationReceiver.class);
+                    intent.putExtra("title", title);
+                    intent.putExtra("message", message);
+                    int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
+                    PendingIntent pending = PendingIntent.getBroadcast(MainActivity.this, 7701, intent, flags);
+                    AlarmManager alarms = (AlarmManager) getSystemService(ALARM_SERVICE);
+                    if (alarms == null) return;
+                    alarms.setInexactRepeating(
+                            AlarmManager.ELAPSED_REALTIME_WAKEUP,
+                            SystemClock.elapsedRealtime() + AlarmManager.INTERVAL_DAY,
+                            AlarmManager.INTERVAL_DAY,
+                            pending);
+                } catch (Throwable error) {
+                    Log.w(TAG, "daily notification scheduling failed", error);
+                }
+            });
         }
 
         @android.webkit.JavascriptInterface

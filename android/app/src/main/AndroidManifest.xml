@@ -43,6 +43,10 @@
             </intent-filter>
         </activity>
 
+        <receiver
+            android:name=".DailyNotificationReceiver"
+            android:exported="false" />
+
         <activity
             android:name=".LoginActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"

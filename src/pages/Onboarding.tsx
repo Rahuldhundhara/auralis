@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ArrowLeft, ArrowRight, Check, Loader2, Search, Sparkles, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, Loader2, Search, X } from 'lucide-react';
 import type { TasteArtist } from '@shared/types';
 import { Artwork } from '../components/primitives';
 import { useAppStore } from '../stores/app';
@@ -189,7 +189,7 @@ export function OnboardingPage() {
 
         <section className="onboard-taste-copy">
           <span className="onboard-kicker">
-            <Sparkles size={13} /> {step === 1 ? 'Set the tone' : 'Make it yours'}
+            {step === 1 ? 'Set the tone' : 'Make it yours'}
           </span>
           <h1>{step === 1 ? 'Which languages do you listen in?' : 'Who do you want on repeat?'}</h1>
           <p>

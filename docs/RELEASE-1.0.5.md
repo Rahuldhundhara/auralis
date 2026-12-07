@@ -28,6 +28,17 @@ new build to every installed 1.0.4 user automatically.
   `AppUpdateDialog` is now rendered in the signed-in shell as well, so the
   dialog stays open and the badge works; the 24-hour mandatory prompt remains
   non-dismissible.
+- Home replaces the plain time-of-day greeting with a large, gradient italic
+  tagline such as "Every mood has a soundtrack." A different line is chosen on
+  each app launch (not while the app is open), and the aurora hue is matched to
+  that line.
+- While a song is playing, soft aurora light curtains drift behind the app.
+- Buffering now uses the compact CSS Auralis-logo spinner (in the player
+  controls and over the artwork) instead of the generic loading icon.
+- Page navigation uses a smooth fade/slide transition between screens.
+- A daily local notification ("uski yaad aa rahi hai? Aao milke yaad karein
+  <artist> ke gaano ke saath.") is scheduled from the app; notification
+  permission is requested on first launch.
 - Taste setup is no longer a forced gate: tapping Appearance (or any Settings
   category) opens directly instead of the language/artist selection screen.
 - Settings now has an **Update** section with current version/build info, a
@@ -430,8 +441,8 @@ reliable fallback and the UI shows a lightweight spinner rather than freezing.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `Auralis-1.0.5-android.apk` | 105974064 | `3430523A2CFD1D4C7ED7F903928420EC75EA7FE6DAFCE54EAB9EA26727135928` |
-| `Auralis-1.0.5-android.aab` | 105469598 | `85C93989000B4ADAECD201C0DF57C7947DA7D60216B90D7627DCCCF096C50A80` |
+| `Auralis-1.0.5-android.apk` | 105977660 | `EA05F27FDF825BF879468E442BC7B274333BB54078CF70F42FE2C9A6AC3B0776` |
+| `Auralis-1.0.5-android.aab` | 105473211 | `FC3BF000A5DCEC5DE24673AB61B3347422E5355DFB6B309E221960C49A720C94` |
 
 The APK is signed with the existing Auralis release key
 (certificate SHA-256 `5ce12bd4bc70bca6e7f1bf455b597ddebd1da7499c079dde354b02765264b875`)

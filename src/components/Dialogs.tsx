@@ -12,7 +12,6 @@ import {
   Music2,
   Plus,
   Search,
-  Sparkles,
   Square,
   UserRound,
   CirclePlay,
@@ -918,7 +917,7 @@ function RecognitionDialog({ onClose }: { onClose: () => void }) {
                 {result.genre ? <span>{result.genre}</span> : null}
               </div>
               <div className="recognize-actions">
-                <Button variant="primary" icon={playing ? <Spinner size={15} /> : <Sparkles size={15} />} onClick={() => void playResult()} disabled={playing}>
+                <Button variant="primary" icon={playing ? <Spinner size={15} /> : <Mic size={15} />} onClick={() => void playResult()} disabled={playing}>
                   Play in Auralis
                 </Button>
                 {result.shazamUrl ? (

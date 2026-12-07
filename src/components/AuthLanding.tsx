@@ -1,4 +1,4 @@
-import { ArrowRight, Mail, Sparkles, UserPlus } from 'lucide-react';
+import { ArrowRight, Mail, UserPlus } from 'lucide-react';
 import { Button } from './primitives';
 
 interface Props {
@@ -24,7 +24,7 @@ export function AuthLanding({ onLogin, onSignup, onGoogle, busy }: Props) {
           <h1>Your music.<br />Your mood.</h1>
           <p>Browse, stream and sing along. Your library follows you to every device.</p>
           <div className="landing-tags">
-            <span><Sparkles size={13} /> Made for you</span>
+            <span>Made for you</span>
             <span><ArrowRight size={13} /> Synced everywhere</span>
           </div>
         </div>

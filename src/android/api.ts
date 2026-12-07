@@ -194,6 +194,9 @@ const api: AuralisApi = {
     relaunch: async () => {
       nativeBridge()?.relaunch();
     },
+    scheduleDailyNotification: async (title, message) => {
+      nativeBridge()?.scheduleDailyNotification(title, message);
+    },
   },
 
   settings: {

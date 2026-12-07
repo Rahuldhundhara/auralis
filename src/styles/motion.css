@@ -1,0 +1,104 @@
+/* Smooth page transitions + the compact Auralis buffering spinner */
+
+.route-stage {
+  animation: auralisPageIn 0.46s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes auralisPageIn {
+  from { opacity: 0; transform: translateY(16px) scale(0.995); }
+  to { opacity: 1; transform: none; }
+}
+
+.app-shell.is-onboarding > * {
+  animation: auralisFadeIn 0.42s ease both;
+}
+
+@keyframes auralisFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* Buffering spinner with logo */
+.auralis-spinner {
+  position: relative;
+  width: var(--spin-size, 64px);
+  height: var(--spin-size, 64px);
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  user-select: none;
+  vertical-align: middle;
+}
+
+.auralis-spinner-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: var(--spin-stroke, 3.5px) solid rgba(2, 235, 44, 0.14);
+  border-top-color: #02eb2c;
+  border-right-color: rgba(2, 235, 44, 0.55);
+  box-shadow: 0 0 14px rgba(2, 235, 44, 0.25);
+  animation: auralisSpin var(--spin-speed, 0.95s) linear infinite;
+  will-change: transform;
+}
+
+.auralis-spinner-logo {
+  width: 56%;
+  height: 56%;
+  z-index: 2;
+  display: block;
+  overflow: visible;
+}
+
+.al-green { fill: #02eb2c; }
+.al-white {
+  fill: #fbfcfd;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: auralisLogoPulse calc(var(--spin-speed, 0.95s) * 1.4) ease-in-out infinite;
+}
+.al-arc-1 { animation: auralisArcBlink var(--spin-speed, 0.95s) ease-in-out infinite 0s; }
+.al-arc-2 { animation: auralisArcBlink var(--spin-speed, 0.95s) ease-in-out infinite 0.17s; }
+.al-arc-3 { animation: auralisArcBlink var(--spin-speed, 0.95s) ease-in-out infinite 0.34s; }
+
+@keyframes auralisSpin { to { transform: rotate(360deg); } }
+
+@keyframes auralisLogoPulse {
+  0%, 100% { transform: scale(0.92); opacity: 0.85; }
+  50% { transform: scale(1.1); opacity: 1; }
+}
+
+@keyframes auralisArcBlink {
+  0%, 100% { opacity: 0.35; }
+  45% { opacity: 1; }
+}
+
+.auralis-buffering {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border-radius: inherit;
+  background: rgba(6, 7, 9, 0.78);
+  color: #9be9a8;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .route-stage,
+  .app-shell.is-onboarding > *,
+  .auralis-spinner-ring,
+  .al-white,
+  .al-arc-1,
+  .al-arc-2,
+  .al-arc-3 {
+    animation: none !important;
+  }
+}

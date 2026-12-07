@@ -18,6 +18,7 @@ import { isAndroidShell } from '../lib/platform';
 import { showTrackMenu, toggleLikeTrack } from '../lib/actions';
 import { DownloadButton } from './DownloadButton';
 import { Artwork, IconButton } from './primitives';
+import { AuralisBuffering } from './AuralisSpinner';
 import { SeekBar, TransportControls, VolumeControl } from './PlayerBar';
 import { LyricsPanel } from './LyricsPanel';
 import { QueueList } from './QueuePanel';
@@ -39,6 +40,7 @@ export function NowPlaying() {
   const setTab = useUiStore((state) => state.setNowPlayingTab);
   const current = usePlayerStore((state) => state.current);
   const duration = usePlayerStore((state) => state.duration);
+  const buffering = usePlayerStore((state) => state.buffering || state.loading);
   const liked = useAppStore((state) => state.library.liked.some((item) => item?.id === current?.id));
   const navigate = useNavStore((state) => state.navigate);
   const openDialog = useUiStore((state) => state.openDialog);
@@ -235,6 +237,7 @@ export function NowPlaying() {
         <section className={`np-left ${artLoaded ? 'is-loaded' : ''} ${videoUrl && videoMode ? 'is-video-immersive' : ''}`}>
           <div className={`np-art-frame ${videoUrl ? 'has-video' : ''}`}>
             <Artwork src={artworkSrc} alt={current.title} className="np-art" />
+            {buffering ? <AuralisBuffering size={76} /> : null}
             {videoUrl ? (
               <>
                 <video

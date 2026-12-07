@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, CheckCircle2, Eye, EyeOff, Lock, Mail, RefreshCw, Sparkles, UserRound } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Eye, EyeOff, Lock, Mail, RefreshCw, UserRound } from 'lucide-react';
 import { useAuthStore } from '../stores/auth';
 import { toast } from '../stores/ui';
 import { Button } from './primitives';
@@ -117,7 +117,7 @@ export function AuthPage({ initialMode = 'login', onBack }: { initialMode?: Mode
               <button type="button" onClick={() => void logout()}>Use a different account</button>
             </div>
           </div>
-          <p className="auth-footnote"><Sparkles size={13} /> Email verification keeps fake accounts out of your library.</p>
+          <p className="auth-footnote">Email verification keeps fake accounts out of your library.</p>
         </div>
       </div>
     );
@@ -240,7 +240,7 @@ export function AuthPage({ initialMode = 'login', onBack }: { initialMode?: Mode
           </div>
         </div>
 
-        <p className="auth-footnote"><Sparkles size={13} /> Your library stays on this device. Your account keeps it yours.</p>
+        <p className="auth-footnote">Your library stays on this device. Your account keeps it yours.</p>
       </div>
     </div>
   );

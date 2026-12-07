@@ -13,13 +13,12 @@ import {
   AlertCircle,
   Check,
   Info,
-  Loader2,
   Music2,
-  Sparkles,
   X,
 } from 'lucide-react';
 import { create } from 'zustand';
 import { initials } from '../lib/format';
+import { AuralisSpinner } from './AuralisSpinner';
 
 /* ------------------------------------------------------------------ */
 /* Buttons                                                             */
@@ -159,7 +158,7 @@ export function Range({
 /* ------------------------------------------------------------------ */
 
 export function Spinner({ size = 18, className = '' }: { size?: number; className?: string }) {
-  return <Loader2 size={size} className={`spin ${className}`} aria-label="Loading" />;
+  return <AuralisSpinner size={Math.max(20, size * 1.1)} className={className} />;
 }
 
 export function ExplicitBadge() {
@@ -337,7 +336,7 @@ export function Toasts() {
     <div className="toast-stack" role="status" aria-live="polite">
       <div className={`toast toast-${item.kind}`} key={item.id}>
         <div className="toast-icon">
-          {item.kind === 'success' ? <Check size={16} /> : item.kind === 'error' ? <AlertCircle size={16} /> : item.kind === 'info' ? <Info size={16} /> : <Sparkles size={16} />}
+          {item.kind === 'success' ? <Check size={16} /> : item.kind === 'error' ? <AlertCircle size={16} /> : <Info size={16} />}
         </div>
         <span>{item.message}</span>
         {item.action ? (

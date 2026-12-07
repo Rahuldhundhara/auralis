@@ -23,6 +23,7 @@ export interface AndroidNativeBridge {
   openFile(path: string): void;
   showInFolder(path: string): void;
   showMessage(message: string): void;
+  scheduleDailyNotification(title: string, message: string): void;
   closeApp(): void;
   relaunch(): void;
   login(): void;

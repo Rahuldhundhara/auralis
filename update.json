@@ -1,7 +1,7 @@
 {
-  "versionCode": 10005,
-  "versionName": "1.0.5",
-  "apkUrl": "https://github.com/Rahuldhundhara/auralis/releases/download/v1.0.5-android/Auralis-1.0.5-android.apk",
-  "sha256": "3430523A2CFD1D4C7ED7F903928420EC75EA7FE6DAFCE54EAB9EA26727135928",
-  "notes": "Auralis 1.0.5: playlists stay put, Made for you follows your taste and keeps shuffling, import from Spotify/YouTube Music/JioSaavn, updater dialog fixed, Appearance opens directly, Settings has a new Update section, and YouTube login removed from Account."
+  "versionCode": 10006,
+  "versionName": "1.0.6",
+  "apkUrl": "https://github.com/Rahuldhundhara/auralis/releases/download/v1.0.6-android/Auralis-1.0.6-android.apk",
+  "sha256": "A17E397B9A8F0B2CC11A7F201DB22A4A8AB0A735BE119284E65AE5E2ECA584B0",
+  "notes": "Auralis 1.0.6: crackling fixed again (lighter aurora, audio parameter writes guarded), gradient taglines on Home, aurora lights while playing, new Auralis-logo buffering spinner, smooth page transitions, daily music nudge, playlist stability, taste-driven Made for you, three-source playlist import, Update settings section, and YouTube login removed from Account."
 }

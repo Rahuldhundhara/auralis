@@ -949,14 +949,27 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       useAppStore.subscribe((state, previous) => {
         if (state.settings !== previous.settings) {
           const current = state.settings;
-          if (audio) {
+          // Avoid redundant audio parameter writes while a song is playing —
+          // touching .volume/.playbackRate on an active element is a classic
+          // source of tiny clicks and crackle on Android WebView.
+          if (
+            audio &&
+            (current.volume !== previous.settings.volume || current.muted !== previous.settings.muted)
+          ) {
             audio.volume = current.muted ? 0 : current.volume;
             audio.muted = current.muted;
+          }
+          if (audio && current.playbackRate !== previous.settings.playbackRate) {
             audio.playbackRate = current.playbackRate || 1;
           }
           set({ volume: current.volume, muted: current.muted, rate: current.playbackRate || 1 });
-          buildGraph();
-          applyDsp(current);
+          const dspChanged =
+            current.eq !== previous.settings.eq ||
+            current.normalize !== previous.settings.normalize;
+          if (dspChanged) {
+            buildGraph();
+            applyDsp(current);
+          }
           if (state.settings.discord.enabled !== previous.settings.discord.enabled) notifyDiscord();
         }
         if (state.library.liked !== previous.library.liked) syncNativeMediaState(true);

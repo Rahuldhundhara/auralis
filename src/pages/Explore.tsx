@@ -1,4 +1,4 @@
-import { BarChart3, Compass, Disc3, Flame, Smile, Sparkles } from 'lucide-react';
+import { BarChart3, Compass, Disc3, Flame, Smile } from 'lucide-react';
 import type { NavEndpoint } from '@shared/types';
 import { useNavStore } from '../stores/nav';
 import { useAsync } from '../lib/useAsync';
@@ -55,7 +55,7 @@ export function ExplorePage({ tab: initialTab }: { tab?: ExploreTab }) {
       <header className="page-hero compact-hero">
         <div>
           <span className="eyebrow">
-            {tab === 'charts' ? <Flame size={14} /> : <Sparkles size={14} />} Discover
+            {tab === 'charts' ? <Flame size={14} /> : <Compass size={14} />} Discover
           </span>
           <h1>{meta.title}</h1>
           <p>{meta.subtitle}</p>

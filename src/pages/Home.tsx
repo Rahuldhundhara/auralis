@@ -1,17 +1,47 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { ChevronLeft, ChevronRight, Loader2, Play, Radio, Sparkles } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Loader2, Play, Radio } from 'lucide-react';
 import type { Card, Shelf as ShelfType } from '@shared/types';
 import { useAppStore } from '../stores/app';
 import { useNavStore } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
 import { toast } from '../stores/ui';
-import { greeting, shuffleArray } from '../lib/format';
+import { shuffleArray } from '../lib/format';
 import { isAndroidShell } from '../lib/platform';
 import { useAsync } from '../lib/useAsync';
 import { tracksFromPage } from '../lib/actions';
 import { currentTasteProfile, personalizedShelves } from '../lib/recommendations';
 import { Artwork, Button, ErrorPanel, IconButton, PageSkeleton } from '../components/primitives';
 import { Shelf } from '../components/MediaCard';
+
+const HERO_TAGLINES = [
+  'Your sound. Your story.',
+  'Press play, feel everything.',
+  'Find your frequency.',
+  'Every mood has a soundtrack.',
+  'Music that moves with you.',
+  'Turn the moment up.',
+];
+
+const TAGLINE_KEY = 'auralis.heroTaglineIndex';
+
+/** Advance once per app launch so every restart shows a different line. */
+function nextTaglineIndex(): number {
+  let current = 0;
+  try {
+    current = Number(localStorage.getItem(TAGLINE_KEY)) || 0;
+  } catch {
+    current = 0;
+  }
+  const next = (current + 1) % HERO_TAGLINES.length;
+  try {
+    localStorage.setItem(TAGLINE_KEY, String(next));
+  } catch {
+    // Storage disabled: the line still changes within this session.
+  }
+  return next;
+}
+
+const TAGLINE_INDEX = nextTaglineIndex();
 
 function QuickAccess() {
   const recent = useAppStore((state) => state.library.recent).slice(0, 20);
@@ -81,7 +111,7 @@ function QuickAccess() {
         <div className="quick-rail" ref={railRef}>
           <button type="button" className="quick-card quick-mix-card" onClick={createMix}>
             <span className="quick-mix-art">
-              <Sparkles size={22} />
+              <Radio size={22} />
             </span>
             <span className="quick-text">
               <span className="quick-title">Create a Mix</span>
@@ -319,6 +349,11 @@ function RecommendedArtistStations({ shelves }: { shelves: ShelfType[] }) {
 }
 
 export function HomePage() {
+  useEffect(() => {
+    // One hue per launch, matched to the tagline chosen at startup.
+    window.dispatchEvent(new CustomEvent('auralis-aurora-shift', { detail: { index: TAGLINE_INDEX } }));
+  }, []);
+
   const { data, loading, error, reload } = useAsync(() => window.auralis.yt.home(), []);
   const [extraShelves, setExtraShelves] = useState<ShelfType[]>([]);
   const [continuation, setContinuation] = useState<string | undefined>();
@@ -443,11 +478,7 @@ export function HomePage() {
       <HomeLogoBackground pageRef={pageRef} />
       <section className="home-hero">
         <div className="home-hero-copy">
-          <span className="eyebrow">
-            <Sparkles size={14} /> Made for {new Date().toLocaleDateString(undefined, { weekday: 'long' })}
-          </span>
-          <h1>{greeting()}</h1>
-          <p>Your music, your mood. Pick up where you left off or let Auralis find something new.</p>
+          <h1 className="home-tagline">{HERO_TAGLINES[TAGLINE_INDEX]}</h1>
           <div className="home-hero-actions">
             <Button variant="primary" icon={<Play size={17} fill="currentColor" />} onClick={shuffleLibrary}>
               Shuffle my library

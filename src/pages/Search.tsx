@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AudioLines, Clock3, Loader2, Mic, Play, Search, Sparkles, X } from 'lucide-react';
+import { AudioLines, Clock3, Loader2, Mic, Play, Search, X } from 'lucide-react';
 import type { Card, SearchResults, Shelf as ShelfType } from '@shared/types';
 import { useAppStore } from '../stores/app';
 import { useNavStore } from '../stores/nav';
@@ -75,7 +75,7 @@ function SearchLanding() {
     <div className="search-landing">
       <div className="search-landing-hero">
         <span className="eyebrow">
-          <Sparkles size={14} /> Search Auralis
+          Search Auralis
         </span>
         <h1>What do you want to hear?</h1>
         <p>Songs, albums, artists, playlists and podcasts from YouTube Music.</p>

@@ -4,6 +4,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type CSSProperties,
   type ErrorInfo,
   type ReactNode,
 } from 'react';
@@ -27,7 +28,7 @@ import { AuthLanding } from './components/AuthLanding';
 import { WelcomeOverlay } from './components/WelcomeOverlay';
 import { useAuthStore } from './stores/auth';
 import { startCloudSync, stopCloudSync } from './lib/sync';
-import { clearRecommendationCache } from './lib/recommendations';
+import { clearRecommendationCache, currentTasteProfile } from './lib/recommendations';
 import { useUpdateStore } from './stores/update';
 import { AppUpdateDialog } from './components/Dialogs';
 import { DialogHost } from './components/Dialogs';
@@ -185,6 +186,9 @@ export default function App() {
   const key = routeKey(route);
   const authStatus = useAuthStore((state) => state.status);
   const syncReady = useAuthStore((state) => state.syncReady);
+  const playing = usePlayerStore((state) => state.playing);
+  const buffering = usePlayerStore((state) => state.buffering || state.loading);
+  const [auroraShift, setAuroraShift] = useState(0);
   const [authScreen, setAuthScreen] = useState<'landing' | 'login' | 'signup' | 'forgot'>('landing');
   // Taste selection is optional now: never block the app (or a Settings tap)
   // behind the language/artist setup screen.
@@ -204,6 +208,24 @@ export default function App() {
     void useUpdateStore.getState().check();
     const timer = window.setInterval(() => void useUpdateStore.getState().check(), 6 * 60 * 60 * 1000);
     return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!isAndroidShell) return;
+    const artist = currentTasteProfile().artists[0]?.name || 'Arijit Singh';
+    void window.auralis.app.scheduleDailyNotification(
+      'Auralis',
+      `Uski yaad aa rahi hai? Aao milke yaad karein ${artist} ke gaano ke saath.`,
+    );
+  }, []);
+
+  useEffect(() => {
+    const onShift = (event: Event) => {
+      const detail = (event as CustomEvent<{ index?: number }>).detail;
+      if (typeof detail?.index === 'number') setAuroraShift(detail.index);
+    };
+    window.addEventListener('auralis-aurora-shift', onShift);
+    return () => window.removeEventListener('auralis-aurora-shift', onShift);
   }, []);
 
   useEffect(() => {
@@ -374,6 +396,17 @@ export default function App() {
 
   return (
     <div className="app-shell">
+      {playing ? (
+        <div
+          className={`aurora-lights ${buffering ? 'is-buffering' : ''}`}
+          aria-hidden="true"
+          style={{ '--aurora-hue': `${auroraShift * 64}deg` } as CSSProperties}
+        >
+          <span className="aurora-orb aurora-orb-a" />
+          <span className="aurora-orb aurora-orb-b" />
+          <span className="aurora-orb aurora-orb-c" />
+        </div>
+      ) : null}
       <TitleBar />
       {ready ? (
         <div className="app-body">

@@ -3,7 +3,6 @@ import {
   ChevronUp,
   Heart,
   ListMusic,
-  Loader2,
   MicVocal,
   MoreHorizontal,
   Pause,
@@ -27,6 +26,7 @@ import { artistsLine, formatDuration } from '../lib/format';
 import { isAndroidShell } from '../lib/platform';
 import { showTrackMenu, toggleLikeTrack } from '../lib/actions';
 import { Artwork, IconButton, Range } from './primitives';
+import { AuralisSpinner } from './AuralisSpinner';
 
 export function SeekBar({ compact = false }: { compact?: boolean }) {
   const position = usePlayerStore((state) => state.position);
@@ -85,7 +85,7 @@ export function TransportControls({ size = 'md' }: { size?: 'md' | 'lg' }) {
         onClick={() => usePlayerStore.getState().toggle()}
       >
         {loading || buffering ? (
-          <Loader2 size={big ? 30 : 22} className="spin" />
+          <AuralisSpinner size={big ? 38 : 28} />
         ) : playing ? (
           <Pause size={big ? 30 : 22} fill="currentColor" />
         ) : (
@@ -371,7 +371,7 @@ function MobilePlayerControls() {
         onClick={() => usePlayerStore.getState().toggle()}
       >
         {loading || buffering ? (
-          <Loader2 size={20} className="spin" />
+          <AuralisSpinner size={26} />
         ) : playing ? (
           <Pause size={20} fill="currentColor" />
         ) : (
