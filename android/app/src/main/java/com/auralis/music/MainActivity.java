@@ -797,17 +797,42 @@ public class MainActivity extends AppCompatActivity {
         }
 
         @android.webkit.JavascriptInterface
+        public boolean canInstallUnknownApps() {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true;
+            try {
+                return getPackageManager().canRequestPackageInstalls();
+            } catch (Throwable error) {
+                Log.w(TAG, "canRequestPackageInstalls failed", error);
+                return false;
+            }
+        }
+
+        @android.webkit.JavascriptInterface
+        public void openInstallSettings() {
+            runOnUiThread(() -> {
+                try {
+                    Intent settingsIntent = new Intent(
+                            android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:" + getPackageName()));
+                    settingsIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(settingsIntent);
+                } catch (Throwable error) {
+                    Log.w(TAG, "could not open install settings", error);
+                }
+            });
+        }
+
+        @android.webkit.JavascriptInterface
         public void installUpdate(String path) {
             runOnUiThread(() -> {
                 try {
                     File file = new File(path);
-                    if (!file.isFile()) return;
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
-                            && !getPackageManager().canRequestPackageInstalls()) {
-                        Intent settingsIntent = new Intent(
-                                android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                Uri.parse("package:" + getPackageName()));
-                        startActivity(settingsIntent);
+                    if (!file.isFile()) {
+                        Toast.makeText(MainActivity.this, "Update file is missing. Please download it again.", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    if (!canInstallUnknownApps()) {
+                        openInstallSettings();
                         return;
                     }
                     Uri uri = androidx.core.content.FileProvider.getUriForFile(
@@ -816,9 +841,19 @@ public class MainActivity extends AppCompatActivity {
                     install.setDataAndType(uri, "application/vnd.android.package-archive");
                     install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                     install.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    startActivity(install);
+                    try {
+                        startActivity(install);
+                    } catch (Throwable firstError) {
+                        // Some OEM skins only answer the dedicated install action.
+                        Intent fallback = new Intent(Intent.ACTION_INSTALL_PACKAGE);
+                        fallback.setDataAndType(uri, "application/vnd.android.package-archive");
+                        fallback.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(fallback);
+                    }
                 } catch (Throwable error) {
                     Log.w(TAG, "update install failed", error);
+                    Toast.makeText(MainActivity.this, "Could not open the installer: " + error.getMessage(), Toast.LENGTH_LONG).show();
                 }
             });
         }

@@ -18,6 +18,8 @@ export interface AndroidNativeBridge {
   googleSignIn(): void;
   appVersionCode(): number;
   installUpdate(path: string): void;
+  canInstallUnknownApps?(): boolean;
+  openInstallSettings?(): void;
   appInfo(): string;
   openExternalUrl(url: string): void;
   openFile(path: string): void;

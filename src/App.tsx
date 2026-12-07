@@ -207,7 +207,14 @@ export default function App() {
   useEffect(() => {
     void useUpdateStore.getState().check();
     const timer = window.setInterval(() => void useUpdateStore.getState().check(), 6 * 60 * 60 * 1000);
-    return () => window.clearInterval(timer);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') useUpdateStore.getState().resumePendingInstall();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, []);
 
   useEffect(() => {

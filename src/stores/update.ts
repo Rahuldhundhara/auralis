@@ -27,9 +27,11 @@ interface UpdateState {
   open: () => void;
   dismiss: () => void;
   install: () => Promise<void>;
+  resumePendingInstall: () => void;
 }
 
 let lastCheck = 0;
+const PENDING_INSTALL_KEY = 'auralis.update.pendingInstall';
 
 function keyFor(versionCode: number): string {
   return `auralis.update.firstSeen.${versionCode}`;
@@ -74,6 +76,7 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
         seen = Date.now();
         remember(info.versionCode);
         set({ available: info, prompt: 'optional' });
+        get().resumePendingInstall();
         return;
       }
       set({
@@ -81,6 +84,9 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
         // After a full day of postponing, the dialog can no longer be closed.
         prompt: Date.now() - seen >= ONE_DAY ? 'mandatory' : get().prompt,
       });
+      // If the user granted install permission in Settings and came back,
+      // finish the download automatically instead of asking again.
+      get().resumePendingInstall();
     } catch {
       // Offline or GitHub unreachable: silently skip, try again later.
     }
@@ -104,18 +110,50 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
         sha256: info.sha256,
       });
       set({ progress: 'Opening installer…' });
-      nativeBridge()?.installUpdate(result.path);
+      if (nativeBridge()?.canInstallUnknownApps?.() === false) {
+        // Keep the prompt and the first-seen timestamp: the user will return
+        // from the settings screen and the install must resume automatically.
+        try {
+          window.localStorage.setItem(PENDING_INSTALL_KEY, result.path);
+        } catch {
+          // ignore
+        }
+        nativeBridge()?.openInstallSettings?.();
+        toast('Allow “Install unknown apps” for Auralis, then come back to finish the update.', 'info');
+        return;
+      }
       try {
-        window.localStorage.removeItem(keyFor(info.versionCode));
+        window.localStorage.setItem(PENDING_INSTALL_KEY, result.path);
       } catch {
         // ignore
       }
-      set({ prompt: null });
-      toast(`Auralis ${info.versionName} downloaded. Confirm the install.`, 'success');
+      get().resumePendingInstall();
     } catch (error: any) {
       toast(`Update failed: ${error?.message || error}`, 'error');
     } finally {
       set({ busy: false, progress: '' });
     }
+  },
+
+  resumePendingInstall: () => {
+    const info = get().available;
+    if (!info || get().busy) return;
+    let path: string | null = null;
+    try {
+      path = window.localStorage.getItem(PENDING_INSTALL_KEY);
+    } catch {
+      path = null;
+    }
+    if (!path) return;
+    if (nativeBridge()?.canInstallUnknownApps?.() === false) return;
+    nativeBridge()?.installUpdate(path);
+    try {
+      window.localStorage.removeItem(PENDING_INSTALL_KEY);
+      window.localStorage.removeItem(keyFor(info.versionCode));
+    } catch {
+      // ignore
+    }
+    set({ prompt: null });
+    toast(`Auralis ${info.versionName} is installing. Confirm the install on the next screen.`, 'success');
   },
 }));
