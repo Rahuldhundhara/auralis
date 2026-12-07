@@ -31,7 +31,10 @@ installed 1.0.4/1.0.5/1.0.6 user is offered this build by the in-app updater.
   redundant audio parameter writes, DSP graph only rebuilt when EQ changes.
 - Gradient tagline per app launch, aurora lights while playing, compact CSS
   Auralis-logo buffering spinner, smooth page transitions.
-- Daily local music nudge notification.
+- Daily notification is no longer a fixed line: a rotating pool of cheesy
+  Hinglish lines (with the listener's favourite artist), plus trending and
+  newly released songs fetched from YouTube Music charts/new releases. The
+  receiver picks a different message every day without immediate repeats.
 - Playlist stability, taste-driven Made for you, three-source playlist import,
   optional taste setup, Update settings section, YouTube login removed.
 
@@ -39,6 +42,6 @@ installed 1.0.4/1.0.5/1.0.6 user is offered this build by the in-app updater.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `Auralis-1.0.7-android.apk` | 105979052 | `7DA5223EA3BE7A64BEEE395F53536E51257FF61D6434A35FEF8293E56677CB48` |
-| `Auralis-1.0.7-android.aab` | 105474615 | `19A8F0FBEA1FA940FEC35FBEEEE152AE74323AD6B85BEAC9BDF2813CB5BE5AE8` |
+| `Auralis-1.0.7-android.apk` | 105980296 | `70D515BBF6CB9A8ECDD03C9F69A5F4F7A1DF829E1C3F81D908405B17E343E897` |
+| `Auralis-1.0.7-android.aab` | 105475866 | `1F967C08094701A579C071E4F752CEB5F4DA298A8787BC79FC0AC2DE8C857846` |
 

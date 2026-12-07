@@ -28,7 +28,8 @@ import { AuthLanding } from './components/AuthLanding';
 import { WelcomeOverlay } from './components/WelcomeOverlay';
 import { useAuthStore } from './stores/auth';
 import { startCloudSync, stopCloudSync } from './lib/sync';
-import { clearRecommendationCache, currentTasteProfile } from './lib/recommendations';
+import { clearRecommendationCache } from './lib/recommendations';
+import { buildDailyMessages } from './lib/dailyNudge';
 import { useUpdateStore } from './stores/update';
 import { AppUpdateDialog } from './components/Dialogs';
 import { DialogHost } from './components/Dialogs';
@@ -219,11 +220,15 @@ export default function App() {
 
   useEffect(() => {
     if (!isAndroidShell) return;
-    const artist = currentTasteProfile().artists[0]?.name || 'Arijit Singh';
-    void window.auralis.app.scheduleDailyNotification(
-      'Auralis',
-      `Uski yaad aa rahi hai? Aao milke yaad karein ${artist} ke gaano ke saath.`,
-    );
+    let cancelled = false;
+    void (async () => {
+      const messages = await buildDailyMessages().catch(() => []);
+      if (cancelled || !messages.length) return;
+      await window.auralis.app.scheduleDailyNotification('Auralis', messages.join('|'));
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {

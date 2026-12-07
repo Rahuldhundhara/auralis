@@ -905,7 +905,7 @@ public class MainActivity extends AppCompatActivity {
                 try {
                     Intent intent = new Intent(MainActivity.this, DailyNotificationReceiver.class);
                     intent.putExtra("title", title);
-                    intent.putExtra("message", message);
+                    intent.putExtra("messages", message);
                     int flags = PendingIntent.FLAG_UPDATE_CURRENT;
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
                     PendingIntent pending = PendingIntent.getBroadcast(MainActivity.this, 7701, intent, flags);
