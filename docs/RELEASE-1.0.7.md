@@ -27,6 +27,10 @@ installed 1.0.4/1.0.5/1.0.6 user is offered this build by the in-app updater.
 
 ## Follow-up fixes (same 1.0.7 build)
 
+- Track rows are cleaner: the inline download icon and remove (×) button were
+  removed. Every row now shows only duration, like (heart) and the "⋯" menu;
+  Download and Remove-from-playlist live inside that menu.
+
 - **Song starts are fast again:** the blocking second-Audio-element URL
   validation was removed from the fast path; the next-track warm no longer
   races the current tap; warms/prefetches are fast-only (no yt-dlp spawn);
@@ -69,6 +73,6 @@ installed 1.0.4/1.0.5/1.0.6 user is offered this build by the in-app updater.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `Auralis-1.0.7-android.apk` | 105981044 | `C695AAE8E333D3F173F21835968913E65293DE976F62FA0EC281057D9C2B7640` |
-| `Auralis-1.0.7-android.aab` | 105476614 | `D9FC9B7EAF7E7D4BBC0B5FCC20D2DFD54753A543E5247AF123A7BB2670E68829` |
+| `Auralis-1.0.7-android.apk` | 105980984 | `5B2FF01924AE3DFB701F83ACB7DB206F3917F8A1D45513432AAABAC4E59405B3` |
+| `Auralis-1.0.7-android.aab` | 105476562 | `85F145A85703856BF373503DC6245524E69D9FBE89937656CDBB8BEFF5E09DCC` |
 

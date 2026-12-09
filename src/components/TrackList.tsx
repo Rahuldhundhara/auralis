@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { MoreHorizontal, Play, Video, X } from 'lucide-react';
+import { MoreHorizontal, Play, Video } from 'lucide-react';
 import type { Track } from '@shared/types';
 import {
   openAlbum,
@@ -8,7 +8,6 @@ import {
 } from '../lib/actions';
 import { useAppStore } from '../stores/app';
 import { usePlayerStore } from '../stores/player';
-import { DownloadButton } from './DownloadButton';
 import { Artwork, ExplicitBadge, IconButton } from './primitives';
 import { formatDuration } from '../lib/format';
 
@@ -34,7 +33,6 @@ export function TrackList({
   compact = false,
   emptyText = 'No songs here yet.',
   radioOnPlay = false,
-  onRemove,
 }: TrackListProps) {
   const current = usePlayerStore((state) => state.current);
   const playing = usePlayerStore((state) => state.playing);
@@ -105,7 +103,6 @@ export function TrackList({
                     <Video size={12} />
                   </span>
                 ) : null}
-                <DownloadButton track={track} size="xs" className="track-download" />
               </div>
               <div className="track-artists">
                 {track.artists?.length ? (
@@ -165,19 +162,6 @@ export function TrackList({
               >
                 <MoreHorizontal size={17} />
               </IconButton>
-              {onRemove ? (
-                <IconButton
-                  label="Remove from playlist"
-                  size="xs"
-                  className="track-remove"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onRemove(track, index);
-                  }}
-                >
-                  <X size={14} />
-                </IconButton>
-              ) : null}
             </div>
           </div>
         );
