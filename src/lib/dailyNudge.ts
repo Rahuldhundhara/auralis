@@ -65,7 +65,12 @@ async function fetchSongCandidates(): Promise<NudgeSong[]> {
     songs.push({ title: t, artist: a || 'Auralis picks' });
   };
 
-  const charts = await window.auralis.yt.charts().catch(() => undefined);
+  const [chartsResult, freshResult] = await Promise.allSettled([
+    window.auralis.yt.charts(),
+    window.auralis.yt.newReleases(),
+  ]);
+  const charts = chartsResult.status === 'fulfilled' ? chartsResult.value : undefined;
+  const fresh = freshResult.status === 'fulfilled' ? freshResult.value : undefined;
   if (charts) {
     const chartTracks = tracksFromPage(charts).filter(
       (track) => track.id && track.type === 'song' && (track.duration || 0) > 30,
@@ -74,7 +79,6 @@ async function fetchSongCandidates(): Promise<NudgeSong[]> {
       add(track.title, (track.artists || []).map((a) => a.name).join(', '));
     }
   }
-  const fresh = await window.auralis.yt.newReleases().catch(() => undefined);
   if (fresh) {
     for (const shelf of fresh.shelves || []) {
       for (const item of shelf.items || []) {
@@ -112,9 +116,11 @@ export async function buildDailyMessages(): Promise<string[]> {
   const lines = CHEESY_LINES.map((line) => line.replaceAll('{artist}', artist));
 
   let songs = readSongCache();
-  if (!songs?.length) {
+  if (songs === undefined) {
     songs = (await withTimeout(fetchSongCandidates(), 8000)) || [];
-    if (songs.length) writeSongCache(songs);
+    // Cache even an empty result (negative cache) so a failed fetch retries
+    // daily instead of on every launch and competing with playback.
+    writeSongCache(songs);
   }
 
   const songLines = songs.slice(0, 12).map((song, index) =>

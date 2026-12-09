@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { ChevronLeft, ChevronRight, Loader2, Play, Radio } from 'lucide-react';
+import { Loader2, Play, Radio } from 'lucide-react';
 import type { Card, Shelf as ShelfType } from '@shared/types';
 import { useAppStore } from '../stores/app';
 import { useNavStore } from '../stores/nav';
@@ -48,26 +48,6 @@ function QuickAccess() {
   const liked = useAppStore((state) => state.library.liked);
   const navigate = useNavStore((state) => state.navigate);
   const railRef = useRef<HTMLDivElement>(null);
-  const [edges, setEdges] = useState({ left: false, right: false });
-
-  const updateEdges = useCallback(() => {
-    const rail = railRef.current;
-    if (!rail) return;
-    const max = rail.scrollWidth - rail.clientWidth;
-    setEdges({ left: rail.scrollLeft > 4, right: rail.scrollLeft < max - 4 });
-  }, []);
-
-  useEffect(() => {
-    updateEdges();
-    const rail = railRef.current;
-    if (!rail) return;
-    rail.addEventListener('scroll', updateEdges, { passive: true });
-    window.addEventListener('resize', updateEdges);
-    return () => {
-      rail.removeEventListener('scroll', updateEdges);
-      window.removeEventListener('resize', updateEdges);
-    };
-  }, [updateEdges, recent.length]);
 
   if (!recent.length) return null;
 
@@ -88,10 +68,6 @@ function QuickAccess() {
     toast(`Your mix is ready — ${mix.length} ${mix.length === 1 ? 'song' : 'songs'}.`, 'success');
   };
 
-  const scrollRail = (direction: -1 | 1) => {
-    railRef.current?.scrollBy({ left: direction * Math.max(260, railRef.current.clientWidth * 0.8), behavior: 'smooth' });
-  };
-
   return (
     <section className="quick-access">
       <div className="section-heading">
@@ -103,11 +79,6 @@ function QuickAccess() {
         </div>
       </div>
       <div className="quick-rail-wrap">
-        {edges.left ? (
-          <button type="button" className="rail-arrow is-left" aria-label="Scroll back" onClick={() => scrollRail(-1)}>
-            <ChevronLeft size={17} />
-          </button>
-        ) : null}
         <div className="quick-rail" ref={railRef}>
           <button type="button" className="quick-card quick-mix-card" onClick={createMix}>
             <span className="quick-mix-art">
@@ -136,11 +107,6 @@ function QuickAccess() {
             </button>
           ))}
         </div>
-        {edges.right ? (
-          <button type="button" className="rail-arrow is-right" aria-label="Scroll forward" onClick={() => scrollRail(1)}>
-            <ChevronRight size={17} />
-          </button>
-        ) : null}
       </div>
     </section>
   );

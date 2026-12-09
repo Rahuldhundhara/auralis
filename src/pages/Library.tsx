@@ -180,8 +180,14 @@ function YouTubeLibrary() {
             failed += 1;
           }
         }
-        await refreshLibrary();
-        setImporting(false);
+        try {
+          await refreshLibrary();
+        } catch {
+          // Import results above are already saved; a refresh hiccup must not
+          // leave the button stuck in its importing state.
+        } finally {
+          setImporting(false);
+        }
         if (imported) {
           toast(
             `Imported ${imported} ${imported === 1 ? 'playlist' : 'playlists'} with ${copied} songs.`,

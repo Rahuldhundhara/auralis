@@ -5,8 +5,8 @@ import { ensureDownloadsDir, libraryStore, newId, sessionStore, settingsStore } 
 const CACHE_TTL_MS = 90 * 60_000;
 const PERSISTED_CACHE_KEY = 'auralis.streams.v1';
 const PERSISTED_CACHE_LIMIT = 18;
-const FAST_RESOLVE_TIMEOUT_MS = 1800;
-const FAST_FALLBACK_DELAY_MS = 180;
+const FAST_RESOLVE_TIMEOUT_MS = 4000;
+const FAST_FALLBACK_DELAY_MS = 1500;
 const FAST_FAILURE_COOLDOWN_MS = 10 * 60_000;
 
 interface CachedStream {
@@ -75,31 +75,6 @@ function restoreStreamCache() {
 }
 
 restoreStreamCache();
-
-/**
- * Some player responses carry a URL that the media element cannot actually
- * decode (for example a stale signature timestamp). Validate it through the
- * same /media proxy the player uses before committing it as the fast path.
- */
-function validateStreamUrl(url: string, timeoutMs = 1100): Promise<boolean> {
-  return new Promise((resolve) => {
-    const element = new Audio();
-    element.preload = 'metadata';
-    let settled = false;
-    const done = (value: boolean) => {
-      if (settled) return;
-      settled = true;
-      window.clearTimeout(timer);
-      element.removeAttribute('src');
-      element.load();
-      resolve(value);
-    };
-    const timer = window.setTimeout(() => done(true), timeoutMs);
-    element.addEventListener('loadedmetadata', () => done(true), { once: true });
-    element.addEventListener('error', () => done(false), { once: true });
-    element.src = url;
-  });
-}
 
 function preferredAudioBitrate(quality: string): number {
   // Matches the Windows app's quality caps (kbps); auto/best are uncapped.
@@ -176,7 +151,12 @@ export class StreamService {
     return this.resolveStream(track, true, true);
   }
 
-  private async resolveStream(track: Track, video: boolean, cancelSlow = true): Promise<StreamInfo> {
+  private async resolveStream(
+    track: Track,
+    video: boolean,
+    cancelSlow = true,
+    fastOnly = false,
+  ): Promise<StreamInfo> {
     if (track.localPath) {
       return {
         url: localMediaUrl(track.localPath),
@@ -199,7 +179,7 @@ export class StreamService {
     const pending = pendingStreams.get(key);
     if (pending) return pending;
 
-    const task = this.resolveFresh(track, quality, video, cancelSlow);
+    const task = this.resolveFresh(track, quality, video, cancelSlow, fastOnly);
     pendingStreams.set(key, task);
     void task
       .finally(() => {
@@ -220,6 +200,7 @@ export class StreamService {
     quality: string,
     video: boolean,
     cancelSlow = true,
+    fastOnly = false,
   ): Promise<StreamInfo> {
     const key = `${track.id}:${quality}${video ? ':video' : ''}`;
     const blockedUntil = fastResolveBlockedUntil.get(track.id) || 0;
@@ -240,10 +221,13 @@ export class StreamService {
     let slowStarted = false;
     let settled = false;
     let fastDone = !tryFast;
-    let slowDone = false;
+    let slowDone = fastOnly;
     let fastError: any;
     let slowError: any;
-    const MAX_FAST_ATTEMPTS = 2;
+    // One attempt inside a budget that matches the native sequential profile
+    // cost. The old 2 x 1800ms pattern duplicated native work (the timed-out
+    // request keeps running server-side) and guaranteed contention.
+    const MAX_FAST_ATTEMPTS = 1;
 
     return new Promise<StreamInfo>((resolve, reject) => {
       const finish = (info: StreamInfo) => {
@@ -334,9 +318,10 @@ export class StreamService {
               expiresAt: Date.now() + CACHE_TTL_MS,
               video,
             };
-            if (!(await validateStreamUrl(info.url))) {
-              throw new Error('Direct URL was rejected by the media element.');
-            }
+            // The native resolver already probes the URL before returning it.
+            // A second blocking validation fetch on a throwaway Audio element
+            // added up to ~1s to every cold start; a genuinely dead URL is
+            // caught by the player element's error handler and retried there.
             finish(info);
           })
           .catch(fastFail);
@@ -350,9 +335,13 @@ export class StreamService {
           (error) => slowFail(error),
         );
       };
-      // Give the direct request a short head start without making a failed
-      // fast path add its full timeout to the yt-dlp wait.
-      slowTimer = window.setTimeout(startSlow, tryFast ? FAST_FALLBACK_DELAY_MS : 0);
+      // Warms/prefetches are fast-only: spawning a yt-dlp process for a song
+      // the user may never tap competed with the song actually starting.
+      // For real plays, give the direct request a proper head start; yt-dlp
+      // still joins at 1.5s so a failed fast path stays recoverable.
+      if (!fastOnly) {
+        slowTimer = window.setTimeout(startSlow, tryFast ? FAST_FALLBACK_DELAY_MS : 0);
+      }
     });
   }
 
@@ -398,14 +387,14 @@ export class StreamService {
   }
 
   async resolveForWarm(track: Track): Promise<StreamInfo> {
-    return this.resolveStream(track, false, false);
+    return this.resolveStream(track, false, false, true);
   }
 
   async prefetch(track: Track): Promise<void> {
     try {
       // Prefetches must not cancel other workers: they often run alongside the
-      // song that is currently starting.
-      await this.resolveStream(track, false, false);
+      // song that is currently starting. Fast-only, for the same reason.
+      await this.resolveStream(track, false, false, true);
     } catch {
       // Prefetch failures are silent; playback will surface a real error.
     }

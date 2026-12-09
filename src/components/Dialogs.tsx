@@ -204,37 +204,56 @@ function EditProfileDialog({ onClose }: { onClose: () => void }) {
       setPhotoDraft({ src: String(reader.result), rotation: 0, zoom: 1 });
       setPhotoError('');
     };
+    reader.onerror = () => setPhotoError('Could not read that photo. Try another image.');
     reader.readAsDataURL(file);
   };
 
-  const applyCrop = () => {
-    if (!photoDraft) return;
-    const image = new Image();
-    image.onload = () => {
-      const canvas = document.createElement('canvas');
-      canvas.width = 256;
-      canvas.height = 256;
-      const context = canvas.getContext('2d');
-      if (!context) return;
-      context.fillStyle = '#000';
-      context.fillRect(0, 0, 256, 256);
-      context.save();
-      context.translate(128, 128);
-      context.rotate((photoDraft.rotation * Math.PI) / 180);
-      context.scale(photoDraft.zoom, photoDraft.zoom);
-      context.drawImage(image, -image.width / 2, -image.height / 2);
-      context.restore();
-      setPhotoUrl(canvas.toDataURL('image/jpeg', 0.8));
-      setPhotoDraft(null);
-    };
-    image.src = photoDraft.src;
-  };
+  const applyCrop = (): Promise<string | null> =>
+    new Promise((resolve) => {
+      if (!photoDraft) {
+        resolve(null);
+        return;
+      }
+      const image = new Image();
+      image.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 256;
+        canvas.height = 256;
+        const context = canvas.getContext('2d');
+        if (!context) {
+          resolve(null);
+          return;
+        }
+        context.fillStyle = '#000';
+        context.fillRect(0, 0, 256, 256);
+        context.save();
+        context.translate(128, 128);
+        context.rotate((photoDraft.rotation * Math.PI) / 180);
+        // Match the preview exactly: object-fit: cover fit, then the zoom.
+        // Drawing at natural size used to crop far tighter than the preview.
+        const coverScale = Math.max(256 / image.width, 256 / image.height) * photoDraft.zoom;
+        context.scale(coverScale, coverScale);
+        context.drawImage(image, -image.width / 2, -image.height / 2);
+        context.restore();
+        const url = canvas.toDataURL('image/jpeg', 0.8);
+        setPhotoUrl(url);
+        setPhotoDraft(null);
+        resolve(url);
+      };
+      image.onerror = () => {
+        setPhotoError('Could not read that photo. Try another image.');
+        resolve(null);
+      };
+      image.src = photoDraft.src;
+    });
 
   const submit = async () => {
     if (!name.trim() || busy) return;
     setBusy(true);
     try {
-      await updateProfile({ name: name.trim(), photoUrl, dateOfBirth, gender });
+      // Never silently discard an un-applied crop.
+      const cropped = photoDraft ? await applyCrop() : null;
+      await updateProfile({ name: name.trim(), photoUrl: cropped ?? photoUrl, dateOfBirth, gender });
       onClose();
     } catch (error: any) {
       toast(`Could not save profile: ${error?.message || error}`, 'error');
@@ -293,7 +312,7 @@ function EditProfileDialog({ onClose }: { onClose: () => void }) {
                 aria-label="Crop zoom"
                 onChange={(event) => setPhotoDraft({ ...photoDraft, zoom: Number(event.target.value) })}
               />
-              <button type="button" onClick={applyCrop}>Apply</button>
+              <button type="button" onClick={() => void applyCrop()}>Apply</button>
               <button type="button" onClick={() => setPhotoDraft(null)}>Cancel</button>
             </div>
             <p className="dialog-hint">Rotate and zoom to crop your square profile photo.</p>
@@ -497,6 +516,8 @@ function CookieDialog({ onClose }: { onClose: () => void }) {
               try {
                 await setCookies(value);
                 onClose();
+              } catch (error: any) {
+                toast(`Could not save cookies: ${error?.message || error}`, 'error');
               } finally {
                 setBusy(false);
               }
@@ -525,6 +546,8 @@ function CookieDialog({ onClose }: { onClose: () => void }) {
               try {
                 const next = await login();
                 if (next.hasCookies) onClose();
+              } catch (error: any) {
+                toast(`Sign-in failed: ${error?.message || error}`, 'error');
               } finally {
                 setBusy(false);
               }
@@ -633,8 +656,12 @@ function YouTubePlaylistDialog({ track, onClose }: { track: import('@shared/type
               variant="primary"
               icon={<LogIn size={16} />}
               onClick={async () => {
-                const next = await login();
-                if (next.hasCookies) onClose();
+                try {
+                  const next = await login();
+                  if (next.hasCookies) onClose();
+                } catch (error: any) {
+                  toast(`Sign-in failed: ${error?.message || error}`, 'error');
+                }
               }}
             >
               Sign in
@@ -746,6 +773,35 @@ function RecognitionDialog({ onClose }: { onClose: () => void }) {
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
     recorderRef.current = null;
+  };
+
+  /** Stop an in-progress recording without processing it (tab switch). */
+  const discardRecording = () => {
+    if (timerRef.current) window.clearInterval(timerRef.current);
+    timerRef.current = null;
+    const recorder = recorderRef.current;
+    if (recorder) {
+      recorder.onstop = null;
+      if (recorder.state === 'recording') {
+        try {
+          recorder.stop();
+        } catch {
+          // Already stopped.
+        }
+      }
+    }
+    recorderRef.current = null;
+    streamRef.current?.getTracks().forEach((track) => track.stop());
+    streamRef.current = null;
+    chunksRef.current = [];
+  };
+
+  const switchMode = (next: 'mic' | 'file' | 'current') => {
+    discardRecording();
+    setMode(next);
+    setStage('idle');
+    setError('');
+    setResult(null);
   };
 
   useEffect(() => () => cleanupRecording(), []);
@@ -891,13 +947,13 @@ function RecognitionDialog({ onClose }: { onClose: () => void }) {
     >
       <div className="recognition-dialog">
         <div className="recognition-tabs" role="tablist">
-          <button type="button" className={mode === 'mic' ? 'is-active' : ''} onClick={() => { setMode('mic'); setStage('idle'); }}>
+          <button type="button" className={mode === 'mic' ? 'is-active' : ''} onClick={() => switchMode('mic')}>
             <Mic size={16} /> Microphone
           </button>
-          <button type="button" className={mode === 'file' ? 'is-active' : ''} onClick={() => { setMode('file'); setStage('idle'); }}>
+          <button type="button" className={mode === 'file' ? 'is-active' : ''} onClick={() => switchMode('file')}>
             <FileAudio size={16} /> Audio file
           </button>
-          <button type="button" className={mode === 'current' ? 'is-active' : ''} onClick={() => { setMode('current'); setStage('idle'); }}>
+          <button type="button" className={mode === 'current' ? 'is-active' : ''} onClick={() => switchMode('current')}>
             <Music2 size={16} /> Now playing
           </button>
         </div>

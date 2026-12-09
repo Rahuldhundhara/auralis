@@ -2,6 +2,6 @@
   "versionCode": 10007,
   "versionName": "1.0.7",
   "apkUrl": "https://github.com/Rahuldhundhara/auralis/releases/download/v1.0.7-android/Auralis-1.0.7-android.apk",
-  "sha256": "70D515BBF6CB9A8ECDD03C9F69A5F4F7A1DF829E1C3F81D908405B17E343E897",
-  "notes": "Auralis 1.0.7: installer fix (REQUEST_INSTALL_PACKAGES, permission prompt and automatic resume), 1.0.6 crackling fix, aurora lights, new buffering spinner, smooth transitions, and rotating daily notifications with cheesy lines plus trending/new songs."
+  "sha256": "C695AAE8E333D3F173F21835968913E65293DE976F62FA0EC281057D9C2B7640",
+  "notes": "Auralis 1.0.7: faster song starts (no blocking validation, no duplicate resolves, deferred daily-nudge fetch), playlists no longer disappear after playing a song (cloud/native sync convergence, sign-in migration), profile photo now crops exactly as previewed, section scroll arrows removed, About tab reachable on Android, and assorted button fixes."
 }

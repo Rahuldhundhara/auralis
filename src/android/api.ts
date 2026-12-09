@@ -254,6 +254,9 @@ const api: AuralisApi = {
     clearSyncedData: async () => {
       await libraryService.clearSyncedData();
     },
+    replaceSyncedData: async (update) => {
+      libraryService.replaceSyncedData(update);
+    },
   },
 
   yt: {

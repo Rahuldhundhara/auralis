@@ -269,6 +269,23 @@ export const libraryService = {
     return downloads;
   },
 
+  /**
+   * Write cloud-synced fields through to the native store WITHOUT emitting a
+   * change. Keeps the native copy converged with Firestore so later native
+   * commits (recordEvent, addRecent, …) never clobber cloud playlists.
+   */
+  replaceSyncedData(update: Partial<LibraryData>): LibraryData {
+    const next: LibraryData = {
+      ...libraryStore.get(),
+      ...(update.liked ? { liked: update.liked } : {}),
+      ...(update.playlists ? { playlists: update.playlists } : {}),
+      ...(update.recent ? { recent: update.recent } : {}),
+      ...(update.events ? { events: update.events } : {}),
+    };
+    libraryStore.set(next);
+    return next;
+  },
+
   /** Wipe account-scoped data when a user logs out or another account signs in. */
   async clearSyncedData(): Promise<LibraryData> {
     const data = libraryStore.get();

@@ -38,10 +38,9 @@
   height: 54vmax;
   border-radius: 50%;
   opacity: 0.16;
-  /* hue-rotate stays on the small orbs: a full-screen filter was forcing the
-     compositor to redraw the whole page and starving the audio decoder. */
-  filter: hue-rotate(var(--aurora-hue, 0deg));
-  transition: filter 1.6s ease, opacity 1.2s ease;
+  /* No CSS filter on the orbs: even a per-orb hue-rotate forces extra
+     raster work at the exact moment audio starts. Drift/opacity only. */
+  transition: opacity 1.2s ease;
 }
 
 .aurora-lights.is-buffering .aurora-orb {

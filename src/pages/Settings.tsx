@@ -59,7 +59,10 @@ const TABS: Array<{ id: SettingsTab; label: string; icon: ReactNode }> = [
 ];
 
 // Android hides the desktop-only Integrations and About screens entirely.
-const HIDDEN_ANDROID_TABS: SettingsTab[] = ['integrations', 'about'];
+// Integrations stays desktop-only on Android; About (version info + yt-dlp
+// update) is fully implemented in the Android shell and must stay reachable —
+// the player directs users there when yt-dlp needs updating.
+const HIDDEN_ANDROID_TABS: SettingsTab[] = ['integrations'];
 const VISIBLE_TABS = isAndroidShell
   ? TABS.filter((entry) => !HIDDEN_ANDROID_TABS.includes(entry.id))
   : TABS;
@@ -651,24 +654,41 @@ function LyricsTab() {
         icon={<ListMusic size={19} />}
       >
         <div className="provider-list">
-          {order.map((id, index) => {
-            const provider = PROVIDERS.find((entry) => entry.id === id);
-            if (!provider) return null;
+          {[
+            ...order
+              .map((id, index) => ({ provider: PROVIDERS.find((entry) => entry.id === id), enabledIndex: index }))
+              .filter((row): row is { provider: (typeof PROVIDERS)[number]; enabledIndex: number } => Boolean(row.provider)),
+            ...PROVIDERS.filter((provider) => !order.includes(provider.id)).map((provider) => ({
+              provider,
+              enabledIndex: -1,
+            })),
+          ].map(({ provider, enabledIndex }) => {
+            const enabled = enabledIndex >= 0;
             return (
-              <div className="provider-row" key={id}>
-                <span className="provider-rank">{index + 1}</span>
+              <div className="provider-row" key={provider.id}>
+                <span className="provider-rank">{enabled ? enabledIndex + 1 : '—'}</span>
                 <div className="provider-copy">
                   <span className="provider-name">{provider.label}</span>
                   <span className="provider-description">{provider.description}</span>
                 </div>
                 <div className="provider-controls">
-                  <IconButton label={`Move ${provider.label} up`} size="xs" disabled={index === 0} onClick={() => move(index, -1)}>
+                  <IconButton
+                    label={`Move ${provider.label} up`}
+                    size="xs"
+                    disabled={!enabled || enabledIndex === 0}
+                    onClick={() => move(enabledIndex, -1)}
+                  >
                     <ChevronUp size={14} />
                   </IconButton>
-                  <IconButton label={`Move ${provider.label} down`} size="xs" disabled={index === order.length - 1} onClick={() => move(index, 1)}>
+                  <IconButton
+                    label={`Move ${provider.label} down`}
+                    size="xs"
+                    disabled={!enabled || enabledIndex === order.length - 1}
+                    onClick={() => move(enabledIndex, 1)}
+                  >
                     <ChevronDown size={14} />
                   </IconButton>
-                  <Toggle checked={order.includes(id)} onChange={(enabled) => toggleProvider(id, enabled)} />
+                  <Toggle checked={enabled} onChange={(on) => toggleProvider(provider.id, on)} />
                 </div>
               </div>
             );

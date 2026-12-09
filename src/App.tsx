@@ -221,13 +221,19 @@ export default function App() {
   useEffect(() => {
     if (!isAndroidShell) return;
     let cancelled = false;
-    void (async () => {
-      const messages = await buildDailyMessages().catch(() => []);
-      if (cancelled || !messages.length) return;
-      await window.auralis.app.scheduleDailyNotification('Auralis', messages.join('|'));
-    })();
+    // Defer well past first paint/playback so the trending fetch never
+    // competes with the Home feed or the first song tap. Scheduling is
+    // inexact daily anyway, so a 20s delay changes nothing user-visible.
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        const messages = await buildDailyMessages().catch(() => []);
+        if (cancelled || !messages.length) return;
+        await window.auralis.app.scheduleDailyNotification('Auralis', messages.join('|'));
+      })();
+    }, 20_000);
     return () => {
       cancelled = true;
+      window.clearTimeout(timer);
     };
   }, []);
 

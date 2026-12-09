@@ -80,6 +80,8 @@ export interface AuralisApi {
     removeDownload(id: string, deleteFile?: boolean): Promise<DownloadItem[]>;
     clearDownloads(deleteFiles?: boolean): Promise<DownloadItem[]>;
   clearSyncedData?(): Promise<void>;
+    /** Write cloud-synced fields into the native store without emitting a change. */
+    replaceSyncedData?(update: Partial<LibraryData>): Promise<void>;
   };
   yt: {
     session(): Promise<SessionState>;

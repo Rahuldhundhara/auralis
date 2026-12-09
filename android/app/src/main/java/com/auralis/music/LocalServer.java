@@ -474,7 +474,12 @@ public final class LocalServer extends NanoHTTPD {
                     .put("osVersion", "18.3.2");
 
             OkHttpClient clientHttp = apiClient.newBuilder().callTimeout(5, TimeUnit.SECONDS).build();
-            for (int profile = 0; profile < names.length; profile += 1) {
+            // Try the last winning profile first: on cold connections the
+            // sequential profile walk used to blow the JS timeout budget.
+            int[] order = lastWinningProfile >= 0
+                    ? new int[]{lastWinningProfile, (lastWinningProfile + 1) % 3, (lastWinningProfile + 2) % 3}
+                    : new int[]{0, 1, 2};
+            for (int profile : order) {
                 try {
                     JSONObject client = new JSONObject(extras[profile].toString());
                     client.put("clientName", names[profile]);
@@ -554,6 +559,7 @@ public final class LocalServer extends NanoHTTPD {
                     if (best == null) continue;
                     String url = best.optString("url");
                     if (!urlPlayable(url, agents[profile])) continue;
+                    lastWinningProfile = profile;
                     JSONObject result = new JSONObject();
                     result.put("url", url);
                     result.put("format", video ? "video" : (bestPreferred ? "m4a" : "audio"));
@@ -568,11 +574,13 @@ public final class LocalServer extends NanoHTTPD {
         }
     }
 
-    /** Probes a candidate URL with the exact open-ended range the player uses. */
+    private static volatile int lastWinningProfile = -1;
+
+    /** Probes a candidate URL with a bounded range (1 MB is plenty to prove playability). */
     private boolean urlPlayable(String url, String userAgent) {
         Request request = new Request.Builder()
                 .url(url)
-                .header("Range", "bytes=0-")
+                .header("Range", "bytes=0-1048575")
                 .header("User-Agent", userAgent)
                 .header("Referer", "https://music.youtube.com/")
                 .header("Origin", "https://music.youtube.com")

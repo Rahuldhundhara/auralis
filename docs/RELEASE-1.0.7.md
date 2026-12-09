@@ -25,6 +25,33 @@ installed 1.0.4/1.0.5/1.0.6 user is offered this build by the in-app updater.
 - Missing APK files and install failures now show a clear toast instead of
   failing silently.
 
+## Follow-up fixes (same 1.0.7 build)
+
+- **Song starts are fast again:** the blocking second-Audio-element URL
+  validation was removed from the fast path; the next-track warm no longer
+  races the current tap; warms/prefetches are fast-only (no yt-dlp spawn);
+  yt-dlp starts at 1.5s instead of 180ms; a single 4s fast attempt replaces
+  the duplicating 2×1.8s retries; the native resolver probes with a bounded
+  range and remembers the winning profile.
+- Daily-nudge trending fetch is deferred ~20s after launch, parallelised and
+  negative-cached, so it never competes with the first tap. Card previews
+  defer while a song is loading/playing.
+- **Playlists no longer disappear after playing a song:** Firestore data now
+  writes through to the native store, native commits preserve cloud fields
+  in the renderer, deletes use session tombstones chained through the write
+  queue, batches are chunked (≤400 ops), "written" is only marked on success,
+  pre-clear local data is stashed and migrated on sign-in, and `syncReady`
+  waits for the first playlists snapshot (12s fallback).
+- **Profile photo** crops exactly as previewed (cover-fit × zoom) instead of
+  auto-zooming from natural pixels; an un-applied crop is applied on Save and
+  read errors are reported.
+- Section scroll arrows removed (finger scrolling only; "Show all" stays).
+- Fixed: artist-page "More" menu crash (JSX icon), updater doing nothing when
+  install permission was already granted, one-way lyrics provider toggles,
+  silent cookie-dialog failures, recognition mic orphaned by tab switches,
+  and the importing button getting stuck. About tab is reachable on Android
+  (yt-dlp update).
+
 ## Carried forward from 1.0.6
 
 - Crackling fix: lightweight aurora overlay, aurora paused while buffering, no
@@ -42,6 +69,6 @@ installed 1.0.4/1.0.5/1.0.6 user is offered this build by the in-app updater.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `Auralis-1.0.7-android.apk` | 105980296 | `70D515BBF6CB9A8ECDD03C9F69A5F4F7A1DF829E1C3F81D908405B17E343E897` |
-| `Auralis-1.0.7-android.aab` | 105475866 | `1F967C08094701A579C071E4F752CEB5F4DA298A8787BC79FC0AC2DE8C857846` |
+| `Auralis-1.0.7-android.apk` | 105981044 | `C695AAE8E333D3F173F21835968913E65293DE976F62FA0EC281057D9C2B7640` |
+| `Auralis-1.0.7-android.aab` | 105476614 | `D9FC9B7EAF7E7D4BBC0B5FCC20D2DFD54753A543E5247AF123A7BB2670E68829` |
 

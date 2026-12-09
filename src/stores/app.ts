@@ -11,7 +11,31 @@ import type {
   Track,
 } from '@shared/types';
 import { toast } from './ui';
-import { deleteCloudPlaylist, pushLike, pushPlaylist, pushPreferences } from '../lib/sync';
+import {
+  clearCloudRecent,
+  deleteCloudPlaylist,
+  isCloudSyncActive,
+  pushLike,
+  pushPlaylist,
+  pushPreferences,
+} from '../lib/sync';
+
+/**
+ * Native commits must never clobber cloud-synced fields in the renderer.
+ * While sync is active, liked/playlists/recent/events are owned by Firestore
+ * (updated via listeners + write-through); native payloads only contribute
+ * the native-only fields (downloads, saved albums/artists, search history).
+ */
+function mergeNativeLibrary(current: LibraryData, next: LibraryData): LibraryData {
+  if (!isCloudSyncActive()) return next;
+  return {
+    ...next,
+    liked: current.liked,
+    playlists: current.playlists,
+    recent: current.recent,
+    events: current.events,
+  };
+}
 
 interface AppState {
   ready: boolean;
@@ -174,7 +198,9 @@ export const useAppStore = create<AppState>((set, get) => ({
         set({ settings: next });
         applyAppearance(next);
       });
-      window.auralis.events.onLibraryChange((next) => set({ library: next }));
+      window.auralis.events.onLibraryChange((next) =>
+        set((state) => ({ library: mergeNativeLibrary(state.library, next) })),
+      );
       window.auralis.events.onSessionChange((next) => set({ session: next }));
       window.auralis.events.onDownloadProgress((progress: DownloadProgress) => {
         const known = get().library.downloads.some((item) => item.id === progress.id);
@@ -208,7 +234,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   refreshLibrary: async () => {
     const library = await window.auralis.library.get();
-    set({ library });
+    set((state) => ({ library: mergeNativeLibrary(state.library, library) }));
   },
 
   refreshSession: async () => {
@@ -242,7 +268,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   likeTrack: async (track) => {
     if (get().isLiked(track.id)) return;
     const library = await window.auralis.library.like(track);
-    set({ library });
+    set((state) => ({ library: mergeNativeLibrary(state.library, library) }));
     void pushLike(track, true);
     if (get().session.hasCookies) {
       window.auralis.yt.rate(track.id, 'like').catch(() => {});
@@ -255,7 +281,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   unlikeTrack: async (trackId) => {
     const previous = get().library.liked.find((item) => item.id === trackId);
     const library = await window.auralis.library.unlike(trackId);
-    set({ library });
+    set((state) => ({ library: mergeNativeLibrary(state.library, library) }));
     if (previous) void pushLike(previous, false);
     else void pushLike({ id: trackId, type: 'song', title: trackId, artists: [], duration: 0 }, false);
     if (get().session.hasCookies) {
@@ -274,7 +300,7 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   addRecent: async (track) => {
     const library = await window.auralis.library.addRecent(track);
-    set({ library });
+    set((state) => ({ library: mergeNativeLibrary(state.library, library) }));
   },
 
   recordEvent: async (track, completed) => {
@@ -286,7 +312,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       duration: track.duration,
       completed,
     });
-    set({ library });
+    set((state) => ({ library: mergeNativeLibrary(state.library, library) }));
   },
 
   createPlaylist: async (name, description) => {
@@ -333,8 +359,13 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   deletePlaylist: async (id) => {
-    const library = await window.auralis.library.deletePlaylist(id);
-    set({ library });
+    await window.auralis.library.deletePlaylist(id);
+    set((state) => ({
+      library: {
+        ...state.library,
+        playlists: state.library.playlists.filter((item) => item.id !== id),
+      },
+    }));
     void deleteCloudPlaylist(id);
   },
 
@@ -375,7 +406,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   addSearchHistory: async (query) => {
     if (!query.trim()) return;
     const library = await window.auralis.library.addSearchHistory(query);
-    set({ library });
+    set((state) => ({ library: mergeNativeLibrary(state.library, library) }));
   },
 
   removeSearchHistory: async (query) => {
@@ -384,7 +415,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const libraryApi = window.auralis.library;
     if (libraryApi.removeSearchHistory) {
       const library = await libraryApi.removeSearchHistory(value);
-      set({ library });
+      set((state) => ({ library: mergeNativeLibrary(state.library, library) }));
       return;
     }
     // Older desktop builds only expose clear/add; rebuild the list in order.
@@ -395,17 +426,23 @@ export const useAppStore = create<AppState>((set, get) => ({
     for (let index = remaining.length - 1; index >= 0; index -= 1) {
       await libraryApi.addSearchHistory(remaining[index]);
     }
-    set({ library: await libraryApi.get() });
+    const refreshed = await libraryApi.get();
+    set((state) => ({ library: mergeNativeLibrary(state.library, refreshed) }));
   },
 
   clearSearchHistory: async () => {
     const library = await window.auralis.library.clearSearchHistory();
-    set({ library });
+    set((state) => ({ library: mergeNativeLibrary(state.library, library) }));
   },
 
   clearRecent: async () => {
     const library = await window.auralis.library.clearRecent();
-    set({ library });
+    if (isCloudSyncActive()) {
+      await clearCloudRecent();
+      set((state) => ({ library: { ...state.library, recent: [] } }));
+    } else {
+      set((state) => ({ library: mergeNativeLibrary(state.library, library) }));
+    }
     toast('Listening history cleared.', 'success');
   },
 
@@ -416,7 +453,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const library = saved
       ? await window.auralis.library.removeAlbum(album.id)
       : await window.auralis.library.saveAlbum(album);
-    set({ library });
+    set((state) => ({ library: mergeNativeLibrary(state.library, library) }));
     toast(saved ? 'Removed from your library.' : 'Saved to your library.', 'success');
   },
 
@@ -427,7 +464,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     const library = saved
       ? await window.auralis.library.removeArtist(artist.id)
       : await window.auralis.library.saveArtist(artist);
-    set({ library });
+    set((state) => ({ library: mergeNativeLibrary(state.library, library) }));
     toast(saved ? 'Removed artist from your library.' : 'Artist added to your library.', 'success');
   },
 

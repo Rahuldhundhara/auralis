@@ -127,6 +127,9 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
       } catch {
         // ignore
       }
+      // resumePendingInstall() bail-outs while busy; clear busy first so the
+      // already-granted path actually opens the installer in this tap.
+      set({ busy: false, progress: '' });
       get().resumePendingInstall();
     } catch (error: any) {
       toast(`Update failed: ${error?.message || error}`, 'error');

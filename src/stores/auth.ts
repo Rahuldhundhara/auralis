@@ -124,7 +124,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const signed = await signInWithEmail(email.trim(), password);
       const user = (await loadProfile().catch(() => null)) || signed;
-      set({ status: user.verified ? 'signedIn' : 'unverified', user, syncReady: true, welcomeName: user.verified ? user.name : undefined });
+      set({ status: user.verified ? 'signedIn' : 'unverified', user, syncReady: false, welcomeName: user.verified ? user.name : undefined });
       toast(
         user.verified
           ? `Welcome back, ${user.name}.`
@@ -154,7 +154,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const user = native || (await signInWithGoogle());
       if (user) {
         const profile = (await loadProfile().catch(() => null)) || user;
-        set({ status: profile.verified ? 'signedIn' : 'unverified', user: profile, syncReady: true, welcomeName: profile.verified ? profile.name : undefined });
+        set({ status: profile.verified ? 'signedIn' : 'unverified', user: profile, syncReady: false, welcomeName: profile.verified ? profile.name : undefined });
         toast(`Signed in as ${profile.name}.`, 'success');
       }
       // A null result means a redirect is in progress; the auth watcher

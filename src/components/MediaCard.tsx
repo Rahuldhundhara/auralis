@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { ChevronLeft, ChevronRight, MoreHorizontal, Play, Podcast, Video } from 'lucide-react';
+import { MoreHorizontal, Play, Podcast, Video } from 'lucide-react';
 import type { Card, Shelf as ShelfType, Track } from '@shared/types';
 import { openCard, playCard, queueForShelf, showCardMenu, tracksFromPage } from '../lib/actions';
 import { useNavStore } from '../stores/nav';
@@ -19,9 +19,12 @@ const PREVIEW_TTL = 6 * 60 * 60_000;
 function useCardPreview(card: Card, enabled: boolean) {
   const nodeRef = useRef<HTMLElement | null>(null);
   const [titles, setTitles] = useState<string[]>([]);
+  // Card previews are cosmetic subtitle fetches; never let them compete with
+  // a song that is loading/playing right now.
+  const playbackBusy = usePlayerStore((state) => state.playing || state.loading);
 
   useEffect(() => {
-    if (!enabled || !['playlist', 'album', 'single', 'ep', 'podcast'].includes(card.type)) return;
+    if (playbackBusy || !enabled || !['playlist', 'album', 'single', 'ep', 'podcast'].includes(card.type)) return;
     const id = card.browseId || card.id;
     if (!id) return;
     const cached = previewCache.get(id);
@@ -63,7 +66,7 @@ function useCardPreview(card: Card, enabled: boolean) {
       cancelled = true;
       observer.disconnect();
     };
-  }, [card.browseId, card.id, card.type, enabled]);
+  }, [card.browseId, card.id, card.type, enabled, playbackBusy]);
 
   return { nodeRef, titles };
 }
@@ -226,16 +229,6 @@ export function Shelf({
             <Button variant="ghost" size="sm" onClick={() => navigateEndpoint(shelf.endpoint, shelf.title)}>
               Show all
             </Button>
-          ) : null}
-          {!showAsList && shelf.items.length > 3 ? (
-            <div className="shelf-scroll-buttons">
-              <IconButton label="Scroll left" size="sm" variant="surface" onClick={() => scrollRef.current?.scrollBy({ left: -560, behavior: 'smooth' })}>
-                <ChevronLeft size={16} />
-              </IconButton>
-              <IconButton label="Scroll right" size="sm" variant="surface" onClick={() => scrollRef.current?.scrollBy({ left: 560, behavior: 'smooth' })}>
-                <ChevronRight size={16} />
-              </IconButton>
-            </div>
           ) : null}
         </div>
       </header>

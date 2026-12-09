@@ -719,10 +719,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       window.auralis.lastfm.nowPlaying(track).catch(() => {});
     }
     notifyDiscord();
-    // Start warming the next item now, in parallel with the current resolve.
-    // Waiting until the current song starts leaves Next cold on slow networks.
-    const immediateNext = get().queue[get().index + 1];
-    if (immediateNext && immediateNext.id !== track.id) void warmTrack(immediateNext);
+    // Do NOT warm the next track here: a second full resolve competing with
+    // this one was a major source of slow starts. schedulePrefetch() after
+    // play() below already warms gapless-next without the contention.
     try {
       if (warmed) {
         // The URL is already in the resolve cache; no new network round-trip.
