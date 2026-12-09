@@ -645,6 +645,10 @@ const imageMemory = new Map<string, CachedImage>();
 /** Short-lived failures stop a dead CDN URL from being retried by every card. */
 const imageFailures = new Map<string, number>();
 const IMAGE_FAILURE_TTL = 60_000;
+const IMAGE_FALLBACK = Buffer.from(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240" viewBox="0 0 240 240"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#11291e"/><stop offset="100%" stop-color="#07120d"/></linearGradient></defs><rect width="240" height="240" rx="28" fill="url(#g)"/><path d="M158 58v92a26 26 0 1 1-16-24V78l-62 13v72a26 26 0 1 1-16-24V78z" fill="#2ee39a" opacity=".82"/></svg>`,
+  'utf8',
+);
 const inflightImages = new Map<string, Promise<Response>>();
 let imageMemoryBytes = 0;
 let imageSlots = 0;
@@ -840,7 +844,7 @@ function downloadRemoteImage(
 async function serveImage(remote: string, headers: Record<string, string>): Promise<Response> {
   const failedAt = imageFailures.get(remote);
   if (failedAt && Date.now() - failedAt < IMAGE_FAILURE_TTL) {
-    return withCors(new Response('Image temporarily unavailable', { status: 502 }));
+    return imageResponse({ at: Date.now(), type: 'image/svg+xml', body: IMAGE_FALLBACK });
   }
   const existing = inflightImages.get(remote);
   if (existing) return existing;
@@ -850,10 +854,10 @@ async function serveImage(remote: string, headers: Record<string, string>): Prom
     try {
       const cached = await readImageCache(remote);
       if (cached) return imageResponse(cached);
-      // YouTube's CDN is burst-sensitive: retry once before declaring the
-      // cover unavailable rather than tripling the request rate on a blip.
+      // YouTube's CDN is burst-sensitive; a few spaced retries recover most
+      // covers without hammering the CDN.
       let lastStatus = 502;
-      for (let attempt = 0; attempt < 2; attempt += 1) {
+      for (let attempt = 0; attempt < 3; attempt += 1) {
         try {
           const image = await downloadRemoteImage(remote, headers);
           lastStatus = image.status;
@@ -867,11 +871,10 @@ async function serveImage(remote: string, headers: Record<string, string>): Prom
         } catch {
           // Fall through to the retry.
         }
-        if (attempt < 1) await new Promise((resolve) => setTimeout(resolve, 350));
+        if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
       }
       imageFailures.set(remote, Date.now());
-      const status = lastStatus >= 400 && lastStatus <= 599 ? lastStatus : 502;
-      return withCors(new Response('Image fetch failed', { status }));
+      return imageResponse({ at: Date.now(), type: 'image/svg+xml', body: IMAGE_FALLBACK });
     } finally {
       releaseImageSlot();
       inflightImages.delete(remote);

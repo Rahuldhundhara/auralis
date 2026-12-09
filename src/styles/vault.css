@@ -6,9 +6,9 @@
   position: relative;
   display: flex;
   align-items: center;
-  height: 260px;
+  height: 300px;
   margin-bottom: 22px;
-  padding: 26px 38px;
+  padding: 30px 38px;
   overflow: hidden;
   border: 1px solid rgba(46, 227, 154, 0.3);
   border-radius: 24px;
@@ -24,10 +24,72 @@
   box-sizing: border-box;
 }
 
+.vault-page .vault-hero-art {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: 0;
+  width: min(700px, 58%);
+  height: 100%;
+  pointer-events: none;
+}
+
+.vault-page .vault-wave-fill {
+  fill: url(#vault-wave-fill);
+}
+
+.vault-page .vault-wave-line {
+  fill: none;
+  stroke: url(#vault-wave-line);
+  stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+}
+
+.vault-page .vault-wave-line.is-soft {
+  opacity: 0.62;
+  stroke-width: 1.1;
+}
+
+.vault-page .vault-wave-line.is-faint {
+  opacity: 0.34;
+  stroke-width: 0.9;
+}
+
+.vault-page .vault-note {
+  fill: #43e6a4;
+  filter: drop-shadow(0 0 16px rgba(46, 227, 154, 0.45));
+}
+
+.vault-page .vault-note-main { font-size: 58px; }
+.vault-page .vault-note-small { font-size: 34px; opacity: 0.85; }
+
+.vault-page .vault-handwriting text {
+  fill: #f4fff9;
+  font-family: 'Segoe Script', 'Brush Script MT', cursive;
+  font-size: 44px;
+  font-style: italic;
+  letter-spacing: 0.01em;
+}
+
+.vault-page .vault-heart {
+  fill: none;
+  stroke: #43e6a4;
+  stroke-width: 3;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 14px rgba(46, 227, 154, 0.55));
+}
+
+.vault-page .vault-underline {
+  fill: none;
+  stroke: #43e6a4;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
 .vault-page .vault-header-content {
   position: relative;
   z-index: 3;
-  width: min(720px, 64%);
+  width: min(540px, 48%);
 }
 
 .vault-page .vault-eyebrow {
@@ -128,6 +190,11 @@
   .vault-page .vault-header-content {
     width: 100%;
   }
+
+  .vault-page .vault-hero-art {
+    width: 62%;
+    opacity: 0.55;
+  }
 }
 
 @media (max-width: 760px) {
@@ -140,6 +207,10 @@
 
   .vault-page .vault-header-content {
     width: 100%;
+  }
+
+  .vault-page .vault-hero-art {
+    display: none;
   }
 
   .vault-page .vault-title {
