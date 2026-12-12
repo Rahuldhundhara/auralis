@@ -1,7 +1,8 @@
 # Auralis 1.0.8 (Android) — release notes
 
-**Status:** published as `v1.0.8-android`. `versionCode` is **10008**, so every
-installed 1.0.4–1.0.7 user is offered this build by the in-app updater.
+**Status:** republished as `v1.0.8-android` with an artist-navigation fix.
+`versionCode` remains **10008**, so every installed 1.0.4–1.0.7 user is offered
+this build by the in-app updater.
 
 - `versionName`: `1.0.8`
 - `versionCode`: `10008`
@@ -47,6 +48,8 @@ installed 1.0.4–1.0.7 user is offered this build by the in-app updater.
   permission was already granted, one-way lyrics provider toggles, silent
   cookie-dialog failures, orphaned recognition mic and the stuck importing
   button.
+- Fixed: opening **Artists** and starting an **Artist Station** now works for
+  artists saved from YouTube Music, whose library IDs use the `MPLAUC…` form.
 - Daily notifications now rotate through Hinglish lines plus trending and
   newly released songs, fetched after playback has settled.
 
@@ -62,5 +65,5 @@ installer.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `Auralis-1.0.8-android.apk` | 106020450 | `2980209CDC4E8023CDA664F2565F4514C4A4F04D32FAF10C5323DDC19BA2F3A6` |
-| `Auralis-1.0.8-android.aab` | 105516125 | `4A831A33114C7D62801B5B44C18E93E328B1816A1EC0878B5F83AB1A59BFCC76` |
+| `Auralis-1.0.8-android.apk` | 106020862 | `08FF1BF8F3A64EB0CE965F239DC4409DD0D90A222C21908B74AE780D0AF4B3F5` |
+| `Auralis-1.0.8-android.aab` | 105516524 | `742C3EA37F3C032DDB12FBE280A691CEDEEE975B84F408769796B2E01593B51C` |

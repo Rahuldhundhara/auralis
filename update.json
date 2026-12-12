@@ -2,6 +2,6 @@
   "versionCode": 10008,
   "versionName": "1.0.8",
   "apkUrl": "https://github.com/Rahuldhundhara/auralis/releases/download/v1.0.8-android/Auralis-1.0.8-android.apk",
-  "sha256": "2980209CDC4E8023CDA664F2565F4514C4A4F04D32FAF10C5323DDC19BA2F3A6",
-  "notes": "Auralis 1.0.8: Introducing the new Glassy look — frosted search, player, dock and track menus with real blur, plus a true-black OLED default, mint accent and a one-time Try now card. Glassy mode is off by default and every surface returns to fully solid when it is off. Includes the 1.0.7 polish: edge-to-edge layout, smaller soft home logo, three-row Trending, faster song starts, fixed playlists and cleaner track rows."
+  "sha256": "08FF1BF8F3A64EB0CE965F239DC4409DD0D90A222C21908B74AE780D0AF4B3F5",
+  "notes": "Auralis 1.0.8: Introducing the new Glassy look — frosted search, player, dock and track menus with real blur, plus a true-black OLED default, mint accent and a one-time Try now card. Glassy mode is off by default and every surface returns to fully solid when it is off. Includes the 1.0.7 polish: edge-to-edge layout, smaller soft home logo, three-row Trending, faster song starts, fixed playlists and cleaner track rows. Fixed: Artists and Artist Station now open correctly for artists saved from YouTube Music."
 }

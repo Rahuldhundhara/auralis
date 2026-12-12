@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { NavEndpoint } from '@shared/types';
+import { normalizeArtistId } from '@shared/youtube';
 
 export type SettingsTab =
   | 'general'
@@ -53,6 +54,10 @@ export const useNavStore = create<NavState>((set, get) => ({
   entries: [{ page: 'home' }],
   index: 0,
   navigate: (route, replace = false) => {
+    if (route.page === 'artist') {
+      const id = normalizeArtistId(route.id);
+      if (id && id !== route.id) route = { ...route, id };
+    }
     const state = get();
     if (sameRoute(state.entries[state.index], route)) return;
     if (replace) {
@@ -81,7 +86,7 @@ export const useNavStore = create<NavState>((set, get) => ({
   navigateEndpoint: (endpoint, title) => {
     if (!endpoint) return;
     if (endpoint.browseId) {
-      const id = endpoint.browseId;
+      const id = normalizeArtistId(endpoint.browseId) || endpoint.browseId;
       if (id.startsWith('UC') && id.length >= 20) {
         get().navigate({ page: 'artist', id });
         return;

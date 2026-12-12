@@ -10,6 +10,7 @@ import type {
   Shelf,
   Track,
 } from '../../shared/types';
+import { normalizeArtistId } from '../../shared/youtube';
 import { innertube } from './innertube';
 import {
   parseBrowse,
@@ -100,16 +101,22 @@ export class YtmService {
   }
 
   async browsePage(id?: string, params?: string, continuation?: string): Promise<BrowsePage> {
+    const browseId = normalizeArtistId(id);
     if (continuation) {
-      const raw = await this.browse(id, params, continuation);
+      const raw = await this.browse(browseId, params, continuation);
       return raw?.continuationContents ? parseBrowseContinuation(raw) : parseBrowse(raw);
     }
-    if (!id && params) {
+    if (!browseId && params) {
       const raw = await this.browse(undefined, params);
       return parseBrowse(raw);
     }
-    if (!id) return { shelves: [] };
-    const raw = await this.browse(id, params, undefined, id.startsWith('FEmusic_library'));
+    if (!browseId) return { shelves: [] };
+    const raw = await this.browse(
+      browseId,
+      params,
+      undefined,
+      browseId.startsWith('FEmusic_library'),
+    );
     return parseBrowse(raw);
   }
 
@@ -143,11 +150,12 @@ export class YtmService {
   }
 
   async artist(id: string): Promise<BrowsePage> {
-    const raw = await this.browse(id);
+    const artistId = normalizeArtistId(id) || id;
+    const raw = await this.browse(artistId);
     const page = parseBrowse(raw, 'artist');
     if (page.header) {
-      page.header.id = id;
-      page.header.browseId = id;
+      page.header.id = artistId;
+      page.header.browseId = artistId;
       page.header.type = 'artist';
     }
     // The reference client builds artist "songs" from its local database. For parity we
@@ -156,7 +164,11 @@ export class YtmService {
       try {
         const results = await this.search(page.header.title, 'songs');
         const exact = results.songs.filter((track) =>
-          track.artists.some((a) => a.id === id || a.name.toLowerCase() === page.header!.title.toLowerCase()),
+          track.artists.some(
+            (a) =>
+              normalizeArtistId(a.id) === artistId ||
+              a.name.toLowerCase() === page.header!.title.toLowerCase(),
+          ),
         );
         const tracks = (exact.length ? exact : results.songs).slice(0, 20);
         if (tracks.length) {

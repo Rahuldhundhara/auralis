@@ -1,10 +1,12 @@
 import type {
   AccountInfo,
+  Card,
   LibraryData,
   LocalPlaylist,
   Settings,
   Track,
 } from '../../shared/types';
+import { normalizeArtistId } from '../../shared/youtube';
 
 /**
  * The Android build keeps the exact same persistent data shapes as the desktop
@@ -301,6 +303,8 @@ try {
   // Storage can be unavailable in a private context; keep the stored values.
 }
 
+let libraryNeedsArtistMigration = false;
+
 export const libraryStore = new LocalJsonStore<LibraryData>('auralis.library.v1', DEFAULT_LIBRARY, (value) => {
   const merged = { ...DEFAULT_LIBRARY, ...(value || {}) };
   for (const key of [
@@ -315,8 +319,28 @@ export const libraryStore = new LocalJsonStore<LibraryData>('auralis.library.v1'
   ] as const) {
     if (!Array.isArray((merged as any)[key])) (merged as any)[key] = [];
   }
+  // Older builds stored YouTube Music library artist IDs as MPLAUC...; the
+  // matching UC... channel is what browse endpoints accept. Normalize in
+  // memory so existing followers keep working after the update.
+  const seenArtists = new Set<string>();
+  merged.savedArtists = merged.savedArtists.flatMap((artist: Card) => {
+    if (!artist || typeof artist !== 'object') return [];
+    const id = normalizeArtistId(artist.id) || artist.id;
+    const browseId = normalizeArtistId(artist.browseId) || artist.browseId;
+    if (id !== artist.id || browseId !== artist.browseId) libraryNeedsArtistMigration = true;
+    if (!id || seenArtists.has(id)) {
+      libraryNeedsArtistMigration = true;
+      return [];
+    }
+    seenArtists.add(id);
+    return [{ ...artist, id, browseId }];
+  });
   return merged;
 });
+
+// Persist the artist-ID cleanup once, so an upgraded install does not keep
+// re-normalizing the same saved artists on every launch.
+if (libraryNeedsArtistMigration) libraryStore.flush();
 
 interface SessionFile {
   cookie?: string;

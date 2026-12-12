@@ -22,6 +22,7 @@ import { useNavStore } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
 import { useUiStore } from '../stores/ui';
 import { toast } from '../stores/ui';
+import { normalizeArtistId } from '@shared/youtube';
 import { artistsLine } from './format';
 
 export interface TrackMenuContext {
@@ -82,16 +83,17 @@ export function openCard(card: Card) {
     return;
   }
   const id = card.browseId || card.id;
+  const artistId = normalizeArtistId(id) || id;
   if (card.type === 'album' || card.type === 'single' || card.type === 'ep') {
     useNavStore.getState().navigate({ page: 'album', id });
   } else if (card.type === 'artist') {
-    useNavStore.getState().navigate({ page: 'artist', id });
+    useNavStore.getState().navigate({ page: 'artist', id: artistId });
   } else if (card.type === 'playlist') {
     useNavStore.getState().navigate({ page: 'playlist', id });
   } else if (card.type === 'podcast') {
     useNavStore.getState().navigate({ page: 'podcast', id });
   } else if (card.type === 'profile') {
-    useNavStore.getState().navigate({ page: 'artist', id });
+    useNavStore.getState().navigate({ page: 'artist', id: artistId });
   } else {
     useNavStore.getState().navigate({ page: 'browse', id, params: card.params, title: card.title });
   }
@@ -101,7 +103,7 @@ async function fetchPageForCard(card: Card): Promise<BrowsePage | undefined> {
   const id = card.browseId || card.id;
   if (card.type === 'album' || card.type === 'single' || card.type === 'ep') return window.auralis.yt.album(id);
   if (card.type === 'playlist') return window.auralis.yt.playlist(id);
-  if (card.type === 'artist') return window.auralis.yt.artist(id);
+  if (card.type === 'artist') return window.auralis.yt.artist(normalizeArtistId(id) || id);
   if (card.type === 'podcast') return window.auralis.yt.browse(id);
   return undefined;
 }
@@ -240,7 +242,7 @@ export function copyTrackLink(track: Track) {
 
 export function openArtist(id?: string, name?: string) {
   if (id) {
-    useNavStore.getState().navigate({ page: 'artist', id });
+    useNavStore.getState().navigate({ page: 'artist', id: normalizeArtistId(id) || id });
     return;
   }
   if (name) useNavStore.getState().navigate({ page: 'search', q: name });

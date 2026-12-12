@@ -11,6 +11,7 @@ import type {
   Shelf,
   Track,
 } from '../../shared/types';
+import { isArtistId, normalizeArtistId } from '../../shared/youtube';
 
 export type Raw = any;
 
@@ -31,7 +32,7 @@ export function endpointOf(value: Raw): NavEndpoint | undefined {
   const browse = value.browseEndpoint;
   if (browse?.browseId) {
     return {
-      browseId: browse.browseId,
+      browseId: normalizeArtistId(browse.browseId),
       params: browse.params || undefined,
     };
   }
@@ -179,7 +180,7 @@ function typeFromId(id: string | undefined, fallback: ItemType): ItemType {
   if (id.startsWith('MPREb_')) return 'album';
   if (id.startsWith('MPSP')) return 'podcast';
   if (id.startsWith('MPTR')) return 'song';
-  if (id.startsWith('UC') || id.startsWith('FEmusic_library_privately_owned_artist')) return 'artist';
+  if (isArtistId(id)) return 'artist';
   if (id.startsWith('VL') || id.startsWith('PL') || id.startsWith('OLAK5uy')) return 'playlist';
   return fallback;
 }
@@ -214,8 +215,10 @@ export function parseSubtitleRuns(runs: Raw[]): {
     textParts.push(text);
     const type = pageTypeOf(run?.navigationEndpoint);
     if (endpoint?.browseId || type) {
-      if (type === 'MUSIC_PAGE_TYPE_ARTIST' || endpoint?.browseId?.startsWith('UC')) {
-        if (!artists.some((a) => a.name === text)) artists.push({ id: endpoint?.browseId, name: text });
+      if (type === 'MUSIC_PAGE_TYPE_ARTIST' || isArtistId(endpoint?.browseId)) {
+        if (!artists.some((a) => a.name === text)) {
+          artists.push({ id: normalizeArtistId(endpoint?.browseId), name: text });
+        }
       } else if (type === 'MUSIC_PAGE_TYPE_ALBUM' || endpoint?.browseId?.startsWith('MPREb_')) {
         album = { id: endpoint?.browseId, name: text };
       }
@@ -646,11 +649,12 @@ function parseHeaderInternal(renderer: Raw, expected: PageHeader['type']): PageH
   const strapline = textOf(renderer.straplineTextOne).trim();
   const facepileName = textOf(renderer.facepile?.avatarStackViewModel?.text?.content).trim();
   const authorName = strapline || facepileName || undefined;
-  const authorId =
+  const authorId = normalizeArtistId(
     renderer.straplineTextOne?.runs?.find((r: Raw) => r?.navigationEndpoint?.browseEndpoint?.browseId)
       ?.navigationEndpoint?.browseEndpoint?.browseId ||
-    renderer.facepile?.avatarStackViewModel?.rendererContext?.commandContext?.onTap?.innertubeCommand
-      ?.browseEndpoint?.browseId;
+      renderer.facepile?.avatarStackViewModel?.rendererContext?.commandContext?.onTap?.innertubeCommand
+        ?.browseEndpoint?.browseId,
+  );
   const tokens = menuTokens(renderer);
   return {
     type: expected,
@@ -744,7 +748,9 @@ export function parseHeader(json: Raw, expected: PageHeader['type']): PageHeader
       findDeep(chosen || {}, (n) => n?.watchPlaylistEndpoint?.playlistId)?.watchPlaylistEndpoint?.playlistId ||
       findDeep(json?.header, (n) => n?.watchPlaylistEndpoint?.playlistId)?.watchPlaylistEndpoint?.playlistId;
     if (!found.browseId && expected === 'artist') {
-      found.browseId = findDeep(chosen || {}, (n) => n?.browseEndpoint?.browseId)?.browseEndpoint?.browseId;
+      found.browseId = normalizeArtistId(
+        findDeep(chosen || {}, (n) => n?.browseEndpoint?.browseId)?.browseEndpoint?.browseId,
+      );
     }
   }
   return found;

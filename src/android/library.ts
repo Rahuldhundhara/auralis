@@ -6,6 +6,7 @@ import type {
   PlayEvent,
   Track,
 } from '../../shared/types';
+import { normalizeArtistId } from '../../shared/youtube';
 import { deleteLocalFile } from './http';
 import { libraryStore, newId } from './store';
 
@@ -106,13 +107,27 @@ export const libraryService = {
 
   saveArtist(artist: Card): LibraryData {
     const data = libraryStore.get();
-    if (data.savedArtists.some((item) => item.id === artist.id)) return data;
-    return commit({ ...data, savedArtists: [{ ...artist, type: 'artist', round: true }, ...data.savedArtists] });
+    const id = normalizeArtistId(artist.id) || artist.id;
+    if (data.savedArtists.some((item) => (normalizeArtistId(item.id) || item.id) === id)) return data;
+    const saved: Card = {
+      ...artist,
+      id,
+      type: 'artist',
+      round: true,
+      browseId: normalizeArtistId(artist.browseId) || artist.browseId,
+    };
+    return commit({ ...data, savedArtists: [saved, ...data.savedArtists] });
   },
 
   removeArtist(artistId: string): LibraryData {
     const data = libraryStore.get();
-    return commit({ ...data, savedArtists: data.savedArtists.filter((item) => item.id !== artistId) });
+    const id = normalizeArtistId(artistId) || artistId;
+    return commit({
+      ...data,
+      savedArtists: data.savedArtists.filter(
+        (item) => (normalizeArtistId(item.id) || item.id) !== id,
+      ),
+    });
   },
 
   createPlaylist(name: string, description = ''): LocalPlaylist {
