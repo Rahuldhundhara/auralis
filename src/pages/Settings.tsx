@@ -134,14 +134,14 @@ const EQ_PRESETS: Array<{ label: string; bands: number[]; bass: number; preamp: 
 /* Small controls                                                      */
 /* ------------------------------------------------------------------ */
 
-function Toggle({ checked, onChange, disabled }: { checked: boolean; onChange: (value: boolean) => void; disabled?: boolean }) {
+function Toggle({ checked, onChange, disabled, glow }: { checked: boolean; onChange: (value: boolean) => void; disabled?: boolean; glow?: boolean }) {
   return (
     <button
       type="button"
       role="switch"
       aria-checked={checked}
       disabled={disabled}
-      className={`toggle ${checked ? 'is-on' : ''}`}
+      className={`toggle ${checked ? 'is-on' : ''} ${glow ? 'is-glow' : ''}`}
       onClick={() => onChange(!checked)}
     >
       <span className="toggle-knob" />
@@ -347,6 +347,28 @@ function AppearanceTab() {
   const update = useAppStore((state) => state.updateSettings);
   const collapsed = useUiStore((state) => state.sidebarCollapsed);
   const setCollapsed = useUiStore((state) => state.setSidebarCollapsed);
+  const glassySpotlight = useUiStore((state) => state.glassySpotlight);
+  const clearGlassySpotlight = useUiStore((state) => state.clearGlassySpotlight);
+
+  useEffect(() => {
+    if (!glassySpotlight) return;
+    const reveal = () => {
+      const toggle = document.querySelector('.toggle.is-glow');
+      const row = toggle?.closest('.setting-row');
+      const scroller = row?.closest('.content-scroll') as HTMLElement | null;
+      if (!row || !scroller) return;
+      const rowRect = row.getBoundingClientRect();
+      const scrollerRect = scroller.getBoundingClientRect();
+      const top = scroller.scrollTop + rowRect.top - scrollerRect.top - (scroller.clientHeight - rowRect.height) / 2;
+      scroller.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    };
+    const scrollTimers = [700, 1600].map((delay) => window.setTimeout(reveal, delay));
+    const clearTimer = window.setTimeout(clearGlassySpotlight, 8000);
+    return () => {
+      scrollTimers.forEach((timer) => window.clearTimeout(timer));
+      window.clearTimeout(clearTimer);
+    };
+  }, [glassySpotlight, clearGlassySpotlight]);
 
   const themes: Array<{ id: ThemeMode; label: string; description: string; icon: ReactNode }> = [
     { id: 'dark', label: 'Dark', description: 'Soft charcoal surfaces', icon: <Moon size={18} /> },
@@ -419,6 +441,12 @@ function AppearanceTab() {
           <span>Current colour</span>
           <code>{settings.accent.toUpperCase()}</code>
         </div>
+      </SettingsCard>
+
+      <SettingsCard title="Glassy mode" description="Frosted translucent bars and buttons across the whole app." icon={<Palette size={19} />}>
+        <SettingRow label="Glassy translucent interface" description="On: glassy bars, buttons and cards. Off: solid normal surfaces.">
+          <Toggle glow={glassySpotlight} checked={settings.glassyMode !== false} onChange={(value) => void update({ glassyMode: value })} />
+        </SettingRow>
       </SettingsCard>
 
       {!isAndroidShell ? (

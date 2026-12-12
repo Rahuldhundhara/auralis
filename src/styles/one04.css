@@ -57,7 +57,7 @@ html.is-android .mobile-nav-item.mobile-nav-create:active .mobile-nav-icon {
 
 html.is-android .toast-stack {
   right: auto;
-  bottom: calc(var(--player-h) + var(--mobile-nav-h) + env(safe-area-inset-bottom) + 12px);
+  bottom: calc(var(--player-h) + var(--mobile-nav-h) + var(--safe-bottom) + 12px);
   left: 50%;
   align-items: center;
   width: auto;
@@ -188,14 +188,41 @@ html.is-android .shelf {
 }
 
 html.is-android .home-page {
-  --home-logo-opacity: 0.06;
+  --home-logo-opacity: 0.32;
   --home-logo-shift: 0px;
 }
 
 html.is-android .home-logo-bg {
+  /* One logo for the whole screen: a giant mark cropped to its right half and
+     anchored off the top-left corner, so it reads as a wash behind "Made for
+     you". It is fixed and moved by HomeLogoBackground with the page scroll, so
+     the top bar can genuinely blur it through the glass search field while it
+     slides underneath. overflow:hidden keeps the mark out of the sections
+     below, so Trending never gets a logo behind it. */
+  position: fixed;
+  top: -18vw;
+  left: -69vw;
+  right: auto;
+  width: 138vw;
+  height: min(120vw, 490px);
+  padding: 0;
+  display: block;
+  overflow: hidden;
+  opacity: 1;
   filter: none;
-  height: 240px;
-  top: -70px;
+  transform: none;
+  pointer-events: none;
+  will-change: transform;
+}
+
+html.is-android .home-logo-bg img {
+  display: block;
+  width: 100%;
+  height: auto;
+  opacity: 0.52;
+  /* Slightly softer and more spread than the chrome blur, so the mark reads
+     as a wash instead of a recognisable icon. */
+  filter: blur(11px) saturate(1.06);
 }
 
 html.is-android .search-logo-bg,
@@ -211,40 +238,29 @@ html.is-android .search-page:focus-within .search-logo-bg {
   position: relative;
 }
 
+/* Backdrop logo scrolls away with the page; itself static (no rotation). */
 .home-logo-bg {
   position: absolute;
-  z-index: 2;
-  top: -150px;
+  z-index: 0;
+  top: -90px;
   left: 50%;
   display: flex;
   width: min(1040px, 110%);
-  height: 470px;
-  align-items: center;
+  height: 380px;
+  align-items: flex-start;
   justify-content: center;
+  padding-top: 30px;
   opacity: var(--home-logo-opacity, 0.28);
   transform: translateX(-50%) translateY(var(--home-logo-shift, 0));
-  filter: blur(15px) saturate(1.2);
+  filter: blur(2px) saturate(1.1);
   pointer-events: none;
-  transition: opacity 90ms linear;
-}
-
-.home-logo-word {
-  color: var(--accent);
-  font-size: clamp(96px, 19vw, 240px);
-  font-weight: 850;
-  letter-spacing: -0.075em;
-  line-height: 1;
-  opacity: 0.8;
-  text-shadow: 0 0 70px var(--accent);
-  white-space: nowrap;
 }
 
 .home-logo-bg img {
-  width: clamp(100px, 13vw, 160px);
+  width: clamp(300px, 52vw, 470px);
   height: auto;
-  margin-left: -18px;
-  opacity: 0.42;
-  filter: blur(3px);
+  opacity: 0.34;
+  filter: blur(1.5px);
 }
 
 .home-page > :not(.home-logo-bg) {
@@ -834,7 +850,7 @@ html.is-android .now-playing.is-closing {
   height: 100%;
   flex-direction: column;
   overflow-y: auto;
-  padding: calc(26px + env(safe-area-inset-top)) 22px calc(24px + env(safe-area-inset-bottom));
+  padding: calc(26px + var(--safe-top)) calc(22px + var(--safe-right)) calc(24px + var(--safe-bottom)) calc(22px + var(--safe-left));
   scrollbar-width: none;
 }
 

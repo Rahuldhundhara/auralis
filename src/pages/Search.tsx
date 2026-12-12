@@ -193,7 +193,10 @@ export function SearchPage({ q, filter: initialFilter }: { q?: string; filter?: 
     prefetchedRef.current = signature;
     const timers = candidates.map((track, index) =>
       window.setTimeout(() => {
-        void usePlayerStore.getState().warmTrack(track);
+        // Never let a speculative warm compete with the song the user tapped.
+        const player = usePlayerStore.getState();
+        if ((player.loading || player.playing) && player.current?.id !== track.id) return;
+        void player.warmTrack(track);
       }, 650 + index * 1400),
     );
     return () => timers.forEach((timer) => window.clearTimeout(timer));

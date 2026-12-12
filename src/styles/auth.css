@@ -8,8 +8,11 @@
   z-index: 500;
   display: grid;
   overflow-y: auto;
-  place-items: center;
-  padding: 24px 18px calc(24px + env(safe-area-inset-bottom));
+  /* Safe centering: a card taller than the viewport starts below the top
+     padding instead of being clipped above the scroll area. */
+  align-items: safe center;
+  justify-items: center;
+  padding: calc(24px + var(--safe-top)) calc(18px + var(--safe-right)) calc(24px + var(--safe-bottom)) calc(18px + var(--safe-left));
   background: radial-gradient(120% 90% at 50% -10%, rgba(var(--accent-rgb), 0.18), transparent 58%), var(--bg);
 }
 
@@ -329,6 +332,56 @@
   color: var(--text);
   font-size: 12px;
   font-weight: 650;
+}
+
+/* Short screens (most phones, and landscape): tighten the landing card so
+   the whole sign-in choice fits above the system navigation bar. */
+@media (max-height: 700px) {
+  .landing-card {
+    padding: 20px 20px 15px;
+  }
+
+  .landing-brand img {
+    width: 58px;
+    height: 58px;
+    border-radius: 16px;
+  }
+
+  .landing-brand strong {
+    margin-top: 2px;
+    font-size: 18px;
+  }
+
+  .landing-copy {
+    margin: 16px 0 14px;
+  }
+
+  .landing-copy h1 {
+    font-size: 29px;
+  }
+
+  .landing-copy p {
+    margin-top: 8px;
+    font-size: 11.5px;
+  }
+
+  .landing-tags {
+    margin-top: 10px;
+  }
+
+  .landing-actions {
+    gap: 8px;
+  }
+
+  .landing-primary,
+  .landing-secondary,
+  .landing-google {
+    height: 43px;
+  }
+
+  .auth-footnote {
+    margin-top: 12px;
+  }
 }
 
 /* -------------------------------------------------------------------------

@@ -83,8 +83,8 @@ interface AppState {
 }
 
 const EMPTY_SETTINGS: Settings = {
-  theme: 'dark',
-  accent: '#8ab4f8',
+  theme: 'black',
+  accent: '#7ee2b8',
   language: 'en',
   region: 'US',
   startPage: 'home',
@@ -119,6 +119,7 @@ const EMPTY_SETTINGS: Settings = {
   hardwareAcceleration: true,
   scrobbleThreshold: 0.5,
   sidebarCollapsed: false,
+  glassyMode: false,
 };
 
 const EMPTY_LIBRARY: LibraryData = {
@@ -149,6 +150,7 @@ function hexToRgb(hex: string): [number, number, number] | null {
 }
 
 export function applyAppearance(settings: Settings) {
+  document.documentElement.classList.toggle('is-glassy', settings.glassyMode !== false);
   const theme = resolvedTheme(settings.theme);
   document.documentElement.dataset.theme = theme;
   document.documentElement.style.colorScheme = theme === 'light' ? 'light' : 'dark';

@@ -125,8 +125,8 @@ const DEFAULT_LYRICS_PROVIDERS = [
 ];
 
 export const DEFAULT_SETTINGS: Settings = {
-  theme: 'dark',
-  accent: '#8ab4f8',
+  theme: 'black',
+  accent: '#7ee2b8',
   language: 'en',
   region: 'US',
   startPage: 'home',
@@ -185,6 +185,7 @@ export const DEFAULT_SETTINGS: Settings = {
   hardwareAcceleration: true,
   scrobbleThreshold: 0.5,
   sidebarCollapsed: false,
+  glassyMode: false,
 };
 
 const DEFAULT_LIBRARY: LibraryData = {
@@ -266,6 +267,8 @@ class LocalJsonStore<T> {
   }
 }
 
+const APPEARANCE_V108_KEY = 'auralis.appearance.v108';
+
 export const settingsStore = new LocalJsonStore<Settings>('auralis.settings.v1', DEFAULT_SETTINGS, (value) => {
   const merged = deepMerge(DEFAULT_SETTINGS, value);
   if (!Array.isArray(merged.eq?.bands) || merged.eq.bands.length !== 10) {
@@ -285,6 +288,18 @@ export const settingsStore = new LocalJsonStore<Settings>('auralis.settings.v1',
   merged.downloadDir = downloadsDir();
   return merged;
 });
+
+// 1.0.8 switches the app to its new OLED-first baseline. Apply that once for
+// people upgrading from an older build, then respect every choice they make
+// from the Appearance tab afterwards.
+try {
+  if (!localStorage.getItem(APPEARANCE_V108_KEY)) {
+    settingsStore.set({ ...settingsStore.get(), theme: 'black', accent: '#7ee2b8', glassyMode: false });
+    localStorage.setItem(APPEARANCE_V108_KEY, '1');
+  }
+} catch {
+  // Storage can be unavailable in a private context; keep the stored values.
+}
 
 export const libraryStore = new LocalJsonStore<LibraryData>('auralis.library.v1', DEFAULT_LIBRARY, (value) => {
   const merged = { ...DEFAULT_LIBRARY, ...(value || {}) };

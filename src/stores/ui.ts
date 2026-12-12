@@ -62,6 +62,11 @@ interface UiState {
   dialog: DialogState | null;
   openDialog: (dialog: DialogState) => void;
   closeDialog: () => void;
+
+  /** Briefly spotlights the Glassy mode switch after the 1.0.8 intro. */
+  glassySpotlight: boolean;
+  spotlightGlassy: () => void;
+  clearGlassySpotlight: () => void;
 }
 
 let toastCounter = 0;
@@ -115,6 +120,10 @@ export const useUiStore = create<UiState>((set, get) => {
   dialog: null,
   openDialog: (dialog) => set({ dialog }),
   closeDialog: () => set({ dialog: null }),
+
+  glassySpotlight: false,
+  spotlightGlassy: () => set({ glassySpotlight: true }),
+  clearGlassySpotlight: () => set({ glassySpotlight: false }),
   };
 });
 

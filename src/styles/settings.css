@@ -299,6 +299,22 @@
   transform: translateX(18px) scale(1.08);
 }
 
+.toggle.is-glow {
+  outline: 2px solid rgba(var(--accent-rgb), 0.38);
+  outline-offset: 3px;
+  animation: glassy-toggle-glow 1.8s var(--ease) infinite;
+}
+
+@keyframes glassy-toggle-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(var(--accent-rgb), 0.38);
+  }
+  55% {
+    box-shadow: 0 0 0 8px rgba(var(--accent-rgb), 0), 0 0 24px rgba(var(--accent-rgb), 0.62);
+  }
+}
+
 /* Select ------------------------------------------------------------------ */
 
 .select-wrap {

@@ -17,6 +17,7 @@ import {
   CirclePlay,
   Disc3,
   Download,
+  Sparkles,
 } from 'lucide-react';
 import type { Card, RecognizeResult } from '@shared/types';
 import { useAppStore } from '../stores/app';
@@ -379,6 +380,109 @@ export function AppUpdateDialog() {
           Android installer. You only need to confirm the install.
         </p>
         {info.notes ? <p className="dialog-hint">{info.notes}</p> : null}
+      </div>
+    </Modal>
+  );
+}
+
+const GLASS_INTRO_KEY = 'auralis.glassIntro.v108';
+
+function hasSeenGlassIntro(): boolean {
+  try {
+    return Boolean(window.localStorage.getItem(GLASS_INTRO_KEY));
+  } catch {
+    return false;
+  }
+}
+
+function rememberGlassIntro(): void {
+  try {
+    window.localStorage.setItem(GLASS_INTRO_KEY, '1');
+  } catch {
+    // Private browsing can block storage; the dialog simply appears again.
+  }
+}
+
+/**
+ * One-time 1.0.8 introduction. Glassy mode is off in the new baseline, so this
+ * is the only moment we ask people to try it. "Try later" is a real dismiss:
+ * either choice records the version and the dialog never returns.
+ */
+export function GlassyIntroDialog() {
+  const ready = useAppStore((state) => state.ready);
+  const updatePrompt = useUpdateStore((state) => state.prompt);
+  const welcomeName = useAuthStore((state) => state.welcomeName);
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!ready || updatePrompt || welcomeName || hasSeenGlassIntro()) return;
+    const timer = window.setTimeout(() => setOpen(true), 1200);
+    return () => window.clearTimeout(timer);
+  }, [ready, updatePrompt, welcomeName]);
+
+  const dismiss = () => {
+    rememberGlassIntro();
+    setOpen(false);
+  };
+
+  const tryNow = () => {
+    rememberGlassIntro();
+    setOpen(false);
+    useUiStore.getState().spotlightGlassy();
+    useNavStore.getState().navigate({ page: 'settings', tab: 'appearance' });
+  };
+
+  if (!open || updatePrompt) return null;
+
+  return (
+    <Modal
+      open
+      onClose={dismiss}
+      title="Introducing the new Glassy look"
+      subtitle="Auralis 1.0.8 — a softer, more layered finish."
+      width={460}
+      className="glassy-intro-modal"
+      footer={
+        <>
+          <Button variant="ghost" onClick={dismiss}>
+            Try later
+          </Button>
+          <Button variant="primary" icon={<Sparkles size={16} />} onClick={tryNow}>
+            Try now
+          </Button>
+        </>
+      }
+    >
+      <div className="glassy-intro">
+        <div className="glassy-intro-art" aria-hidden="true">
+          <span className="glassy-intro-orb glassy-intro-orb-a" />
+          <span className="glassy-intro-orb glassy-intro-orb-b" />
+          <span className="glassy-intro-badge">
+            <Sparkles size={13} /> NEW IN 1.0.8
+          </span>
+          <div className="glassy-intro-demo">
+            <div className="glassy-intro-demo-search">
+              <span className="glassy-intro-demo-dot" />
+              <span className="glassy-intro-demo-line" />
+            </div>
+            <div className="glassy-intro-demo-row">
+              <span className="glassy-intro-demo-art" />
+              <span className="glassy-intro-demo-copy">
+                <span />
+                <span />
+              </span>
+              <span className="glassy-intro-demo-play" />
+            </div>
+          </div>
+        </div>
+        <p className="glassy-intro-text">
+          Frosted bars, a blurred player and translucent menus. Glassy mode is off by default in 1.0.8 — tap it on
+          when you want a softer, more layered Auralis.
+        </p>
+        <ul className="glassy-intro-points">
+          <li>Real backdrop blur for the search bar, player and dock.</li>
+          <li>One switch in Appearance. Turn it back off any time.</li>
+        </ul>
       </div>
     </Modal>
   );

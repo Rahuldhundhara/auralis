@@ -108,7 +108,13 @@ function mergeSettings(current: Settings, patch: Partial<Settings>): Settings {
 
 function applyNativeTheme(settings: Settings) {
   try {
-    nativeBridge()?.setTheme(settings.theme !== 'light');
+    const resolved =
+      settings.theme === 'system'
+        ? window.matchMedia('(prefers-color-scheme: light)').matches
+          ? 'light'
+          : 'dark'
+        : settings.theme;
+    nativeBridge()?.setTheme(resolved !== 'light');
   } catch {
     // System bars are cosmetic.
   }

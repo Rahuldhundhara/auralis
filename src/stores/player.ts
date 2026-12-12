@@ -992,8 +992,16 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       if (sameQueue && !options.radio && !options.startAt) {
         // Tapping the already loaded song should not restart it or resolve it
         // again. This keeps repeated taps cheap and prevents native workers
-        // from piling up when the same card is tapped over and over.
-        if (!state.playing && !state.loading) get().play();
+        // from piling up when the same card is tapped over and over. But if
+        // the previous attempt failed, play() would resume whatever stale
+        // source the element still holds — re-run the load instead so the
+        // tapped card is actually retried.
+        if (state.loading || state.playing) return;
+        if (state.error) {
+          void load(list[index], true, 0);
+          return;
+        }
+        get().play();
         return;
       }
       let queue = list;

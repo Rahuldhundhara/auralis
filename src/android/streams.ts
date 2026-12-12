@@ -179,7 +179,18 @@ export class StreamService {
     const pending = pendingStreams.get(key);
     if (pending) return pending;
 
-    const task = this.resolveFresh(track, quality, video, cancelSlow, fastOnly);
+    const task = this.resolveFresh(track, quality, video, cancelSlow, fastOnly).catch(async (error) => {
+      // A resolve can fail because this upload is age-gated, region-locked or
+      // caught by a bot check. A tap must not turn into silence, so for real
+      // playback (never for warm/prefetch) look for another playable result
+      // with the same title/artist and use that stream instead.
+      if (fastOnly || video || track.localPath) throw error;
+      if (/CancelledException|superseded|aborted/i.test(String((error as any)?.message || error))) throw error;
+      const fallback = await this.resolveSearchFallback(track, quality);
+      if (!fallback) throw error;
+      rememberStream(key, fallback);
+      return fallback;
+    });
     pendingStreams.set(key, task);
     void task
       .finally(() => {
@@ -343,6 +354,46 @@ export class StreamService {
         slowTimer = window.setTimeout(startSlow, tryFast ? FAST_FALLBACK_DELAY_MS : 0);
       }
     });
+  }
+
+  /**
+   * Last-chance fallback for a track whose original upload cannot be
+   * resolved: find the same title/artist under another upload and play that
+   * stream instead of leaving the tap silent. Search errors and blocked
+   * candidates are ignored; the caller keeps the original error if nothing
+   * playable is found.
+   */
+  private async resolveSearchFallback(track: Track, quality: string): Promise<StreamInfo | null> {
+    const query = [track.title, ...(track.artists || []).map((artist) => artist.name)]
+      .filter((part) => Boolean(part && part.trim()))
+      .join(' ')
+      .trim();
+    if (!query) return null;
+    try {
+      const result = await window.auralis.yt.search(query, 'songs');
+      const seen = new Set<string>([track.id]);
+      const candidates = [...(result?.songs || []), ...(result?.videos || [])]
+        .filter((candidate) => {
+          if (!candidate?.id || seen.has(candidate.id)) return false;
+          seen.add(candidate.id);
+          return true;
+        })
+        .slice(0, 2);
+      for (const candidate of candidates) {
+        try {
+          // Fast path only: the original already spent its yt-dlp budget, and
+          // another two full workers would leave the tap hanging for a minute
+          // on a permanent block. A live alternate upload resolves in seconds.
+          const info = await this.resolveFresh(candidate, quality, false, false, true);
+          if (info?.url) return { ...info, title: track.title, duration: track.duration };
+        } catch {
+          // Try the next search result.
+        }
+      }
+    } catch {
+      // Search is a best-effort safety net.
+    }
+    return null;
   }
 
   private async resolveWithYtDlp(track: Track, quality: string, video: boolean): Promise<StreamInfo> {

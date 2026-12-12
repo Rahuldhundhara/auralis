@@ -26,10 +26,12 @@ import { QueueList } from './QueuePanel';
 function largerAndroidArtwork(src?: string): string | undefined {
   if (!src || !document.documentElement.classList.contains('is-android')) return src;
   if (!/googleusercontent\.com|ggpht\.com/.test(src)) return src;
+  // 960px variants 404 for channel avatars; 512 is served reliably and is
+  // already larger than the Now Playing frame on every phone.
   if (/=w\d+-h\d+/.test(src)) {
-    return src.replace(/=w\d+-h\d+/, '=w960-h960');
+    return src.replace(/=w\d+-h\d+/, '=w512-h512');
   }
-  if (/=s\d+/.test(src)) return src.replace(/=s\d+/, '=s960');
+  if (/=s\d+/.test(src)) return src.replace(/=s\d+/, '=s512');
   return src;
 }
 

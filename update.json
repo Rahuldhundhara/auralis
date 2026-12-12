@@ -1,7 +1,7 @@
 {
-  "versionCode": 10007,
-  "versionName": "1.0.7",
-  "apkUrl": "https://github.com/Rahuldhundhara/auralis/releases/download/v1.0.7-android/Auralis-1.0.7-android.apk",
-  "sha256": "5B2FF01924AE3DFB701F83ACB7DB206F3917F8A1D45513432AAABAC4E59405B3",
-  "notes": "Auralis 1.0.7: faster song starts (no blocking validation, no duplicate resolves, deferred daily-nudge fetch), playlists no longer disappear after playing a song (cloud/native sync convergence, sign-in migration), profile photo now crops exactly as previewed, section scroll arrows removed, About tab reachable on Android, and assorted button fixes."
+  "versionCode": 10008,
+  "versionName": "1.0.8",
+  "apkUrl": "https://github.com/Rahuldhundhara/auralis/releases/download/v1.0.8-android/Auralis-1.0.8-android.apk",
+  "sha256": "2980209CDC4E8023CDA664F2565F4514C4A4F04D32FAF10C5323DDC19BA2F3A6",
+  "notes": "Auralis 1.0.8: Introducing the new Glassy look — frosted search, player, dock and track menus with real blur, plus a true-black OLED default, mint accent and a one-time Try now card. Glassy mode is off by default and every surface returns to fully solid when it is off. Includes the 1.0.7 polish: edge-to-edge layout, smaller soft home logo, three-row Trending, faster song starts, fixed playlists and cleaner track rows."
 }

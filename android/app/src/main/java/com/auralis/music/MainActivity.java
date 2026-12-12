@@ -54,7 +54,10 @@ import androidx.annotation.Nullable;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.core.view.WindowInsetsControllerCompat;
 
 import org.json.JSONObject;
@@ -87,12 +90,20 @@ public class MainActivity extends AppCompatActivity {
     private AudioManager audioManager;
     private SpeechRecognizer speechRecognizer;
     private boolean voiceSearchWanted;
+    private float safeTopDp;
+    private float safeBottomDp;
+    private float safeLeftDp;
+    private float safeRightDp;
+    private boolean imeOpen;
 
     @Override
     protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
-        applySystemBars();
+        // Draw behind the status/navigation bars, then hand their exact sizes
+        // to the renderer as CSS variables. The renderer keeps the status bar
+        // area as app background/logo while padding real controls inside it.
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
+        applySystemBars(true);
 
         server = new LocalServer(this);
         Exception startupError = null;
@@ -134,6 +145,10 @@ public class MainActivity extends AppCompatActivity {
         root.addView(webView);
         setContentView(root);
         this.root = root;
+        installInsetListener(root);
+        // Chromium starts touch scrolling only in a focused WebView. Claim
+        // focus up front so the first swipe works without needing a tap.
+        webView.requestFocus();
 
         registerLaunchers();
         GoogleSignInOptions googleOptions = new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
@@ -470,6 +485,14 @@ public class MainActivity extends AppCompatActivity {
             }
 
             @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                // The document (and its <html>) is new after every navigation,
+                // so re-apply the inset variables the CSS depends on.
+                injectSafeArea();
+            }
+
+            @Override
             public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
                 Log.e(TAG, "WebView renderer gone, crashed=" + (detail != null && detail.didCrash()));
                 if (webView == view) {
@@ -561,13 +584,69 @@ public class MainActivity extends AppCompatActivity {
         return false;
     }
 
-    private void applySystemBars() {
+    /**
+     * Edge-to-edge system bars: transparent windows so the app background and
+     * the cropped logo reach the top of the screen. Icon contrast follows the
+     * app theme instead of being permanently light.
+     */
+    private void applySystemBars(boolean dark) {
         Window window = getWindow();
-        window.setStatusBarColor(Color.rgb(11, 11, 15));
-        window.setNavigationBarColor(Color.rgb(11, 11, 15));
+        window.setStatusBarColor(Color.TRANSPARENT);
+        window.setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 29) {
+            window.setStatusBarContrastEnforced(false);
+            window.setNavigationBarContrastEnforced(false);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.setNavigationBarDividerColor(Color.TRANSPARENT);
+        }
         WindowInsetsControllerCompat controller = WindowCompat.getInsetsController(window, window.getDecorView());
-        controller.setAppearanceLightStatusBars(false);
-        controller.setAppearanceLightNavigationBars(false);
+        controller.setAppearanceLightStatusBars(!dark);
+        controller.setAppearanceLightNavigationBars(!dark);
+    }
+
+    /**
+     * Keep the WebView full-bleed but tell CSS how much room the system bars
+     * occupy. The renderer pads the search bar and the bottom dock, while the
+     * background/logo deliberately continues behind both bars. The IME is
+     * handled by shrinking the root, which preserves adjustResize behaviour.
+     */
+    private void installInsetListener(View rootView) {
+        ViewCompat.setOnApplyWindowInsetsListener(rootView, (view, insets) -> {
+            Insets bars = insets.getInsets(
+                    WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
+            float density = getResources().getDisplayMetrics().density;
+            safeTopDp = bars.top / density;
+            int ime = insets.getInsets(WindowInsetsCompat.Type.ime()).bottom;
+            imeOpen = ime > 0;
+            // While the keyboard is up it covers the navigation bar, so the
+            // renderer must not reserve the bar inset above the keyboard.
+            safeBottomDp = imeOpen ? 0f : bars.bottom / density;
+            safeLeftDp = bars.left / density;
+            safeRightDp = bars.right / density;
+            if (view.getPaddingBottom() != ime) {
+                view.setPadding(0, 0, 0, ime);
+            }
+            injectSafeArea();
+            return WindowInsetsCompat.CONSUMED;
+        });
+        ViewCompat.requestApplyInsets(rootView);
+    }
+
+    private void injectSafeArea() {
+        if (webView == null) return;
+        String top = String.format(Locale.US, "%.2f", safeTopDp);
+        String bottom = String.format(Locale.US, "%.2f", safeBottomDp);
+        String left = String.format(Locale.US, "%.2f", safeLeftDp);
+        String right = String.format(Locale.US, "%.2f", safeRightDp);
+        String script = "(function(){var d=document.documentElement;if(!d)return;"
+                + "d.style.setProperty('--safe-top','" + top + "px');"
+                + "d.style.setProperty('--safe-bottom','" + bottom + "px');"
+                + "d.style.setProperty('--safe-left','" + left + "px');"
+                + "d.style.setProperty('--safe-right','" + right + "px');"
+                + "d.classList.toggle('ime-open'," + (imeOpen ? "true" : "false") + ");"
+                + "d.classList.add('has-safe-area');})();";
+        webView.evaluateJavascript(script, null);
     }
 
     private void openExternal(String raw) {
@@ -686,6 +765,14 @@ public class MainActivity extends AppCompatActivity {
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 912);
         }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // The renderer can lose document focus after the app was backgrounded;
+        // refocus it so touch panning resumes with the next swipe.
+        if (webView != null) webView.requestFocus();
     }
 
     @Override
@@ -944,7 +1031,7 @@ public class MainActivity extends AppCompatActivity {
 
         @android.webkit.JavascriptInterface
         public void setTheme(boolean dark) {
-            runOnUiThread(MainActivity.this::applySystemBars);
+            runOnUiThread(() -> applySystemBars(dark));
         }
 
         @android.webkit.JavascriptInterface

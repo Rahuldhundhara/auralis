@@ -260,6 +260,8 @@ export interface Settings {
   hardwareAcceleration: boolean;
   scrobbleThreshold: number;
   sidebarCollapsed: boolean;
+  /** Glassy translucent chrome everywhere. Undefined means on (legacy installs). */
+  glassyMode?: boolean;
 }
 
 export interface LocalPlaylist {

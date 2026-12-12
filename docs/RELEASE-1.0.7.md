@@ -27,6 +27,18 @@ installed 1.0.4/1.0.5/1.0.6 user is offered this build by the in-app updater.
 
 ## Follow-up fixes (same 1.0.7 build)
 
+- Home hero/tagline panel and playback aurora removed. A three-row
+  cylindrical Made-for-you scroller (playlists, likes, recent, searched
+  songs) now sits on top; rows scroll manually (finger/trackpad) with edge
+  fade — no auto-marquee and no rotation. The background shows only a
+  static, zoomed, transparent Auralis logo that scrolls away with the page.
+  Appearance has a **Glassy mode** toggle: ON makes every bar/button/card
+  glassy/translucent app-wide; OFF returns all surfaces (and the logo
+  backdrop) to solid normal. Floating overlays (queue drawer, modals, menus,
+  Now Playing) stay fully opaque in both modes so nothing bleeds through.
+  Search warms and the daily-nudge fetch now skip while a song is
+  loading/playing.
+
 - Track rows are cleaner: the inline download icon and remove (×) button were
   removed. Every row now shows only duration, like (heart) and the "⋯" menu;
   Download and Remove-from-playlist live inside that menu.
@@ -50,6 +62,42 @@ installed 1.0.4/1.0.5/1.0.6 user is offered this build by the in-app updater.
   auto-zooming from natural pixels; an un-applied crop is applied on Save and
   read errors are reported.
 - Section scroll arrows removed (finger scrolling only; "Show all" stays).
+- Final polish: Made-for-you rows keep a frozen order for the whole session,
+  so a card never moves under a finger, and every tap resolves and plays that
+  exact song even when the fast stream fails (fallback search kicks in,
+  ~13s worst case). Now Playing artwork requests the reliable 512px avatar
+  size because 960px channel avatars return 404 and left the frame blank.
+- New Android backdrop logo: one giant mark cropped to its right half and
+  anchored off the top-left corner, blurred, lying behind "Made for you" and
+  sliding up with the page. It never reaches Trending, and the glassy search
+  pill blurs it visibly as it passes underneath.
+- Glass now survives real phones: frosted fills use plain rgba instead of
+  `color-mix`, which older Android WebViews reject (the fallback made the top
+  bar and player opaque). The mini player is lifted over the scrolling page
+  with reserved bottom padding, so cards visibly blur through it and stay
+  reachable.
+- Trending uses the Made-for-you card design in three stacked rows inside one
+  horizontal scroller, so a single swipe moves all three rows together. It
+  stays in its original lower position with no background logo behind it.
+- True edge-to-edge on Android: the app draws under the status and navigation
+  bars (`setDecorFitsSystemWindows(false)`, transparent bars, `100dvh`), and
+  native insets are injected as safe-area CSS variables so page art, the top
+  bar, the search pill and the dock reach the screen edges without clipping.
+  The search bar and the whole player + bottom navigation dock overlay the
+  scrolling page with real backdrop blur, so content visibly frosts as it
+  passes underneath. System bar icons follow the app theme.
+- Adaptive for every screen: layouts were checked at 360×568, 360×640,
+  640×360 landscape and 800×1280 tablet, including left/right cutout insets;
+  the dock, search field and player stay inside the visible area on each.
+- The keyboard no longer fights the layout: while the IME is open the dock
+  hides, the bottom inset drops to zero, and the focused field/results get the
+  remaining height. The WebView also claims focus on start/resume, so the
+  first touch swipe scrolls instead of being swallowed by a cold renderer.
+- Final glass polish: the cropped home logo wash is slightly smaller and
+  softer (11px blur, more spread), the track "⋯" menu now frosts with the same
+  translucent fill/hairline/blur as the rest of Glassy mode, and turning
+  Glassy mode off returns the header, search pill and player to fully solid,
+  unblurred surfaces.
 - Fixed: artist-page "More" menu crash (JSX icon), updater doing nothing when
   install permission was already granted, one-way lyrics provider toggles,
   silent cookie-dialog failures, recognition mic orphaned by tab switches,
@@ -73,6 +121,6 @@ installed 1.0.4/1.0.5/1.0.6 user is offered this build by the in-app updater.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `Auralis-1.0.7-android.apk` | 105980984 | `5B2FF01924AE3DFB701F83ACB7DB206F3917F8A1D45513432AAABAC4E59405B3` |
-| `Auralis-1.0.7-android.aab` | 105476562 | `85F145A85703856BF373503DC6245524E69D9FBE89937656CDBB8BEFF5E09DCC` |
+| `Auralis-1.0.7-android.apk` | 106018642 | `E5E5E25AB3EA9A51D30AB8AFF4918471C24D79009ECA54640265430CB3A64AF8` |
+| `Auralis-1.0.7-android.aab` | 105514297 | `F9C9F8779040BFCA0F93B7595D595AF0896150AEFB3ED680C0E56FB97C2BB71D` |
 

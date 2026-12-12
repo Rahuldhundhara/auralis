@@ -4,7 +4,6 @@ import {
   useLayoutEffect,
   useRef,
   useState,
-  type CSSProperties,
   type ErrorInfo,
   type ReactNode,
 } from 'react';
@@ -31,8 +30,7 @@ import { startCloudSync, stopCloudSync } from './lib/sync';
 import { clearRecommendationCache } from './lib/recommendations';
 import { buildDailyMessages } from './lib/dailyNudge';
 import { useUpdateStore } from './stores/update';
-import { AppUpdateDialog } from './components/Dialogs';
-import { DialogHost } from './components/Dialogs';
+import { AppUpdateDialog, DialogHost, GlassyIntroDialog } from './components/Dialogs';
 import { HomePage } from './pages/Home';
 import { ExplorePage } from './pages/Explore';
 import { SearchPage } from './pages/Search';
@@ -187,9 +185,6 @@ export default function App() {
   const key = routeKey(route);
   const authStatus = useAuthStore((state) => state.status);
   const syncReady = useAuthStore((state) => state.syncReady);
-  const playing = usePlayerStore((state) => state.playing);
-  const buffering = usePlayerStore((state) => state.buffering || state.loading);
-  const [auroraShift, setAuroraShift] = useState(0);
   const [authScreen, setAuthScreen] = useState<'landing' | 'login' | 'signup' | 'forgot'>('landing');
   // Taste selection is optional now: never block the app (or a Settings tap)
   // behind the language/artist setup screen.
@@ -224,26 +219,25 @@ export default function App() {
     // Defer well past first paint/playback so the trending fetch never
     // competes with the Home feed or the first song tap. Scheduling is
     // inexact daily anyway, so a 20s delay changes nothing user-visible.
-    const timer = window.setTimeout(() => {
+    let retryTimer = 0;
+    const run = () => {
       void (async () => {
+        const player = usePlayerStore.getState();
+        if (player.loading || player.playing) {
+          retryTimer = window.setTimeout(run, 30_000);
+          return;
+        }
         const messages = await buildDailyMessages().catch(() => []);
         if (cancelled || !messages.length) return;
         await window.auralis.app.scheduleDailyNotification('Auralis', messages.join('|'));
       })();
-    }, 20_000);
+    };
+    const timer = window.setTimeout(run, 20_000);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
+      window.clearTimeout(retryTimer);
     };
-  }, []);
-
-  useEffect(() => {
-    const onShift = (event: Event) => {
-      const detail = (event as CustomEvent<{ index?: number }>).detail;
-      if (typeof detail?.index === 'number') setAuroraShift(detail.index);
-    };
-    window.addEventListener('auralis-aurora-shift', onShift);
-    return () => window.removeEventListener('auralis-aurora-shift', onShift);
   }, []);
 
   useEffect(() => {
@@ -414,17 +408,6 @@ export default function App() {
 
   return (
     <div className="app-shell">
-      {playing ? (
-        <div
-          className={`aurora-lights ${buffering ? 'is-buffering' : ''}`}
-          aria-hidden="true"
-          style={{ '--aurora-hue': `${auroraShift * 64}deg` } as CSSProperties}
-        >
-          <span className="aurora-orb aurora-orb-a" />
-          <span className="aurora-orb aurora-orb-b" />
-          <span className="aurora-orb aurora-orb-c" />
-        </div>
-      ) : null}
       <TitleBar />
       {ready ? (
         <div className="app-body">
@@ -460,6 +443,7 @@ export default function App() {
       <DialogHost />
       <Toasts />
       <ContextMenu />
+      <GlassyIntroDialog />
       {/* Also required here: signed-in users never see an onboarding branch,
           so without this the prompt mounts only while auth is still checking
           and vanishes as soon as the main shell appears. */}

@@ -12,8 +12,8 @@ android {
         applicationId = "com.auralis.music"
         minSdk = 24
         targetSdk = 34
-        versionCode = 10007
-        versionName = "1.0.7"
+        versionCode = 10008
+        versionName = "1.0.8"
 
         val abis = (providers.gradleProperty("auralis.abis").orNull
             ?: "arm64-v8a,armeabi-v7a")

@@ -1,0 +1,463 @@
+/* Made-for-you rows + optional glassy chrome (Appearance → Glassy mode).
+   One natural frosted-glass recipe everywhere: plain translucent white,
+   a hairline border and a soft blur. No accent tinting, no glow shadows
+   and no gradient highlights, so surfaces look like plain glass rather
+   than a rendered effect. Floating overlays stay fully opaque. */
+
+/* ----------------------------------------------------------------- bars -- */
+
+/* Glass fills use plain rgba (no color-mix) so older Android WebViews still
+   paint them translucent; color-mix would invalidate the declaration and
+   leave the opaque fallback behind. */
+html.is-glassy {
+  --glass-bar-fill: rgba(4, 4, 6, 0.08);
+  --glass-player-fill: rgba(4, 4, 6, 0.48);
+  --glass-nav-fill: rgba(4, 4, 6, 0.48);
+  --glass-sidebar-fill: rgba(4, 4, 6, 0.54);
+}
+
+html.is-glassy[data-theme='light'] {
+  --glass-bar-fill: rgba(255, 255, 255, 0.55);
+  --glass-player-fill: rgba(255, 255, 255, 0.64);
+  --glass-nav-fill: rgba(255, 255, 255, 0.6);
+  --glass-sidebar-fill: rgba(255, 255, 255, 0.64);
+}
+
+html.is-glassy .top-bar {
+  position: relative;
+  overflow: hidden;
+  background: var(--glass-bar-fill);
+  border-bottom-color: rgba(255, 255, 255, 0.1);
+  box-shadow: none;
+  backdrop-filter: blur(16px) saturate(1.25);
+}
+
+html.is-glassy .top-bar > * {
+  position: relative;
+  z-index: 1;
+}
+
+html.is-glassy .player-bar {
+  background: var(--glass-player-fill);
+  border-top-color: rgba(255, 255, 255, 0.1);
+  box-shadow: none;
+  backdrop-filter: blur(16px) saturate(1.25);
+}
+
+html.is-glassy .mobile-nav {
+  background: var(--glass-nav-fill);
+  border-top-color: rgba(255, 255, 255, 0.1);
+  box-shadow: none;
+  backdrop-filter: blur(16px) saturate(1.25);
+}
+
+html.is-glassy .sidebar {
+  background: var(--glass-sidebar-fill);
+  border-right-color: rgba(255, 255, 255, 0.09);
+  box-shadow: none;
+  backdrop-filter: blur(16px) saturate(1.25);
+}
+
+/* ------------------------------------- every surface: the same glass -- */
+
+html.is-glassy .recognize-pill,
+html.is-glassy .account-chip,
+html.is-glassy .btn:not(.btn-primary),
+html.is-glassy .button:not(.button-primary),
+html.is-glassy .btn-ghost,
+html.is-glassy .btn-outline,
+html.is-glassy .btn-secondary,
+html.is-glassy .icon-btn,
+html.is-glassy .chip,
+html.is-glassy .library-tab,
+html.is-glassy .settings-category,
+html.is-glassy .text-button,
+html.is-glassy .track-row,
+html.is-glassy .quick-card,
+html.is-glassy .quick-mix-card,
+html.is-glassy .theme-card,
+html.is-glassy .settings-card,
+html.is-glassy .settings-card-icon,
+html.is-glassy .shelf-list-card,
+html.is-glassy .artist-station-card,
+html.is-glassy .sidebar-create-card,
+html.is-glassy .account-stats > div,
+html.is-glassy .library-stat,
+html.is-glassy .create-playlist-card,
+html.is-glassy .settings-category-icon,
+html.is-glassy .account-empty-icon,
+html.is-glassy .auth-card,
+html.is-glassy .landing-card,
+html.is-glassy .mfy-card,
+html.is-glassy .toggle,
+html.is-glassy .field input,
+html.is-glassy .field textarea,
+html.is-glassy .field select,
+html.is-glassy .modal input,
+html.is-glassy .modal textarea,
+html.is-glassy .modal select,
+html.is-glassy .setting-row input,
+html.is-glassy input[type='text'],
+html.is-glassy input[type='search'] {
+  background: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: none;
+  backdrop-filter: blur(13px) saturate(1.25);
+}
+
+/* Search field: more transparent than other surfaces, so the backdrop
+   logo and page colour show through it on every page. */
+html.is-glassy .search-field {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.32);
+  /* A single hairline of light on the top edge reads as a glass rim; it is
+     not a gradient and adds no accent glow. */
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(20px) saturate(1.35);
+}
+
+html.is-glassy .search-field:focus-within,
+html.is-glassy .search-field.is-open {
+  background: rgba(255, 255, 255, 0.055);
+  border-color: rgba(255, 255, 255, 0.38);
+}
+
+/* Buttons everywhere (including inside modals/menus) get the glass look. */
+html.is-glassy button:not(.btn-primary):not(.button-primary):not(.search-field),
+html.is-glassy .mobile-nav-item .mobile-nav-icon {
+  backdrop-filter: blur(12px) saturate(1.2);
+}
+
+/* Primary buttons stay solid accent, just without the glow shadow. */
+html.is-glassy .btn-primary,
+html.is-glassy .button-primary {
+  background: var(--accent);
+  box-shadow: none;
+}
+
+/* Selected/on states keep their accent fill over the glass. */
+html.is-glassy .chip.is-selected {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--accent-contrast);
+}
+
+html.is-glassy .toggle.is-on {
+  background: var(--accent);
+  border-color: transparent;
+}
+
+html.is-glassy .library-tab.is-active {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+/* Shelf artwork stays borderless; only its rows/containers get glass. */
+html.is-glassy .media-card {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+/* ---------------------------------------------------------- light theme -- */
+
+html.is-glassy[data-theme='light'] .top-bar {
+  border-bottom-color: rgba(0, 0, 0, 0.07);
+}
+
+html.is-glassy[data-theme='light'] .search-field,
+html.is-glassy[data-theme='light'] .recognize-pill,
+html.is-glassy[data-theme='light'] .account-chip,
+html.is-glassy[data-theme='light'] .btn:not(.btn-primary),
+html.is-glassy[data-theme='light'] .button:not(.button-primary),
+html.is-glassy[data-theme='light'] .btn-ghost,
+html.is-glassy[data-theme='light'] .btn-outline,
+html.is-glassy[data-theme='light'] .btn-secondary,
+html.is-glassy[data-theme='light'] .icon-btn,
+html.is-glassy[data-theme='light'] .chip,
+html.is-glassy[data-theme='light'] .library-tab,
+html.is-glassy[data-theme='light'] .settings-category,
+html.is-glassy[data-theme='light'] .text-button,
+html.is-glassy[data-theme='light'] .track-row,
+html.is-glassy[data-theme='light'] .quick-card,
+html.is-glassy[data-theme='light'] .quick-mix-card,
+html.is-glassy[data-theme='light'] .theme-card,
+html.is-glassy[data-theme='light'] .settings-card,
+html.is-glassy[data-theme='light'] .settings-card-icon,
+html.is-glassy[data-theme='light'] .shelf-list-card,
+html.is-glassy[data-theme='light'] .artist-station-card,
+html.is-glassy[data-theme='light'] .sidebar-create-card,
+html.is-glassy[data-theme='light'] .account-stats > div,
+html.is-glassy[data-theme='light'] .library-stat,
+html.is-glassy[data-theme='light'] .create-playlist-card,
+html.is-glassy[data-theme='light'] .settings-category-icon,
+html.is-glassy[data-theme='light'] .account-empty-icon,
+html.is-glassy[data-theme='light'] .auth-card,
+html.is-glassy[data-theme='light'] .landing-card,
+html.is-glassy[data-theme='light'] .mfy-card,
+html.is-glassy[data-theme='light'] .toggle,
+html.is-glassy[data-theme='light'] .field input,
+html.is-glassy[data-theme='light'] .field textarea,
+html.is-glassy[data-theme='light'] .field select,
+html.is-glassy[data-theme='light'] .modal input,
+html.is-glassy[data-theme='light'] .modal textarea,
+html.is-glassy[data-theme='light'] .modal select {
+  background: rgba(255, 255, 255, 0.5);
+  border-color: rgba(0, 0, 0, 0.09);
+  box-shadow: none;
+}
+
+html.is-glassy[data-theme='light'] .library-tab.is-active {
+  background: rgba(255, 255, 255, 0.7);
+}
+
+html.is-glassy[data-theme='light'] .media-card {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+html.is-glassy[data-theme='light'] .player-bar,
+html.is-glassy[data-theme='light'] .mobile-nav,
+html.is-glassy[data-theme='light'] .sidebar {
+  border-top-color: rgba(0, 0, 0, 0.08);
+  border-right-color: rgba(0, 0, 0, 0.08);
+}
+
+/* Normal mode: no backdrop logo wash and no glass residue. The header and
+   search pill must go fully solid when Glassy mode is off, otherwise the
+   pill still reads as frosted glass over the page. */
+html:not(.is-glassy) .home-logo-bg {
+  display: none;
+}
+
+html:not(.is-glassy) .top-bar {
+  background: var(--bg);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html:not(.is-glassy) .search-field {
+  background: var(--surface-2);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html:not(.is-glassy) .search-field:focus-within,
+html:not(.is-glassy) .search-field.is-open {
+  background: var(--surface);
+}
+
+html:not(.is-glassy) .player-bar {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* ----------------------------------------------- floating overlays ------ */
+/* Queue, modals and Now Playing stay opaque in both modes so nothing
+   underneath bleeds through. The track "⋯" menu is the exception: it is a
+   small, transient surface, so Glassy mode gives it the same frosted recipe
+   as the rest of the chrome. */
+
+.queue-drawer {
+  background: var(--bg-elevated);
+}
+
+.modal {
+  background: var(--surface);
+}
+
+.context-menu {
+  background: var(--surface);
+}
+
+html.is-glassy .context-menu,
+html.is-glassy .submenu {
+  background: rgba(8, 8, 12, 0.55);
+  border-color: rgba(255, 255, 255, 0.14);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  -webkit-backdrop-filter: blur(22px) saturate(1.3);
+  backdrop-filter: blur(22px) saturate(1.3);
+}
+
+html.is-glassy .menu-item:hover:not(.is-disabled),
+html.is-glassy .menu-item.is-open {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+html.is-glassy[data-theme='light'] .context-menu,
+html.is-glassy[data-theme='light'] .submenu {
+  background: rgba(255, 255, 255, 0.68);
+  border-color: rgba(0, 0, 0, 0.1);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+}
+
+html.is-glassy[data-theme='light'] .menu-item:hover:not(.is-disabled),
+html.is-glassy[data-theme='light'] .menu-item.is-open {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+.now-playing {
+  background: var(--bg);
+}
+
+/* ------------------------------------------------------ Made for you -- */
+
+.made-for-you-rows {
+  margin: 6px 0 20px;
+  position: relative;
+  z-index: 1;
+}
+
+.mfy-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 0 8px;
+}
+
+.mfy-row {
+  /* Manual finger/trackpad scrolling only — no auto-marquee. */
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 10%, #000 90%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 10%, #000 90%, transparent 100%);
+}
+
+.mfy-row::-webkit-scrollbar {
+  display: none;
+}
+
+.mfy-tilt {
+  /* Plain wrapper on purpose. The old rotateX(10deg) / preserve-3d tilt made
+     Chromium hit-test taps between the cards on Android WebView, so visually
+     tapping a card sometimes hit the row underneath and nothing played.
+     A flat row is worth keeping every tap reliable. */
+  width: max-content;
+}
+
+.mfy-track {
+  display: flex;
+  width: max-content;
+  gap: 10px;
+  padding-right: 10px;
+}
+
+.mfy-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 0 0 158px;
+  min-width: 0;
+  width: 158px;
+  max-width: 158px;
+  height: 58px;
+  padding: 7px 10px 7px 7px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease;
+}
+
+.mfy-card:hover {
+  transform: translateY(-2px) scale(1.03);
+  border-color: rgba(var(--accent-rgb), 0.45);
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.35);
+}
+
+.mfy-card:active {
+  transform: scale(0.97);
+}
+
+.mfy-art {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  border-radius: 10px;
+  object-fit: cover;
+}
+
+/* Immediate feedback on tap: some resolvers take a few seconds, and without
+   this the card looked like a dead click while the worker was still starting. */
+.mfy-loading {
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.52);
+  color: #fff;
+  pointer-events: none;
+}
+
+.mfy-copy {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.mfy-copy strong {
+  display: block;
+  max-width: 100%;
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mfy-copy span {
+  display: block;
+  max-width: 100%;
+  font-size: 10.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---------------------------------------------------------- Trending -- */
+
+/* One scroller, three stacked rows: swiping right moves every row together
+   instead of each row drifting on its own. */
+.trending-rows {
+  margin: 6px 0 20px;
+  position: relative;
+  z-index: 1;
+}
+
+.trending-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 8%, #000 92%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 8%, #000 92%, transparent 100%);
+  padding: 4px 0 8px;
+}
+
+.trending-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.trending-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(3, 58px);
+  grid-auto-columns: 158px;
+  gap: 10px;
+  width: max-content;
+  padding-right: 10px;
+}
+
+.trending-card {
+  width: 158px;
+  max-width: 158px;
+}

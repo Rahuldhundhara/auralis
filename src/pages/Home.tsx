@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Loader2, Play, Radio } from 'lucide-react';
-import type { Card, Shelf as ShelfType } from '@shared/types';
+import type { Card, Shelf as ShelfType, Track } from '@shared/types';
 import { useAppStore } from '../stores/app';
 import { useNavStore } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
@@ -13,35 +13,199 @@ import { currentTasteProfile, personalizedShelves } from '../lib/recommendations
 import { Artwork, Button, ErrorPanel, IconButton, PageSkeleton } from '../components/primitives';
 import { Shelf } from '../components/MediaCard';
 
-const HERO_TAGLINES = [
-  'Your sound. Your story.',
-  'Press play, feel everything.',
-  'Find your frequency.',
-  'Every mood has a soundtrack.',
-  'Music that moves with you.',
-  'Turn the moment up.',
-];
+/** Three-row cylindrical Made-for-you scroller (playlists, likes, recent, searched). */
+function MadeForYouRows({ seedTracks }: { seedTracks: Track[] }) {
+  const liked = useAppStore((state) => state.library.liked);
+  const recent = useAppStore((state) => state.library.recent);
+  const playlists = useAppStore((state) => state.library.playlists);
+  const searchHistory = useAppStore((state) => state.library.searchHistory);
+  const currentTrackId = usePlayerStore((state) => state.current?.id);
+  const trackLoading = usePlayerStore((state) => state.loading);
+  const [searched, setSearched] = useState<Track[]>([]);
 
-const TAGLINE_KEY = 'auralis.heroTaglineIndex';
+  // Playing a track updates `recent`, and the initial Firebase sync can replace
+  // the fallback seed list. Both used to rebuild and reshuffle all three rows,
+  // so a card slid away right as the user tapped it. Keep the very first order
+  // for the lifetime of this screen and only append tracks that were never
+  // shown; a card that has been painted never moves or disappears mid-tap.
+  const orderRef = useRef<string[]>([]);
+  const poolRef = useRef<Map<string, Track>>(new Map());
+  const rows = useMemo(() => {
+    const seen = new Set<string>();
+    const pool: Track[] = [];
+    const add = (track: Track | undefined) => {
+      if (!track?.id || seen.has(track.id)) return;
+      seen.add(track.id);
+      pool.push(track);
+    };
+    for (const track of [...playlists].sort((a, b) => b.updatedAt - a.updatedAt)) {
+      for (const item of track.tracks || []) add(item);
+    }
+    for (const track of liked) add(track);
+    for (const track of recent) add(track);
+    for (const track of searched) add(track);
+    for (const track of seedTracks) add(track);
 
-/** Advance once per app launch so every restart shows a different line. */
-function nextTaglineIndex(): number {
-  let current = 0;
-  try {
-    current = Number(localStorage.getItem(TAGLINE_KEY)) || 0;
-  } catch {
-    current = 0;
-  }
-  const next = (current + 1) % HERO_TAGLINES.length;
-  try {
-    localStorage.setItem(TAGLINE_KEY, String(next));
-  } catch {
-    // Storage disabled: the line still changes within this session.
-  }
-  return next;
+    const tracks = poolRef.current;
+    for (const track of pool) tracks.set(track.id, track);
+
+    let order = orderRef.current;
+    if (!order.length) order = shuffleArray([...tracks.keys()]);
+    const known = new Set(order);
+    for (const id of tracks.keys()) {
+      if (known.has(id)) continue;
+      known.add(id);
+      order.push(id);
+    }
+    orderRef.current = order;
+
+    const out: Track[][] = [[], [], []];
+    order.forEach((id, index) => {
+      const track = tracks.get(id);
+      if (track) out[index % 3].push(track);
+    });
+    return out.filter((row) => row.length >= 2);
+  }, [liked, recent, playlists, searched, seedTracks]);
+
+  const baseCount = useMemo(() => {
+    const seen = new Set<string>();
+    for (const playlist of playlists) for (const track of playlist.tracks || []) if (track?.id) seen.add(track.id);
+    for (const track of liked) if (track?.id) seen.add(track.id);
+    for (const track of recent) if (track?.id) seen.add(track.id);
+    for (const track of seedTracks) if (track?.id) seen.add(track.id);
+    return seen.size;
+  }, [playlists, liked, recent, seedTracks]);
+
+  useEffect(() => {
+    // Searched songs are a bonus: fetch deferred + in parallel, only when the
+    // local pool is small, so they never delay the Home feed or a first tap.
+    if (baseCount >= 12) return;
+    const queries = [...new Set((searchHistory || []).map((q) => q.trim()).filter(Boolean))].slice(0, 2);
+    if (!queries.length) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void Promise.allSettled(queries.map((query) => window.auralis.yt.search(query, 'songs'))).then((results) => {
+        if (cancelled) return;
+        const found: Track[] = [];
+        for (const result of results) {
+          if (result.status !== 'fulfilled') continue;
+          const top = (result.value?.songs || []).find((track) => Boolean(track?.id));
+          if (top) found.push(top);
+        }
+        if (!cancelled) setSearched(found);
+      });
+    }, 2500);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [baseCount, searchHistory]);
+
+  if (!rows.length) return null;
+
+  return (
+    <section className="made-for-you-rows">
+      <div className="section-heading">
+        <div>
+          <h2>Made for you</h2>
+          <span className="section-subtitle">From your playlists, likes, recent and searched songs</span>
+        </div>
+      </div>
+      <div className="mfy-rows">
+        {rows.map((row, rowIndex) => (
+          <div className="mfy-row" key={rowIndex}>
+            <div className="mfy-tilt">
+              <div className="mfy-track">
+                {row.map((track, index) => (
+                  <button
+                    type="button"
+                    key={`${track.id}-${index}`}
+                    className="mfy-card"
+                    onClick={() => {
+                      // playQueue filters tracks without an id; use the filtered
+                      // index so the tapped card is always the one that starts.
+                      const playable = row.filter((item) => Boolean(item?.id));
+                      const target = Math.max(0, playable.findIndex((item) => item.id === track.id));
+                      if (!playable.length) return;
+                      usePlayerStore.getState().playQueue(playable, target);
+                    }}
+                    title={track.title}
+                  >
+                    <Artwork src={track.thumbnail} alt={track.title} className="mfy-art" />
+                    <span className="mfy-copy">
+                      <strong>{track.title}</strong>
+                      <span>{(track.artists || []).map((a) => a.name).join(', ')}</span>
+                    </span>
+                    {trackLoading && currentTrackId === track.id ? (
+                      <span className="mfy-loading" aria-hidden="true">
+                        <Loader2 size={15} className="spin" />
+                      </span>
+                    ) : null}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
 }
 
-const TAGLINE_INDEX = nextTaglineIndex();
+/** Trending: one horizontal scroller with three stacked rows, so a single
+    finger swipe moves the whole three-row block together. */
+function TrendingRows({ shelf }: { shelf: ShelfType }) {
+  const navigateEndpoint = useNavStore((state) => state.navigateEndpoint);
+  const currentTrackId = usePlayerStore((state) => state.current?.id);
+  const trackLoading = usePlayerStore((state) => state.loading);
+  const tracks = useMemo(() => tracksFromPage({ shelves: [shelf] }), [shelf]);
+  if (!tracks.length) return null;
+  return (
+    <section className="trending-rows">
+      <div className="section-heading">
+        <div>
+          <h2>{shelf.title || 'Trending'}</h2>
+        </div>
+        {shelf.endpoint ? (
+          <div className="section-heading-actions">
+            <Button variant="ghost" size="sm" onClick={() => navigateEndpoint(shelf.endpoint, shelf.title)}>
+              Show all
+            </Button>
+          </div>
+        ) : null}
+      </div>
+      <div className="trending-scroll">
+        <div className="trending-grid">
+          {tracks.map((track, index) => (
+            <button
+              type="button"
+              key={`${track.id}-${index}`}
+              className="mfy-card trending-card"
+              onClick={() => {
+                const playable = tracks.filter((item) => Boolean(item?.id));
+                const target = Math.max(0, playable.findIndex((item) => item.id === track.id));
+                if (!playable.length) return;
+                usePlayerStore.getState().playQueue(playable, target);
+              }}
+              title={track.title}
+            >
+              <Artwork src={track.thumbnail} alt={track.title} className="mfy-art" />
+              <span className="mfy-copy">
+                <strong>{track.title}</strong>
+                <span>{(track.artists || []).map((a) => a.name).join(', ')}</span>
+              </span>
+              {trackLoading && currentTrackId === track.id ? (
+                <span className="mfy-loading" aria-hidden="true">
+                  <Loader2 size={15} className="spin" />
+                </span>
+              ) : null}
+            </button>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
 
 function QuickAccess() {
   const recent = useAppStore((state) => state.library.recent).slice(0, 20);
@@ -113,17 +277,22 @@ function QuickAccess() {
 }
 
 function HomeLogoBackground({ pageRef }: { pageRef: RefObject<HTMLDivElement | null> }) {
+  const logoRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    // Android uses a static, unblurred watermark; the scroll-driven blur is a
-    // desktop effect and costs frames in the WebView.
-    if (isAndroidShell) return;
     const page = pageRef.current;
     if (!page) return;
     const scroller = page.closest('.content-scroll') as HTMLElement | null;
     let frame = 0;
     const update = () => {
       frame = 0;
-      const offset = scroller?.scrollTop || 0;
+      const offset = Math.max(0, scroller?.scrollTop || 0);
+      if (isAndroidShell) {
+        // The layer is fixed and full-width, so only the vertical offset is
+        // animated. Anchoring it to scrollTop makes the mark move with the
+        // page (and disappear behind the top bar) on every Android WebView.
+        if (logoRef.current) logoRef.current.style.transform = `translate3d(0, ${-offset}px, 0)`;
+        return;
+      }
       const fade = Math.max(0, 1 - offset / 420);
       page.style.setProperty('--home-logo-opacity', String(Math.min(0.28, fade * 0.28)));
       page.style.setProperty('--home-logo-shift', `${Math.min(120, offset * 0.16)}px`);
@@ -132,19 +301,27 @@ function HomeLogoBackground({ pageRef }: { pageRef: RefObject<HTMLDivElement | n
       if (!frame) frame = window.requestAnimationFrame(update);
     };
     update();
+    // The shell restores the last scroll position a frame after mount; a
+    // second pass keeps the mark anchored to the restored offset.
+    const settle = window.setTimeout(update, 180);
     scroller?.addEventListener('scroll', request, { passive: true });
+    // Scroll events do not bubble, but they can be captured at the document
+    // level. This also catches the shell scroller if the closest() lookup ran
+    // before the layout settled.
+    document.addEventListener('scroll', request, { passive: true, capture: true });
     window.addEventListener('resize', request);
     return () => {
       if (frame) window.cancelAnimationFrame(frame);
+      window.clearTimeout(settle);
       scroller?.removeEventListener('scroll', request);
+      document.removeEventListener('scroll', request, { capture: true });
       window.removeEventListener('resize', request);
     };
   }, [pageRef]);
 
   return (
-    <div className="home-logo-bg" aria-hidden="true">
-      <span className="home-logo-word">AURALIS</span>
-      <img src="./icon.png" alt="" draggable={false} />
+    <div className="home-logo-bg" ref={logoRef} aria-hidden="true">
+      <img src="./icon-logo-transparent.png" alt="" draggable={false} />
     </div>
   );
 }
@@ -315,10 +492,6 @@ function RecommendedArtistStations({ shelves }: { shelves: ShelfType[] }) {
 }
 
 export function HomePage() {
-  useEffect(() => {
-    // One hue per launch, matched to the tagline chosen at startup.
-    window.dispatchEvent(new CustomEvent('auralis-aurora-shift', { detail: { index: TAGLINE_INDEX } }));
-  }, []);
 
   const { data, loading, error, reload } = useAsync(() => window.auralis.yt.home(), []);
   const [extraShelves, setExtraShelves] = useState<ShelfType[]>([]);
@@ -426,58 +599,29 @@ export function HomePage() {
   if (loading && !data) return <PageSkeleton />;
   if (error && !data) return <ErrorPanel message={error} retry={reload} />;
 
-  const tracks = tracksFromPage(data);
-
-  const shuffleLibrary = () => {
-    const pool = liked.length ? liked : recent;
-    if (!pool.length) {
-      navigate({ page: 'explore' });
-      return;
-    }
-    usePlayerStore.getState().playQueue(shuffleArray(pool), 0);
-  };
-
-  const heroTracks = tracks.slice(0, 4);
+  // Personalised picks first; the regular Home feed is the fallback so the
+  // section is never empty (new users / signed-out library included).
+  const seedTracks = [
+    ...(personalShelves.find((shelf) => shelf.title === 'Made for you')?.items || []).map((item) => item.track),
+    ...tracksFromPage(data),
+  ].filter((track): track is Track => Boolean(track?.id));
 
   return (
     <div className="page home-page" ref={pageRef}>
       <HomeLogoBackground pageRef={pageRef} />
-      <section className="home-hero">
-        <div className="home-hero-copy">
-          <h1 className="home-tagline">{HERO_TAGLINES[TAGLINE_INDEX]}</h1>
-          <div className="home-hero-actions">
-            <Button variant="primary" icon={<Play size={17} fill="currentColor" />} onClick={shuffleLibrary}>
-              Shuffle my library
-            </Button>
-          </div>
-        </div>
-        <div className="home-hero-art" aria-hidden="true">
-          {heroTracks.length ? (
-            heroTracks.map((track, index) => (
-              <Artwork
-                key={`${track.id}-${index}`}
-                src={track.thumbnail}
-                alt={track.title}
-                className={`hero-tile hero-tile-${index + 1}`}
-              />
-            ))
-          ) : (
-            <div className="hero-tile hero-tile-placeholder">
-              <img src="./icon.png" alt="" />
-            </div>
-          )}
-        </div>
-      </section>
+      <MadeForYouRows seedTracks={seedTracks} />
 
       <QuickAccess />
 
       <div className="shelf-stack">
-        {shelves.map((shelf, index) => (
-          <Fragment key={`${shelf.title}-${index}`}>
-            {index === artistStationsIndex ? <RecommendedArtistStations shelves={shelves} /> : null}
-            <Shelf shelf={shelf} />
-          </Fragment>
-        ))}
+        {shelves
+          .filter((shelf) => shelf.title !== 'Made for you')
+          .map((shelf, index) => (
+            <Fragment key={`${shelf.title}-${index}`}>
+              {index === 0 ? <RecommendedArtistStations shelves={shelves} /> : null}
+              {shelf.title === 'Trending' ? <TrendingRows shelf={shelf} /> : <Shelf shelf={shelf} />}
+            </Fragment>
+          ))}
       </div>
 
       <div ref={sentinelRef} className={`infinite-sentinel ${hasMore ? 'is-loading' : 'is-done'}`} aria-live="polite">
