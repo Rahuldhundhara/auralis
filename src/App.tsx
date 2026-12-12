@@ -35,6 +35,8 @@ import { SettingsPage } from './pages/Settings';
 import { AuthPage } from './pages/Auth';
 import { useAuthStore } from './stores/auth';
 import { useCloudStore } from './stores/cloud';
+import { UpdateGate } from './components/UpdateGate';
+import { useUpdateStore } from './stores/update';
 
 /* ------------------------------------------------------------------ */
 /* Error boundary                                                      */
@@ -172,7 +174,9 @@ export default function App() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const startApplied = useRef(false);
   const [splashDone, setSplashDone] = useState(false);
-  const onboardingCompleted = useAppStore((state) => state.settings.personalization.onboardingCompleted);
+  const localOnboardingCompleted = useAppStore((state) => state.settings.personalization.onboardingCompleted);
+  const cloudPersonalization = useCloudStore((state) => state.personalization);
+  const onboardingCompleted = localOnboardingCompleted || Boolean(cloudPersonalization?.onboardingCompleted);
   const onboardingOpen = useUiStore((state) => state.onboardingOpen);
   const authInitializing = useAuthStore((state) => state.initializing);
   const authUser = useAuthStore((state) => state.user);
@@ -187,6 +191,42 @@ export default function App() {
     useCloudStore.getState().subscribe(authUser);
   }, [authUser]);
 
+  // Returning user on a new device: adopt the account's saved taste
+  // preferences locally so onboarding is skipped and Home personalizes.
+  useEffect(() => {
+    if (cloudPersonalization?.onboardingCompleted && !localOnboardingCompleted) {
+      void useAppStore.getState().updateSettings({ personalization: cloudPersonalization }).catch(() => {});
+    }
+  }, [cloudPersonalization, localOnboardingCompleted]);
+
+  // Account switch hygiene: stop playback when the account goes away, and
+  // adopt any legacy local library rows into the account that signs in.
+  const previousUidRef = useRef<string | null>(null);
+  useEffect(() => {
+    const uid = authUser?.uid || null;
+    const previous = previousUidRef.current;
+    if (previous && !uid) {
+      try {
+        usePlayerStore.getState().stop();
+      } catch {}
+      try {
+        localStorage.removeItem('auralis.player.v1');
+      } catch {}
+    }
+    if (uid && uid !== previous) {
+      void useAppStore.getState().migrateLocalLikes(uid).catch(() => {});
+      void window.auralis.library
+        .adoptPlaylists(uid)
+        .then((library) => useAppStore.setState({ library }))
+        .catch(() => {});
+    }
+    previousUidRef.current = uid;
+  }, [authUser]);
+
+  useEffect(() => {
+    if (showApp) void useUpdateStore.getState().checkOnLaunch();
+  }, [showApp]);
+
   useEffect(() => {
     if (!isKeepAliveRoute(route)) return;
     setMountedRoutes((current) => {
@@ -199,7 +239,7 @@ export default function App() {
   useEffect(() => {
     // Let the cold-start reveal finish before the library appears. The app
     // keeps loading behind the splash, so this is a floor, not a fixed delay.
-    const timer = window.setTimeout(() => setSplashDone(true), 3300);
+    const timer = window.setTimeout(() => setSplashDone(true), 1100);
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -345,6 +385,7 @@ export default function App() {
         </>
       ) : null}
       <DialogHost />
+      <UpdateGate />
       <Toasts />
       <ContextMenu />
     </div>

@@ -40,6 +40,13 @@ import { discord } from './services/discord';
 import { recognition } from './services/shazam';
 import { libraryService, setLibraryChangeHandler } from './services/library';
 import {
+  fetchJiosaavnPlaylist,
+  fetchSpotifyPlaylist,
+  matchToTracks,
+  parseExternalPlaylist,
+} from './services/externalImport';
+import { checkForUpdate, downloadUpdate, installUpdate, type UpdateInfo } from './services/updater';
+import {
   DEFAULT_SETTINGS,
   downloadsDir,
   ensureDownloadsDir,
@@ -1183,6 +1190,12 @@ function registerIpc() {
     return shell.openPath(target);
   });
 
+  ipcMain.handle('update:check', () => checkForUpdate().catch(() => null));
+  ipcMain.handle('update:download', (_event, info: UpdateInfo) =>
+    downloadUpdate(info, (progress) => broadcast('update-progress', progress)),
+  );
+  ipcMain.handle('update:install', () => installUpdate());
+
   ipcMain.handle('settings:get', () => settingsStore.get());
   settingsPatchHandlers();
 
@@ -1200,10 +1213,39 @@ function registerIpc() {
   ipcMain.handle('library:record-event', (_event, event: Parameters<typeof libraryService.recordEvent>[0]) =>
     libraryService.recordEvent(event),
   );
-  ipcMain.handle('library:create-playlist', (_event, name: string, description?: string) =>
-    libraryService.createPlaylist(name, description),
+  ipcMain.handle('library:create-playlist', (_event, name: string, description?: string, ownerUid?: string) =>
+    libraryService.createPlaylist(name, description, ownerUid),
   );
-  ipcMain.handle('library:import-playlist', async (_event, input: string): Promise<PlaylistImportResult> => {
+  ipcMain.handle('library:adopt-playlists', (_event, uid: string) => libraryService.adoptPlaylists(uid));
+  ipcMain.handle('library:import-playlist', async (_event, input: string, ownerUid?: string): Promise<PlaylistImportResult> => {
+    const external = parseExternalPlaylist(input);
+    if (external) {
+      const page = external.kind === 'spotify'
+        ? await fetchSpotifyPlaylist(external.id)
+        : await fetchJiosaavnPlaylist(external.id);
+      const tracks = await matchToTracks(page.items);
+      if (!tracks.length) {
+        throw new Error('None of those songs could be found on YouTube Music.');
+      }
+      const remoteId = `${external.kind}:${external.id}`;
+      const existing = libraryService
+        .get()
+        .playlists.find((playlist) => playlist.remoteId === remoteId);
+      const before = existing?.tracks.length || 0;
+      const playlist = libraryService.importPlaylist(
+        page.title,
+        tracks,
+        remoteId,
+        external.kind === 'spotify' ? 'Imported from Spotify' : 'Imported from JioSaavn',
+        ownerUid,
+      );
+      return {
+        playlist,
+        imported: Math.max(0, playlist.tracks.length - before),
+        skipped: Math.max(0, tracks.length - (playlist.tracks.length - before)),
+        total: tracks.length,
+      };
+    }
     const remoteId = parsePlaylistId(input);
     const page = await ytm.playlist(remoteId);
     const tracks = tracksFromBrowse(page);
@@ -1225,6 +1267,7 @@ function registerIpc() {
       tracks,
       remoteId,
       `Imported from YouTube Music · ${remoteId}`,
+      ownerUid,
     );
     return {
       playlist,
@@ -1392,7 +1435,10 @@ async function bootstrap() {
   }
   // Voice search needs microphone access from the app's own renderer only.
   // Deny camera and every other permission request from this bridge.
-  const trustedOrigin = (url: string) => url.startsWith('file://') || url.startsWith(devUrl);
+  const trustedOrigin = (url: string) =>
+    url.startsWith('file://') ||
+    url.startsWith(devUrl) ||
+    (Boolean(rendererUrl) && url.startsWith(rendererUrl));
   session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
     const mediaTypes = 'mediaTypes' in details && Array.isArray(details.mediaTypes) ? details.mediaTypes : [];
     callback(permission === 'media' && trustedOrigin(contents.getURL()) && !mediaTypes.includes('video'));

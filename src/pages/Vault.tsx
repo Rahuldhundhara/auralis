@@ -22,41 +22,49 @@ import { Artwork, Button, EmptyState, IconButton } from '../components/primitive
 
 function VaultHeroArt() {
   return (
-    <svg className="vault-hero-art" viewBox="0 0 760 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <defs>
-        <linearGradient id="vault-wave-fill" x1="0" y1="1" x2="1" y2="0">
-          <stop offset="0%" stopColor="#2ee39a" stopOpacity="0.02" />
-          <stop offset="55%" stopColor="#2ee39a" stopOpacity="0.12" />
-          <stop offset="100%" stopColor="#2ee39a" stopOpacity="0.02" />
-        </linearGradient>
-        <linearGradient id="vault-wave-line" x1="0" y1="1" x2="1" y2="0">
-          <stop offset="0%" stopColor="#2ee39a" stopOpacity="0.08" />
-          <stop offset="55%" stopColor="#5cf0ad" stopOpacity="0.55" />
-          <stop offset="100%" stopColor="#2ee39a" stopOpacity="0.12" />
-        </linearGradient>
-      </defs>
+    <div className="vault-hero-art" aria-hidden="true">
+      <svg className="vault-hero-waves" viewBox="0 0 760 300" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="vault-wave-fill" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0%" stopColor="#2ee39a" stopOpacity="0.02" />
+            <stop offset="55%" stopColor="#2ee39a" stopOpacity="0.12" />
+            <stop offset="100%" stopColor="#2ee39a" stopOpacity="0.02" />
+          </linearGradient>
+          <linearGradient id="vault-wave-line" x1="0" y1="1" x2="1" y2="0">
+            <stop offset="0%" stopColor="#2ee39a" stopOpacity="0.08" />
+            <stop offset="55%" stopColor="#5cf0ad" stopOpacity="0.55" />
+            <stop offset="100%" stopColor="#2ee39a" stopOpacity="0.12" />
+          </linearGradient>
+        </defs>
 
-      <path
-        className="vault-wave-fill"
-        d="M-20 300 C 80 250, 170 140, 330 120 C 470 102, 610 52, 780 10 L780 300 Z"
-      />
-      <path
-        className="vault-wave-line"
-        d="M-20 300 C 80 250, 170 140, 330 120 C 470 102, 610 52, 780 10"
-      />
-      <path className="vault-wave-line is-soft" d="M0 300 C 110 262, 230 180, 380 168 C 520 156, 650 122, 780 92" />
-      <path className="vault-wave-line is-faint" d="M40 300 C 150 276, 260 224, 400 216 C 540 208, 670 188, 780 170" />
+        <path
+          className="vault-wave-fill"
+          d="M-20 300 C 80 250, 170 140, 330 120 C 470 102, 610 52, 780 10 L780 300 Z"
+        />
+        <path
+          className="vault-wave-line"
+          d="M-20 300 C 80 250, 170 140, 330 120 C 470 102, 610 52, 780 10"
+        />
+        <path className="vault-wave-line is-soft" d="M0 300 C 110 262, 230 180, 380 168 C 520 156, 650 122, 780 92" />
+        <path className="vault-wave-line is-faint" d="M40 300 C 150 276, 260 224, 400 216 C 540 208, 670 188, 780 170" />
 
-      <text className="vault-note vault-note-main" x="205" y="170">♫</text>
-      <text className="vault-note vault-note-small" x="525" y="70">♪</text>
+        <text className="vault-note vault-note-main" x="190" y="192">♫</text>
+        <text className="vault-note vault-note-small" x="470" y="82">♪</text>
+      </svg>
 
-      <g className="vault-handwriting" transform="rotate(-8 600 185)">
-        <text x="520" y="165">Listen Anytime,</text>
-        <text x="548" y="205">Anywhere</text>
-        <path className="vault-heart" d="M713 207 C 706 196, 690 199, 690 211 C 690 223, 706 234, 713 240 C 720 234, 736 223, 736 211 C 736 199, 720 196, 713 207 Z" />
-        <path className="vault-underline" d="M540 220 C 590 232, 660 230, 700 218" />
-      </g>
-    </svg>
+      <div className="vault-hero-message">
+        <span className="vault-hero-line">Listen Anytime,</span>
+        <span className="vault-hero-line is-second">
+          Anywhere
+          <svg className="vault-hero-heart" viewBox="0 0 24 24">
+            <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
+          </svg>
+        </span>
+        <svg className="vault-hero-underline" viewBox="0 0 220 14" preserveAspectRatio="none">
+          <path d="M4 8 C 60 14, 140 14, 216 4" />
+        </svg>
+      </div>
+    </div>
   );
 }
 
@@ -198,7 +206,7 @@ export function VaultPage() {
       <header className="vault-header">
         <VaultHeroArt />
         <div className="vault-header-content">
-          <span className="vault-eyebrow">YOUR GIG..</span>
+          <span className="vault-eyebrow">YOUR DOWNLOADED GIG..</span>
           <h1 className="vault-title">
             Down<span>loads</span>
           </h1>

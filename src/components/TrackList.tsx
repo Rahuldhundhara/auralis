@@ -9,7 +9,7 @@ import {
   toggleLikeTrack,
   type TrackMenuContext,
 } from '../lib/actions';
-import { downloadStateForTrack, useAppStore } from '../stores/app';
+import { downloadStateForTrack, useAppStore, useEffectiveLiked } from '../stores/app';
 import { usePlayerStore } from '../stores/player';
 import { Artwork, ExplicitBadge, IconButton } from './primitives';
 import { formatDuration } from '../lib/format';
@@ -24,6 +24,8 @@ interface TrackListProps {
   emptyText?: string;
   hideHeader?: boolean;
   radioOnPlay?: boolean;
+  /** Rows belong to a playlist/album list: play through it as ordered. */
+  fromPlaylist?: boolean;
   /** Resolve the first row while the list is idle so the first click is fast. */
   prefetchFirst?: boolean;
   onRemove?: (track: Track, index: number) => void;
@@ -38,6 +40,7 @@ export function TrackList({
   compact = false,
   emptyText = 'No songs here yet.',
   radioOnPlay = false,
+  fromPlaylist = false,
   prefetchFirst = true,
   onRemove,
 }: TrackListProps) {
@@ -45,7 +48,7 @@ export function TrackList({
   const queue = usePlayerStore((state) => state.queue);
   const playing = usePlayerStore((state) => state.playing);
   const loading = usePlayerStore((state) => state.loading);
-  const liked = useAppStore((state) => state.library.liked);
+  const liked = useEffectiveLiked();
   const downloads = useAppStore((state) => state.library.downloads);
   const [hovered, setHovered] = useState<number | null>(null);
   const prefetchTimer = useRef<number | undefined>(undefined);
@@ -108,7 +111,7 @@ export function TrackList({
           if (radioOnPlay) {
             void usePlayerStore.getState().startRadio(track);
           } else {
-            usePlayerStore.getState().playQueue(tracks, index);
+            usePlayerStore.getState().playQueue(tracks, index, { fromPlaylist });
           }
         };
         return (

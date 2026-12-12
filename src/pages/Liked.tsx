@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Download, Heart, Play, Shuffle } from 'lucide-react';
-import { useAppStore } from '../stores/app';
+import { useAppStore, useEffectiveLiked } from '../stores/app';
 import { useNavStore } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
 import { confirmDialog, toast } from '../stores/ui';
@@ -10,7 +10,7 @@ import { Artwork, Button, EmptyState, IconButton, Spinner } from '../components/
 import { TrackList } from '../components/TrackList';
 
 export function LikedPage() {
-  const liked = useAppStore((state) => state.library.liked);
+  const liked = useEffectiveLiked();
   const refreshLibrary = useAppStore((state) => state.refreshLibrary);
   const navigate = useNavStore((state) => state.navigate);
   const [downloading, setDownloading] = useState<string | undefined>();
@@ -19,7 +19,7 @@ export function LikedPage() {
 
   const play = (shuffle = false) => {
     if (!liked.length) return;
-    usePlayerStore.getState().playQueue(shuffle ? shuffleArray(liked) : liked, 0);
+    usePlayerStore.getState().playQueue(shuffle ? shuffleArray(liked) : liked, 0, { fromPlaylist: true });
   };
 
   const downloadAll = () => {
@@ -105,7 +105,7 @@ export function LikedPage() {
       {liked.length ? (
         <section className="detail-tracks">
           <div className="shelf-list-card">
-            <TrackList tracks={liked} showArt showAlbum />
+            <TrackList tracks={liked} fromPlaylist showArt showAlbum />
           </div>
         </section>
       ) : (

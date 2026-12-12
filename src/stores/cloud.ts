@@ -13,8 +13,9 @@ import {
   setDoc,
   type Unsubscribe,
 } from 'firebase/firestore';
-import type { Track } from '@shared/types';
+import type { PersonalizationPreferences, Track } from '@shared/types';
 import { db } from '../lib/firebase';
+import { bumpTaste, emptyTaste, type TasteProfile } from '../lib/taste';
 
 export interface CloudPlaylist {
   id: string;
@@ -31,10 +32,14 @@ interface CloudState {
   recent: Track[];
   playlists: CloudPlaylist[];
   skipped: string[];
+  taste: TasteProfile | null;
+  personalization: PersonalizationPreferences | null;
   subscribe: (user: User | null) => void;
   setLike: (track: Track, liked: boolean) => Promise<void>;
   recordPlay: (track: Track) => Promise<void>;
   recordSkip: (track: Track) => Promise<void>;
+  noteTaste: (track: Track, kind: 'played' | 'liked' | 'skipped') => Promise<void>;
+  syncPersonalization: (prefs: PersonalizationPreferences) => Promise<void>;
   createPlaylist: (name: string, cover?: string) => Promise<void>;
   addSongToPlaylist: (playlistId: string, track: Track) => Promise<void>;
   deletePlaylist: (playlistId: string) => Promise<void>;
@@ -77,12 +82,14 @@ export const useCloudStore = create<CloudState>((set, get) => ({
   recent: [],
   playlists: [],
   skipped: [],
+  taste: null,
+  personalization: null,
 
   subscribe: (user) => {
     unsubscribers.forEach((stop) => stop());
     unsubscribers = [];
     if (!user || !db) {
-      set({ uid: null, liked: [], history: [], recent: [], playlists: [], skipped: [] });
+      set({ uid: null, liked: [], history: [], recent: [], playlists: [], skipped: [], taste: null, personalization: null });
       return;
     }
     // users/{uid} is a document; subcollections hang off that document.
@@ -90,6 +97,21 @@ export const useCloudStore = create<CloudState>((set, get) => ({
     set({ uid: user.uid });
 
     unsubscribers.push(
+      onSnapshot(root, (snapshot) => {
+        const data = snapshot.data();
+        if (!data || data.onboardingCompleted !== true) {
+          set({ personalization: null });
+          return;
+        }
+        set({
+          personalization: {
+            onboardingCompleted: true,
+            preferredGenres: Array.isArray(data.preferredGenres) ? data.preferredGenres : [],
+            favoriteArtists: Array.isArray(data.favoriteArtists) ? data.favoriteArtists : [],
+            uiLanguage: typeof data.uiLanguage === 'string' ? data.uiLanguage : 'en',
+          },
+        });
+      }),
       onSnapshot(collection(root, 'likedSongs'), (snapshot) => {
         set({ liked: snapshot.docs.map((item) => trackFromData(item.id, item.data())) });
       }),
@@ -101,6 +123,21 @@ export const useCloudStore = create<CloudState>((set, get) => ({
       }),
       onSnapshot(query(collection(root, 'skippedSongs'), orderBy('timestamp', 'desc'), limit(50)), (snapshot) => {
         set({ skipped: snapshot.docs.map((item) => item.id) });
+      }),
+      onSnapshot(doc(root, 'taste', 'profile'), (snapshot) => {
+        const data = snapshot.data();
+        if (!data) {
+          set({ taste: null });
+          return;
+        }
+        set({
+          taste: {
+            artists: (data.artists as Record<string, number>) || {},
+            languages: (data.languages as Record<string, number>) || {},
+            plays: Number(data.plays || 0),
+            updatedAt: data.updatedAt,
+          },
+        });
       }),
       onSnapshot(collection(root, 'playlists'), (snapshot) => {
         const playlists = snapshot.docs.map((item) => ({
@@ -154,6 +191,40 @@ export const useCloudStore = create<CloudState>((set, get) => ({
     await setDoc(
       doc(db, 'users', uid, 'skippedSongs', track.id),
       { ...baseDoc(track), count: 1, timestamp: serverTimestamp() },
+      { merge: true },
+    );
+  },
+
+  noteTaste: async (track, kind) => {
+    const { uid, taste } = get();
+    if (!uid || !db) return;
+    const next = bumpTaste(taste || emptyTaste(), track, kind);
+    set({ taste: next });
+    await setDoc(
+      doc(db, 'users', uid, 'taste', 'profile'),
+      {
+        artists: next.artists,
+        languages: next.languages,
+        plays: next.plays,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
+  },
+
+  syncPersonalization: async (prefs) => {
+    const { uid } = get();
+    if (!uid || !db) return;
+    set({ personalization: prefs });
+    await setDoc(
+      doc(db, 'users', uid),
+      {
+        onboardingCompleted: prefs.onboardingCompleted,
+        preferredGenres: prefs.preferredGenres,
+        favoriteArtists: prefs.favoriteArtists,
+        uiLanguage: prefs.uiLanguage,
+        personalizationUpdatedAt: serverTimestamp(),
+      },
       { merge: true },
     );
   },

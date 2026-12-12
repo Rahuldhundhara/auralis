@@ -14,7 +14,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { LocalPlaylist } from '@shared/types';
-import { useAppStore } from '../stores/app';
+import { useAppStore, useVisiblePlaylists } from '../stores/app';
 import { useNavStore } from '../stores/nav';
 import { useUiStore } from '../stores/ui';
 import { getAudioEnergy, getAudioSpectrum, usePlayerStore } from '../stores/player';
@@ -189,6 +189,7 @@ export function Sidebar() {
   const navigate = useNavStore((state) => state.navigate);
   const route = useNavStore((state) => state.entries[state.index]);
   const library = useAppStore((state) => state.library);
+  const visiblePlaylists = useVisiblePlaylists();
   const updateSettings = useAppStore((state) => state.updateSettings);
   const openDialog = useUiStore((state) => state.openDialog);
   const openMenu = useUiStore((state) => state.openMenu);
@@ -303,8 +304,8 @@ export function Sidebar() {
             </IconButton>
           </div>
           <div className="playlist-scroll">
-            {library.playlists.length ? (
-              library.playlists.map((playlist) => (
+            {visiblePlaylists.length ? (
+              visiblePlaylists.map((playlist) => (
                 <button
                   type="button"
                   key={playlist.id}

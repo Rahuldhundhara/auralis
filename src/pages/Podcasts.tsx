@@ -393,7 +393,7 @@ export function PodcastsPage() {
               <div className="section-heading">
                 <h2>Matching episodes</h2>
               </div>
-              <TrackList tracks={episodes} showArt showAlbum={false} showIndex={false} />
+              <TrackList tracks={episodes} fromPlaylist showArt showAlbum={false} showIndex={false} />
             </section>
           ) : null}
         </>

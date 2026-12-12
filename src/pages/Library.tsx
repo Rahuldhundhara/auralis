@@ -19,7 +19,7 @@ import {
   Search,
 } from 'lucide-react';
 import type { LocalPlaylist, Track } from '@shared/types';
-import { useAppStore } from '../stores/app';
+import { useAppStore, useEffectiveLiked, useVisiblePlaylists } from '../stores/app';
 import { useCloudStore } from '../stores/cloud';
 import { useNavStore, type Route } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
@@ -64,12 +64,12 @@ function LocalPlaylistCard({ playlist }: { playlist: LocalPlaylist }) {
       {
         label: 'Play',
         icon: Play,
-        onClick: () => playlist.tracks.length && usePlayerStore.getState().playQueue(playlist.tracks, 0),
+        onClick: () => playlist.tracks.length && usePlayerStore.getState().playQueue(playlist.tracks, 0, { fromPlaylist: true }),
       },
       {
         label: 'Shuffle',
         icon: Shuffle,
-        onClick: () => playlist.tracks.length && usePlayerStore.getState().playQueue(shuffleArray(playlist.tracks), 0),
+        onClick: () => playlist.tracks.length && usePlayerStore.getState().playQueue(shuffleArray(playlist.tracks), 0, { fromPlaylist: true }),
       },
       { separator: true },
       { label: 'Edit details', icon: Pencil, onClick: () => openDialog({ type: 'rename-playlist', playlist }) },
@@ -98,7 +98,7 @@ function LocalPlaylistCard({ playlist }: { playlist: LocalPlaylist }) {
       toast('This playlist is empty.', 'info');
       return;
     }
-    usePlayerStore.getState().playQueue(playlist.tracks, 0);
+    usePlayerStore.getState().playQueue(playlist.tracks, 0, { fromPlaylist: true });
   };
 
   return (
@@ -132,7 +132,7 @@ function LocalPlaylistListRow({ playlist, index }: { playlist: LocalPlaylist; in
       toast('This playlist is empty.', 'info');
       return;
     }
-    usePlayerStore.getState().playQueue(playlist.tracks, 0);
+    usePlayerStore.getState().playQueue(playlist.tracks, 0, { fromPlaylist: true });
   };
 
   return (
@@ -153,7 +153,7 @@ function LocalPlaylistListRow({ playlist, index }: { playlist: LocalPlaylist; in
 function LibraryTrackTable({ tracks }: { tracks: Track[] }) {
   const current = usePlayerStore((state) => state.current);
   const playing = usePlayerStore((state) => state.playing);
-  const liked = useAppStore((state) => state.library.liked);
+  const liked = useEffectiveLiked();
   const likedIds = useMemo(() => new Set(liked.map((track) => track.id)), [liked]);
 
   if (!tracks.length) {
@@ -232,6 +232,8 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
   const tab: LibraryTab = initialTab || 'playlists';
   const library = useAppStore((state) => state.library);
   const cloudLiked = useCloudStore((state) => state.liked);
+  const likedSongs = useEffectiveLiked();
+  const visiblePlaylists = useVisiblePlaylists();
   const cloudHistory = useCloudStore((state) => state.history);
   const cloudRecent = useCloudStore((state) => state.recent);
   const cloudPlaylists = useCloudStore((state) => state.playlists);
@@ -250,8 +252,8 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
   const matchesTrack = (track: Track) =>
     matches(track.title) || matches(artistsLine(track.artists)) || matches(track.album?.name);
 
-  const filteredPlaylists = library.playlists.filter((playlist) => matches(playlist.name));
-  const filteredLiked = library.liked.filter(matchesTrack);
+  const filteredPlaylists = visiblePlaylists.filter((playlist) => matches(playlist.name));
+  const filteredLiked = likedSongs.filter(matchesTrack);
   const filteredAlbums = library.savedAlbums.filter((album) => matches(album.title) || matches(album.subtitle));
   const filteredArtists = library.savedArtists.filter((artist) => matches(artist.title) || matches(artist.subtitle));
   const filteredCloudLiked = cloudLiked.filter(matchesTrack);
@@ -260,20 +262,20 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
   const filteredCloudPlaylists = cloudPlaylists.filter((playlist) => matches(playlist.name));
 
   const shuffleLiked = () => {
-    if (!library.liked.length) {
+    if (!likedSongs.length) {
       toast('Like some songs first.', 'info');
       return;
     }
-    usePlayerStore.getState().playQueue(shuffleArray(library.liked), 0);
+    usePlayerStore.getState().playQueue(shuffleArray(likedSongs), 0, { fromPlaylist: true });
   };
 
-  const heroPlaylist = library.playlists[0];
+  const heroPlaylist = visiblePlaylists[0];
   const heroArtwork =
     playlistCover(heroPlaylist) ||
     library.savedAlbums[0]?.thumbnail ||
-    library.liked.find((track) => track.thumbnail)?.thumbnail;
+    likedSongs.find((track) => track.thumbnail)?.thumbnail;
   const heroTitle = heroPlaylist?.name || 'YOUR MIX';
-  const heroCount = library.liked.length;
+  const heroCount = likedSongs.length;
 
   const movePolaroid = (event: React.MouseEvent<HTMLDivElement>) => {
     const wrap = polaroidRef.current;
@@ -290,17 +292,17 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
 
   const playHero = () => {
     if (heroPlaylist?.tracks.length) {
-      usePlayerStore.getState().playQueue(heroPlaylist.tracks, 0);
+      usePlayerStore.getState().playQueue(heroPlaylist.tracks, 0, { fromPlaylist: true });
     } else if (filteredLiked.length) {
-      usePlayerStore.getState().playQueue(filteredLiked, 0);
+      usePlayerStore.getState().playQueue(filteredLiked, 0, { fromPlaylist: true });
     } else {
       toast('Nothing to play yet.', 'info');
     }
   };
 
   const stats = [
-    { id: 'songs' as const, label: 'Liked', count: library.liked.length, color: '#ff6b9d' },
-    { id: 'playlists' as const, label: 'Playlists', count: library.playlists.length, color: '#38e58d' },
+    { id: 'songs' as const, label: 'Liked', count: likedSongs.length, color: '#ff6b9d' },
+    { id: 'playlists' as const, label: 'Playlists', count: visiblePlaylists.length, color: '#38e58d' },
     { id: 'albums' as const, label: 'Albums', count: library.savedAlbums.length, color: '#38bdf8' },
   ];
 
@@ -308,8 +310,8 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
     playlists: { title: 'Playlists', subtitle: 'Your own collections, ordered however you like.' },
     songs: {
       title: 'Liked songs',
-      subtitle: `${library.liked.length} songs${
-        library.liked.length ? ` · ${formatLongDuration(library.liked.reduce((sum, track) => sum + (track.duration || 0), 0))}` : ''
+      subtitle: `${likedSongs.length} songs${
+        likedSongs.length ? ` · ${formatLongDuration(likedSongs.reduce((sum, track) => sum + (track.duration || 0), 0))}` : ''
       }`,
     },
     albums: { title: 'Albums', subtitle: `${library.savedAlbums.length} albums and releases` },
@@ -619,7 +621,7 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
                         type="button"
                         className="library-playlist-play"
                         aria-label={`Play ${playlist.name}`}
-                        onClick={() => playlist.songs.length && usePlayerStore.getState().playQueue(playlist.songs, 0)}
+                        onClick={() => playlist.songs.length && usePlayerStore.getState().playQueue(playlist.songs, 0, { fromPlaylist: true })}
                       >
                         <Play size={16} fill="currentColor" />
                       </button>

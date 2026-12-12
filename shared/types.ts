@@ -285,6 +285,8 @@ export interface LocalPlaylist {
   cover?: string;
   /** Optional linked YouTube playlist id. */
   remoteId?: string;
+  /** Account that owns this playlist on this device. Empty = legacy/guest. */
+  ownerUid?: string;
 }
 
 export interface PlaylistImportResult {
@@ -411,6 +413,22 @@ export interface RecognizeResult {
 export interface ApiErrorShape {
   message: string;
   code?: string;
+}
+
+export interface UpdateInfo {
+  version: string;
+  tag: string;
+  name: string;
+  notes: string;
+  assetName: string;
+  assetUrl: string;
+  assetSize: number;
+}
+
+export interface UpdateProgress {
+  received: number;
+  total: number;
+  done: boolean;
 }
 
 export type Unsubscribe = () => void;

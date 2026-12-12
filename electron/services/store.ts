@@ -65,14 +65,17 @@ export const DEFAULT_SETTINGS: Settings = {
   skipSilence: false,
   showLyricsInPlayer: true,
   lyricsProviders: [
+    // The exact video's own lyrics are the only timestamps guaranteed to line
+    // up with this audio. Fuzzy catalogues follow and are used when they are
+    // the only synced source.
+    'YouTube',
+    'YouTubeSubtitle',
     'BetterLyrics',
-    'Paxsenix',
     'LyricsPlus',
     'LrcLib',
     'KuGou',
-    'YouTube',
-    'YouTubeSubtitle',
     'Zemer',
+    'Paxsenix',
   ],
   translation: {
     enabled: false,

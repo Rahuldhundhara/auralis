@@ -4,6 +4,7 @@ import { useAppStore } from './app';
 import { useUiStore } from './ui';
 import { isTypingTarget, safeJson, shuffleArray } from '../lib/format';
 import { prefetchLyrics } from '../lib/lyricsCache';
+import { rankCandidates } from '../lib/taste';
 import { useCloudStore } from './cloud';
 
 export type RepeatMode = 'off' | 'all' | 'one';
@@ -28,6 +29,9 @@ interface PlayerState {
   radioSeed?: string;
   radioContinuation?: string;
   radioLoading: boolean;
+  /** Queue came from a playlist/album the user opened as-is. Playback must
+   *  run through it in order and stop at the end instead of seeding radio. */
+  contextPlaylist: boolean;
   sleepTimerEnd?: number;
   sleepTimerEndOfTrack: boolean;
   error?: string;
@@ -38,7 +42,7 @@ interface PlayerState {
   playQueue: (
     tracks: Track[],
     startIndex?: number,
-    options?: { radio?: boolean; seed?: string; startAt?: number },
+    options?: { radio?: boolean; seed?: string; startAt?: number; fromPlaylist?: boolean },
   ) => void;
   playTrack: (track: Track) => void;
   startRadio: (track: Track) => Promise<void>;
@@ -459,6 +463,7 @@ function finalizePlayback(completed = false) {
   const duration = state.duration || state.current.duration || 0;
   const isComplete = completed || (duration > 0 && listened >= duration * 0.9);
   useAppStore.getState().recordEvent(state.current, isComplete).catch(() => {});
+  void useCloudStore.getState().noteTaste(state.current, 'played').catch(() => {});
   const settings = useAppStore.getState().settings;
   if (
     settings.lastfm.enabled &&
@@ -1021,6 +1026,17 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     } catch (error: any) {
       if (token !== loadToken) return;
       const state = get();
+      const message = error?.message || 'Could not resolve this track.';
+      // A downloaded track was chosen explicitly from the Downloads page. If
+      // its local file is gone or unreadable, silently skipping to another
+      // song looks like "nothing happens" and hides the real problem, so
+      // surface the error on the chosen song instead.
+      const isDownload = Boolean(playable.localPath) || playable.source === 'download';
+      if (isDownload) {
+        set({ loading: false, playing: false, buffering: false, error: message });
+        useUiStore.getState().toast(`Could not play “${track.title}”: ${message}`, 'error');
+        return;
+      }
       const nextIndex = state.index + 1;
       // If this track cannot be resolved and there is another track in the
       // queue, skip straight to it instead of stopping playback.
@@ -1032,9 +1048,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       set({
         loading: false,
         playing: false,
-        error: error?.message || 'Could not resolve this track.',
+        error: message,
       });
-      useUiStore.getState().toast(`Could not play “${track.title}”: ${error?.message || error}`, 'error');
+      useUiStore.getState().toast(`Could not play “${track.title}”: ${message}`, 'error');
     }
   };
 
@@ -1077,11 +1093,20 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         );
         if (get().radioSeed !== seed) return 'stale';
         const existing = new Set(get().queue.map((track) => track.id));
-        const extra = result.tracks.filter((track) => {
+        const cloud = useCloudStore.getState();
+        const rawExtra = result.tracks.filter((track) => {
           if (existing.has(track.id)) return false;
           existing.add(track.id);
           return true;
         });
+        const seedTrack =
+          get().queue.find((track) => track.id === seed) || get().current;
+        const extra = rankCandidates(
+          rawExtra,
+          cloud.taste,
+          seedTrack,
+          new Set(cloud.skipped),
+        );
         nextToken = result.continuation;
         if (!extra.length) {
           if (!nextToken) break;
@@ -1096,6 +1121,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
           radioSeed: seed,
           radioContinuation: nextToken,
           radioLoading: false,
+          contextPlaylist: false,
         });
         void load(queue[nextIndex], true, 0);
         persistNow();
@@ -1129,6 +1155,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     radioSeed: undefined,
     radioContinuation: undefined,
     radioLoading: false,
+    contextPlaylist: false,
     sleepTimerEnd: undefined,
     sleepTimerEndOfTrack: false,
     error: undefined,
@@ -1206,6 +1233,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         radioSeed: options.seed,
         radioContinuation: undefined,
         radioLoading: false,
+        contextPlaylist: Boolean(options.fromPlaylist) && !options.radio,
       });
       const startAt = options.startAt || 0;
       const target = queue[index];
@@ -1355,6 +1383,13 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         if (skippedTrack && Date.now() - playbackStartedAt < 3_000) {
           void useCloudStore.getState().recordSkip(skippedTrack).catch(() => {});
         }
+        if (skippedTrack) {
+          const listened = get().position;
+          const full = get().duration || skippedTrack.duration || 0;
+          if (full > 0 && listened < full * 0.3) {
+            void useCloudStore.getState().noteTaste(skippedTrack, 'skipped').catch(() => {});
+          }
+        }
         finalizePlayback(false);
       }
       const state = get();
@@ -1386,6 +1421,13 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       // Albums, playlists and one-off picks should not stop at their last
       // track. Seed a radio station from the track that just ended so the
       // listening session continues with related songs.
+      // Exception: queues the user opened as a playlist/album play as-is.
+      if (state.contextPlaylist) {
+        set({ playing: false, position: state.duration || state.position });
+        if (audio) audio.currentTime = 0;
+        persistNow();
+        return;
+      }
       const seed = state.current?.id || state.queue[state.index]?.id;
       if (seed) {
         set({ radio: true, radioSeed: seed });
@@ -1712,6 +1754,12 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       finalizePlayback(false);
       if (audio) {
         audio.pause();
+        try {
+          audio.removeAttribute('src');
+          audio.load();
+        } catch {
+          // element may already be released
+        }
         audio.currentTime = 0;
       }
       set({ playing: false, position: 0, buffered: 0, ended: false });

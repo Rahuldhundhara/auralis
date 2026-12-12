@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Download, MoreHorizontal, Pencil, Play, Plus, Search, Shuffle, Trash2 } from 'lucide-react';
 import type { Track } from '@shared/types';
-import { useAppStore } from '../stores/app';
+import { useAppStore, useVisiblePlaylists } from '../stores/app';
 import { useNavStore } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
 import { confirmDialog, toast, useUiStore } from '../stores/ui';
@@ -11,7 +11,8 @@ import { Artwork, Button, EmptyState, IconButton, Spinner } from '../components/
 import { TrackList } from '../components/TrackList';
 
 export function LocalPlaylistPage({ id }: { id: string }) {
-  const playlist = useAppStore((state) => state.library.playlists.find((item) => item.id === id));
+  const visiblePlaylists = useVisiblePlaylists();
+  const playlist = visiblePlaylists.find((item) => item.id === id);
   const removeFromPlaylist = useAppStore((state) => state.removeFromPlaylist);
   const addToPlaylist = useAppStore((state) => state.addToPlaylist);
   const deletePlaylist = useAppStore((state) => state.deletePlaylist);
@@ -56,7 +57,7 @@ export function LocalPlaylistPage({ id }: { id: string }) {
       toast('Add some songs to this playlist first.', 'info');
       return;
     }
-    usePlayerStore.getState().playQueue(shuffle ? shuffleArray(tracks) : tracks, 0);
+    usePlayerStore.getState().playQueue(shuffle ? shuffleArray(tracks) : tracks, 0, { fromPlaylist: true });
   };
 
   const removeTrack = (track: Track) => {
@@ -219,6 +220,7 @@ export function LocalPlaylistPage({ id }: { id: string }) {
           <div className="shelf-list-card detail-track-list">
             <TrackList
               tracks={tracks}
+              fromPlaylist
               showArt
               showAlbum
               showIndex

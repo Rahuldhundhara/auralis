@@ -52,6 +52,15 @@ const FUZZY_MATCH_PROVIDERS = new Set<ProviderName>([
 ]);
 const VALIDATION_PROVIDERS = new Set<ProviderName>(['LrcLib']);
 
+/**
+ * These providers read the lyric track attached to the exact video being
+ * played, so their timestamps line up with this audio even when a fuzzy
+ * catalogue hits the same title from a different album/edit. When they are
+ * synced they must win over a better-looking fuzzy match, otherwise the
+ * highlighted line drifts for the whole song.
+ */
+const EXACT_TRACK_PROVIDERS = new Set<ProviderName>(['YouTube', 'YouTubeSubtitle']);
+
 const CJK_RE = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff]/;
 
 /** True when two adjacent word tokens need a visible space between them. */
@@ -864,7 +873,11 @@ export class LyricsService {
     const key = `${track.id}:${cleanTitle(track.title).toLowerCase()}:${primaryArtist(track).toLowerCase()}:${configured.join(',')}`;
     const cached = this.cache.get(key);
     if (!force && cached) {
-      const ttl = cached.result ? 30 * 60_000 : 2 * 60_000;
+      const ttl = !cached.result
+        ? 2 * 60_000
+        : cached.result.synced
+          ? 30 * 60_000
+          : 5 * 60_000;
       if (Date.now() - cached.at < ttl) return cached.result;
     }
     // Background prefetch and an immediately opened lyrics panel share one
@@ -910,7 +923,7 @@ export class LyricsService {
         resolve(best?.output ?? null);
       };
 
-      type Score = [number, number, number, number, number, number];
+      type Score = [number, number, number, number, number, number, number];
       const score = (item: { output: ProviderOutput; rank: number }): Score => {
         const total = item.output.lines.length || 1;
         const wordCount = wordTimedLineCount(item.output.lines);
@@ -925,10 +938,15 @@ export class LyricsService {
         // purely because they had word timings, then "match" the wrong vocals.
         const captionLike =
           item.output.provider === 'YouTubeSubtitle' && (!credible || realLines < 4);
+        const exact = EXACT_TRACK_PROVIDERS.has(item.output.provider as ProviderName);
         return [
           item.output.synced ? 1 : 0,
           credible ? 1 : 0,
           captionLike ? 0 : 1,
+          // Exact-video lyrics are timing-accurate for this audio. Rank them
+          // above a fuzzy catalogue match before provider order/word timing
+          // decide, so "correct line at the correct second" always wins.
+          exact ? 1 : 0,
           -item.rank,
           wordRatio >= 0.5 && credible ? 2 : wordCount > 0 ? 1 : 0,
           wordRatio,
@@ -956,7 +974,7 @@ export class LyricsService {
           (task) => WORD_CAPABLE_PROVIDERS.has(task.name as ProviderName) && !settledNames.has(task.name),
         );
         let grace =
-          bestScore[4] === 2 ? 900 : wordProviderPending && bestScore[4] < 2 ? 3_000 : bestScore[0] ? 300 : 1_200;
+          bestScore[5] === 2 ? 900 : wordProviderPending && bestScore[5] < 2 ? 3_000 : bestScore[0] ? 300 : 1_200;
         // Give the duration-matched reference a moment to land before a fuzzy
         // word-level provider becomes final; that is what catches wrong-song
         // matches such as "Tum Ho" resolving to "Tum Se Hi".
@@ -966,6 +984,15 @@ export class LyricsService {
         );
         if (FUZZY_MATCH_PROVIDERS.has(best.output.provider as ProviderName) && validationPending) {
           grace = Math.max(grace, 1_600);
+        }
+        // The exact-video provider carries the only timestamps guaranteed to
+        // match this audio. Do not finalise a fuzzy match before it lands.
+        const exactPending = tasks.some(
+          (task) =>
+            EXACT_TRACK_PROVIDERS.has(task.name as ProviderName) && !settledNames.has(task.name),
+        );
+        if (exactPending && !EXACT_TRACK_PROVIDERS.has(best.output.provider as ProviderName)) {
+          grace = Math.max(grace, 3_500);
         }
         graceTimer = setTimeout(finish, grace);
       };

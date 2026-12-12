@@ -43,6 +43,8 @@ interface AppState {
   isAlbumSaved: (id: string) => boolean;
   toggleSaveArtist: (artist: Card) => Promise<void>;
   isArtistSaved: (id: string) => boolean;
+  /** One-time move of legacy on-device likes into the signed-in account. */
+  migrateLocalLikes: (uid: string) => Promise<void>;
   downloadTrack: (track: Track) => Promise<void>;
   removeDownload: (id: string, deleteFile?: boolean) => Promise<void>;
   clearDownloads: (deleteFiles?: boolean) => Promise<void>;
@@ -236,23 +238,69 @@ export const useAppStore = create<AppState>((set, get) => ({
     toast('Settings reset to defaults.', 'success');
   },
 
-  isLiked: (trackId) => get().library.liked.some((track) => track.id === trackId),
+  isLiked: (trackId) => {
+    const cloud = useCloudStore.getState();
+    if (cloud.uid) return cloud.liked.some((track) => track.id === trackId);
+    return get().library.liked.some((track) => track.id === trackId);
+  },
 
   likeTrack: async (track) => {
+    const cloud = useCloudStore.getState();
+    if (cloud.uid) {
+      // Signed-in likes live only in the account, never in the shared
+      // on-device library — otherwise they leak to the next account here.
+      await cloud.setLike(track, true);
+      void cloud.noteTaste(track, 'liked').catch(() => {});
+      return;
+    }
     if (get().isLiked(track.id)) return;
     const library = await window.auralis.library.like(track);
     set({ library });
-    void useCloudStore.getState().setLike(track, true).catch(() => {});
     if (get().settings.lastfm.enabled && get().settings.lastfm.sessionKey) {
       window.auralis.lastfm.love(track, true).catch(() => {});
     }
   },
 
   unlikeTrack: async (trackId) => {
+    const cloud = useCloudStore.getState();
+    if (cloud.uid) {
+      const removed = cloud.liked.find((item) => item.id === trackId);
+      if (removed) await cloud.setLike(removed, false);
+      return;
+    }
     const removed = get().library.liked.find((item) => item.id === trackId);
     const library = await window.auralis.library.unlike(trackId);
     set({ library });
-    if (removed) void useCloudStore.getState().setLike(removed, false).catch(() => {});
+    if (removed && get().settings.lastfm.enabled && get().settings.lastfm.sessionKey) {
+      window.auralis.lastfm.love(removed, false).catch(() => {});
+    }
+  },
+
+  migrateLocalLikes: async (uid) => {
+    const flag = `auralis.likes.migrated.${uid}`;
+    try {
+      if (localStorage.getItem(flag)) return;
+    } catch {
+      return;
+    }
+    const local = get().library.liked;
+    if (!local.length) {
+      try {
+        localStorage.setItem(flag, '1');
+      } catch {}
+      return;
+    }
+    const cloud = useCloudStore.getState();
+    for (const track of local) {
+      await cloud.setLike(track, true).catch(() => {});
+    }
+    for (const track of local) {
+      await window.auralis.library.unlike(track.id).catch(() => {});
+    }
+    await get().refreshLibrary();
+    try {
+      localStorage.setItem(flag, '1');
+    } catch {}
   },
 
   toggleLike: async (track) => {
@@ -282,7 +330,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   createPlaylist: async (name, description) => {
-    const playlist = await window.auralis.library.createPlaylist(name, description);
+    const playlist = await window.auralis.library.createPlaylist(name, description, useCloudStore.getState().uid || undefined);
     set((state) => ({
       library: { ...state.library, playlists: [playlist, ...state.library.playlists.filter((item) => item.id !== playlist.id)] },
     }));
@@ -290,7 +338,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   importPlaylist: async (url) => {
-    const result = await window.auralis.library.importPlaylist(url);
+    const result = await window.auralis.library.importPlaylist(url, useCloudStore.getState().uid || undefined);
     await get().refreshLibrary();
     return result;
   },
@@ -457,4 +505,24 @@ export function downloadStateForTrack(
 export function downloadForTrack(downloads: DownloadItem[], trackId: string): DownloadItem | undefined {
   const { item, state } = downloadStateForTrack(downloads, trackId);
   return state === 'done' ? item : undefined;
+}
+
+/** Liked songs for whoever is signed in right now; on-device likes only
+ *  apply when nobody is signed in. */
+export function useEffectiveLiked(): Track[] {
+  const uid = useCloudStore((state) => state.uid);
+  const cloudLiked = useCloudStore((state) => state.liked);
+  const localLiked = useAppStore((state) => state.library.liked);
+  return uid ? cloudLiked : localLiked;
+}
+
+/** Playlists visible to the signed-in account. Legacy unowned playlists
+ *  stay visible until they are adopted by an account (see App effect). */
+export function useVisiblePlaylists(): LocalPlaylist[] {
+  const uid = useCloudStore((state) => state.uid);
+  const playlists = useAppStore((state) => state.library.playlists);
+  return playlists.filter((playlist) => {
+    const owner = (playlist as LocalPlaylist & { ownerUid?: string }).ownerUid;
+    return !owner || !uid || owner === uid;
+  });
 }

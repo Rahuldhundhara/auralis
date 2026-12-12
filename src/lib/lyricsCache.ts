@@ -8,8 +8,9 @@ interface CachedLyrics {
 }
 
 const RESULT_TTL = 30 * 60_000;
+const UNSYNCED_TTL = 5 * 60_000;
 const EMPTY_TTL = 2 * 60_000;
-const QUALITY_PROVIDERS = ['BetterLyrics', 'LyricsPlus', 'YouTubeSubtitle'];
+const QUALITY_PROVIDERS = ['BetterLyrics', 'LyricsPlus', 'LrcLib', 'YouTubeSubtitle'];
 const cache = new Map<string, CachedLyrics>();
 const pending = new Map<string, Promise<LyricsResult | null>>();
 const pendingSeq = new Map<string, number>();
@@ -30,7 +31,8 @@ function keyFor(track: Track): string {
 
 function fresh(entry: CachedLyrics | undefined): boolean {
   if (!entry) return false;
-  return Date.now() - entry.at < (entry.result ? RESULT_TTL : EMPTY_TTL);
+  const ttl = !entry.result ? EMPTY_TTL : entry.result.synced ? RESULT_TTL : UNSYNCED_TTL;
+  return Date.now() - entry.at < ttl;
 }
 
 function hasWordTimings(result: LyricsResult | null): boolean {
@@ -44,6 +46,23 @@ function hasWordTimings(result: LyricsResult | null): boolean {
       ),
     ),
   );
+}
+
+/** Word-set overlap, tolerant of different line segmentation between providers. */
+function tokenOverlap(a: LyricsResult | null, b: LyricsResult | null): number {
+  if (!a || !b) return 0;
+  const tokens = (r: LyricsResult) =>
+    new Set(
+      r.lines
+        .flatMap((line) => line.text.toLowerCase().split(/[^a-z0-9']+/i))
+        .filter((word) => word.length > 2),
+    );
+  const left = tokens(a);
+  const right = tokens(b);
+  if (!left.size || !right.size) return 0;
+  let shared = 0;
+  for (const word of left) if (right.has(word)) shared += 1;
+  return shared / Math.min(left.size, right.size);
 }
 
 /** Guard against swapping in captions for a completely different song. */
@@ -72,14 +91,18 @@ export function onLyricsUpgrade(listener: QualityListener): () => void {
  * can upgrade without waiting for a manual Refresh click.
  */
 function scheduleQualityRefresh(track: Track, key: string, entry: CachedLyrics): void {
-  if (!entry.result || hasWordTimings(entry.result) || entry.qualityChecked) return;
+  if (!entry.result || entry.qualityChecked) return;
+  if (entry.result.synced && hasWordTimings(entry.result)) return;
   entry.qualityChecked = true;
   void window.auralis.lyrics
     .fetch(track, QUALITY_PROVIDERS, true)
     .then((result) => {
-      if (!result || !hasWordTimings(result)) return;
-      const current = cache.get(key);
-      if (current && textOverlap(current.result, result) < 0.6) return;
+      if (!result) return;
+      const current = cache.get(key)?.result;
+      const better =
+        (result.synced && !current?.synced) || hasWordTimings(result);
+      if (!better) return;
+      if (current && tokenOverlap(current, result) < 0.35 && textOverlap(current, result) < 0.5) return;
       cache.set(key, { at: Date.now(), result, qualityChecked: true });
       for (const listener of qualityListeners) listener(track, result);
     })
@@ -125,7 +148,7 @@ export async function fetchLyrics(track: Track, force = false): Promise<LyricsRe
   const request = window.auralis.lyrics
     .fetch(track, undefined, force)
     .then((result) => {
-      cache.set(key, { at: Date.now(), result: result || null, qualityChecked: hasWordTimings(result) });
+      cache.set(key, { at: Date.now(), result: result || null, qualityChecked: Boolean(result?.synced && hasWordTimings(result)) });
       return result;
     })
     .finally(() => {

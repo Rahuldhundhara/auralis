@@ -575,6 +575,7 @@ export function DetailPage({
           <div className="shelf-list-card detail-track-list">
             <TrackList
               tracks={tracks}
+              fromPlaylist
               showArt={kind === 'playlist' || kind === 'podcast'}
               showAlbum={kind === 'playlist'}
               showIndex

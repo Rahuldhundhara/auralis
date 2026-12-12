@@ -268,7 +268,7 @@ export function NotificationBell() {
           <footer className="notification-foot">
             {personalization.favoriteArtists.length || personalization.preferredGenres.length
               ? 'Based on your favourite artists and genres.'
-              : 'Pick favourite artists and genres in Customize Your Taste for sharper picks.'}
+              : 'Pick favourite artists and genres in Settings for sharper picks.'}
           </footer>
         </div>
       ) : null}

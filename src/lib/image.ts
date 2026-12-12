@@ -1,7 +1,6 @@
 /**
- * YouTube's image CDN intermittently returns opaque responses that Chromium's
- * ORB blocks when loaded directly. Route remote covers through Auralis' own
- * cached image proxy; keep local/data URLs and same-origin assets direct.
+ * Keep artwork URLs as-is for the webview; only normalize known-bad i.ytimg
+ * thumbnails. Proxying can hide real covers when the custom protocol fails.
  */
 export function normalizeArtworkUrl(url?: string): string | undefined {
   if (!url) return undefined;
@@ -25,13 +24,10 @@ export function displayArtwork(url?: string): string | undefined {
   const normalized = normalizeArtworkUrl(url) || url;
   try {
     const absolute = new URL(normalized, window.location.href);
-    if (absolute.origin === window.location.origin) return absolute.href;
-    if (absolute.protocol === 'http:' || absolute.protocol === 'https:') {
-      return proxiedArtwork(absolute.href);
-    }
+    if (absolute.protocol === 'http:' || absolute.protocol === 'https:') return absolute.href;
     return url;
   } catch {
-    return /^https?:/i.test(url) ? proxiedArtwork(url) : url;
+    return /^https?:/i.test(normalized) ? normalized : url;
   }
 }
 

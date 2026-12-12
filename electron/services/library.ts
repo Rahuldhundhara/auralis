@@ -117,7 +117,7 @@ export const libraryService = {
     return commit({ ...data, savedArtists: data.savedArtists.filter((item) => item.id !== artistId) });
   },
 
-  createPlaylist(name: string, description = ''): LocalPlaylist {
+  createPlaylist(name: string, description = '', ownerUid?: string): LocalPlaylist {
     const data = libraryStore.get();
     const now = Date.now();
     const playlist: LocalPlaylist = {
@@ -127,12 +127,13 @@ export const libraryService = {
       createdAt: now,
       updatedAt: now,
       tracks: [],
+      ownerUid: ownerUid || undefined,
     };
     commit({ ...data, playlists: [playlist, ...data.playlists] });
     return playlist;
   },
 
-  importPlaylist(name: string, tracks: Track[], remoteId: string, description = ''): LocalPlaylist {
+  importPlaylist(name: string, tracks: Track[], remoteId: string, description = '', ownerUid?: string): LocalPlaylist {
     const data = libraryStore.get();
     const now = Date.now();
     const seen = new Set<string>();
@@ -168,9 +169,23 @@ export const libraryService = {
       tracks: unique,
       cover: unique[0]?.thumbnail,
       remoteId,
+      ownerUid: ownerUid || undefined,
     };
     commit({ ...data, playlists: [playlist, ...data.playlists] });
     return playlist;
+  },
+
+  /** Stamp legacy playlists (created before accounts were scoped) onto the
+   *  first account that signs in on this device after the update. */
+  adoptPlaylists(uid: string): LibraryData {
+    const data = libraryStore.get();
+    if (!uid || !data.playlists.some((playlist) => !playlist.ownerUid)) return data;
+    return commit({
+      ...data,
+      playlists: data.playlists.map((playlist) =>
+        playlist.ownerUid ? playlist : { ...playlist, ownerUid: uid },
+      ),
+    });
   },
 
   renamePlaylist(id: string, name: string, description?: string): LocalPlaylist {

@@ -452,14 +452,21 @@ export class StreamService {
   }
 
   async resolve(track: Track): Promise<StreamInfo> {
-    if (track.localPath && fs.existsSync(track.localPath)) {
-      return {
-        url: `auralis-media://local/${encodeURIComponent(track.localPath)}`,
-        format: path.extname(track.localPath).replace('.', '') || 'audio',
-        title: track.title,
-        duration: track.duration,
-        localPath: track.localPath,
-      };
+    if (track.localPath) {
+      if (fs.existsSync(track.localPath)) {
+        return {
+          url: `auralis-media://local/${encodeURIComponent(track.localPath)}`,
+          format: path.extname(track.localPath).replace('.', '') || 'audio',
+          title: track.title,
+          duration: track.duration,
+          localPath: track.localPath,
+        };
+      }
+      // A download was marked done but the file is gone — fail clearly
+      // instead of silently falling back to an online stream.
+      if (track.source === 'download') {
+        throw new Error('Downloaded file not found. Re-download it from Downloads.');
+      }
     }
     const cachedFile = cachedAudioFile(track.id);
     if (cachedFile) {

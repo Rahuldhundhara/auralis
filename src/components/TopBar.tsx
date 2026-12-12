@@ -1,10 +1,10 @@
-import { ChevronLeft, ChevronRight, LogIn, Sliders } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, LogIn } from 'lucide-react';
 import { useNavStore } from '../stores/nav';
-import { useUiStore } from '../stores/ui';
 import { useAuthStore } from '../stores/auth';
 import { Artwork, IconButton } from './primitives';
 import { SearchField } from './SearchField';
 import { NotificationBell } from './NotificationCenter';
+import { useUpdateStore } from '../stores/update';
 
 export function TopBar() {
   const canBack = useNavStore((state) => state.index > 0);
@@ -12,9 +12,10 @@ export function TopBar() {
   const back = useNavStore((state) => state.back);
   const forward = useNavStore((state) => state.forward);
   const navigate = useNavStore((state) => state.navigate);
-  const openOnboarding = useUiStore((state) => state.openOnboarding);
   const profile = useAuthStore((state) => state.profile);
   const user = useAuthStore((state) => state.user);
+  const updateInfo = useUpdateStore((state) => state.info);
+  const openUpdateGate = useUpdateStore((state) => state.openGate);
 
   return (
     <header className="top-bar">
@@ -32,18 +33,20 @@ export function TopBar() {
       </div>
 
       <div className="top-actions">
-        <button
-          type="button"
-          className="top-customize-taste"
-          onClick={() => void openOnboarding()}
-          title="Customize Your Taste"
-          aria-label="Customize Your Taste"
-        >
-          <Sliders size={16} />
-          <span>Customize Your Taste</span>
-        </button>
-
         <NotificationBell />
+
+        {updateInfo ? (
+          <button
+            type="button"
+            className="top-update-btn"
+            onClick={openUpdateGate}
+            title={`Auralis ${updateInfo.version} is available`}
+            aria-label={`Update to Auralis ${updateInfo.version}`}
+          >
+            <Download size={15} />
+            <span>Update</span>
+          </button>
+        ) : null}
 
         <button
           type="button"

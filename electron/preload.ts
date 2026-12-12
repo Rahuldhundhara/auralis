@@ -38,8 +38,9 @@ const api: AuralisApi = {
     isLiked: (trackId) => invoke('library:is-liked', trackId),
     addRecent: (track) => invoke('library:add-recent', track),
     recordEvent: (event) => invoke('library:record-event', event),
-    createPlaylist: (name, description) => invoke('library:create-playlist', name, description),
-    importPlaylist: (url) => invoke('library:import-playlist', url),
+    createPlaylist: (name, description, ownerUid) => invoke('library:create-playlist', name, description, ownerUid),
+    adoptPlaylists: (uid) => invoke('library:adopt-playlists', uid),
+    importPlaylist: (url, ownerUid) => invoke('library:import-playlist', url, ownerUid),
     renamePlaylist: (id, name, description) => invoke('library:rename-playlist', id, name, description),
     deletePlaylist: (id) => invoke('library:delete-playlist', id),
     addToPlaylist: (id, track) => invoke('library:add-to-playlist', id, track),
@@ -140,6 +141,12 @@ const api: AuralisApi = {
   },
   shell: {
     openPath: (target) => invoke('shell:open-path', target),
+  },
+  updates: {
+    check: () => invoke('update:check'),
+    download: (info) => invoke('update:download', info),
+    install: () => invoke('update:install'),
+    onProgress: (callback) => on('update-progress', callback),
   },
 };
 

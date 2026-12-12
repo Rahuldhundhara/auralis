@@ -138,6 +138,7 @@ function DynamicHero({ tracks }: { tracks: Track[] }) {
         aria-hidden="true"
       />
       <div className="dynamic-hero-shade" aria-hidden="true" />
+      <span className="dynamic-hero-brand" aria-hidden="true">AURALIS</span>
 
       <div className="dynamic-hero-content">
         <div className="dynamic-hero-art-wrap">
@@ -191,7 +192,9 @@ function QuickAccess({ recent }: { recent: Track[] }) {
   const createMix = () => {
     const library = useAppStore.getState().library;
     const downloaded = library.downloads.filter((item) => item.status === 'done').map((item) => item.track);
-    const pool = uniqueTracks([...library.liked, ...recent, ...downloaded]);
+    const cloud = useCloudStore.getState();
+    const likedPool = cloud.uid ? cloud.liked : library.liked;
+    const pool = uniqueTracks([...likedPool, ...recent, ...downloaded]);
     if (!pool.length) {
       toast('Play or like a few songs first, then Auralis can build a mix.', 'info');
       navigate({ page: 'explore' });

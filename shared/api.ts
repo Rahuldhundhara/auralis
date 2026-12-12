@@ -19,6 +19,8 @@ import type {
   StreamInfo,
   Track,
   TranslationResult,
+  UpdateInfo,
+  UpdateProgress,
 } from './types';
 
 /** Shape exposed on window.auralis by the preload script. */
@@ -56,8 +58,9 @@ export interface AuralisApi {
       duration: number;
       completed: boolean;
     }): Promise<LibraryData>;
-    createPlaylist(name: string, description?: string): Promise<LocalPlaylist>;
-    importPlaylist(url: string): Promise<PlaylistImportResult>;
+    createPlaylist(name: string, description?: string, ownerUid?: string): Promise<LocalPlaylist>;
+    adoptPlaylists(uid: string): Promise<LibraryData>;
+    importPlaylist(url: string, ownerUid?: string): Promise<PlaylistImportResult>;
     renamePlaylist(id: string, name: string, description?: string): Promise<LocalPlaylist>;
     deletePlaylist(id: string): Promise<LibraryData>;
     addToPlaylist(id: string, track: Track): Promise<LocalPlaylist>;
@@ -160,6 +163,12 @@ export interface AuralisApi {
   };
   shell: {
     openPath(path: string): Promise<string>;
+  };
+  updates: {
+    check(): Promise<UpdateInfo | null>;
+    download(info: UpdateInfo): Promise<string>;
+    install(): Promise<string>;
+    onProgress(cb: (p: UpdateProgress) => void): () => void;
   };
 }
 

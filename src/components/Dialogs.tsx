@@ -7,7 +7,7 @@ import {
   CirclePlay,
 } from 'lucide-react';
 import type { Card } from '@shared/types';
-import { useAppStore } from '../stores/app';
+import { useAppStore, useVisiblePlaylists } from '../stores/app';
 import { useNavStore } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
 import { useUiStore, type DialogState } from '../stores/ui';
@@ -20,6 +20,7 @@ import { SearchField } from './SearchField';
 function CreatePlaylistDialog({ track, onClose }: { track?: import('@shared/types').Track; onClose: () => void }) {
   const createPlaylist = useAppStore((state) => state.createPlaylist);
   const addToPlaylist = useAppStore((state) => state.addToPlaylist);
+  const openDialog = useUiStore((state) => state.openDialog);
   const navigate = useNavStore((state) => state.navigate);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -49,6 +50,15 @@ function CreatePlaylistDialog({ track, onClose }: { track?: import('@shared/type
       subtitle={track ? `“${track.title}” will be added automatically.` : 'Give your playlist a name and an optional description.'}
       footer={
         <>
+          {!track ? (
+            <Button
+              variant="outline"
+              onClick={() => openDialog({ type: 'import-playlist' })}
+              icon={<Link2 size={16} />}
+            >
+              Import from link
+            </Button>
+          ) : null}
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
@@ -124,7 +134,7 @@ function RenamePlaylistDialog({ playlist, onClose }: { playlist: import('@shared
 }
 
 function AddToPlaylistDialog({ track, onClose }: { track: import('@shared/types').Track; onClose: () => void }) {
-  const playlists = useAppStore((state) => state.library.playlists);
+  const playlists = useVisiblePlaylists();
   const addToPlaylist = useAppStore((state) => state.addToPlaylist);
   const openDialog = useUiStore((state) => state.openDialog);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -224,7 +234,7 @@ function ImportPlaylistDialog({ onClose }: { onClose: () => void }) {
       open
       onClose={onClose}
       title="Import a playlist"
-      subtitle="Copy a YouTube or YouTube Music playlist into your local library. Your source playlist is never changed."
+      subtitle="Paste a YouTube Music, Spotify or JioSaavn playlist link. Songs are matched to YouTube Music and saved here in the same order."
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -249,12 +259,12 @@ function ImportPlaylistDialog({ onClose }: { onClose: () => void }) {
             value={url}
             onChange={(event) => setUrl(event.target.value)}
             onKeyDown={(event) => event.key === 'Enter' && void submit()}
-            placeholder="https://music.youtube.com/playlist?list=..."
+            placeholder="https://music.youtube.com/playlist?list=... or open.spotify.com/playlist/... or jiosaavn.com/playlist/..."
             spellCheck={false}
           />
         </label>
         <p className="dialog-hint">
-          Auralis reads every page of the public playlist and saves a local copy with the original order. Private playlists use your signed-in session. Spotify, Apple Music and other services are not supported by this importer.
+          Link any public YouTube Music, Spotify or JioSaavn playlist. Auralis saves a copy here — the original playlist is never changed. Spotify and JioSaavn songs are looked up on YouTube Music, so a rare track may be skipped if there is no match.
         </p>
         {error ? <p className="form-error">{error}</p> : null}
       </div>

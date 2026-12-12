@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { ChevronLeft, Download, FolderCheck, Heart, ListMusic, MicVocal } from 'lucide-react';
-import { downloadForTrack, useAppStore } from '../stores/app';
+import { downloadForTrack, useAppStore, useEffectiveLiked } from '../stores/app';
 import { useNavStore } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
 import { useUiStore } from '../stores/ui';
@@ -19,7 +19,8 @@ export function NowPlaying() {
   const setTab = useUiStore((state) => state.setNowPlayingTab);
   const current = usePlayerStore((state) => state.current);
   const upcomingCount = usePlayerStore((state) => Math.max(0, state.queue.length - state.index - 1));
-  const liked = useAppStore((state) => state.library.liked.some((item) => item?.id === current?.id));
+  const likedTracks = useEffectiveLiked();
+  const liked = likedTracks.some((item) => item?.id === current?.id);
   const downloads = useAppStore((state) => state.library.downloads);
   const downloaded = current ? downloadForTrack(downloads, current.id) : undefined;
   const navigate = useNavStore((state) => state.navigate);

@@ -29,9 +29,16 @@
   z-index: 1;
   top: 0;
   right: 0;
-  width: min(700px, 58%);
+  width: min(640px, 58%);
   height: 100%;
   pointer-events: none;
+}
+
+.vault-page .vault-hero-waves {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 
 .vault-page .vault-wave-fill {
@@ -63,27 +70,60 @@
 .vault-page .vault-note-main { font-size: 58px; }
 .vault-page .vault-note-small { font-size: 34px; opacity: 0.85; }
 
-.vault-page .vault-handwriting text {
-  fill: #f4fff9;
-  font-family: 'Segoe Script', 'Brush Script MT', cursive;
-  font-size: 44px;
+.vault-page .vault-hero-message {
+  position: absolute;
+  top: 50%;
+  right: clamp(24px, 3.6vw, 50px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  transform: translateY(-50%) rotate(-7deg);
+  color: #f4fff9;
+  font-family: 'Segoe Script', 'Brush Script MT', var(--font-display), cursive;
+  font-size: clamp(20px, 2.15vw, 31px);
   font-style: italic;
-  letter-spacing: 0.01em;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-shadow: 0 4px 22px rgba(0, 0, 0, 0.5);
 }
 
-.vault-page .vault-heart {
+.vault-page .vault-hero-line {
+  display: block;
+}
+
+.vault-page .vault-hero-line.is-second {
+  display: flex;
+  align-items: center;
+  gap: 0.26em;
+  padding-left: 1.1em;
+}
+
+.vault-page .vault-hero-heart {
+  width: 0.84em;
+  height: 0.84em;
+  flex: none;
   fill: none;
   stroke: #43e6a4;
-  stroke-width: 3;
+  stroke-width: 2.2;
+  stroke-linecap: round;
   stroke-linejoin: round;
-  filter: drop-shadow(0 0 14px rgba(46, 227, 154, 0.55));
+  filter: drop-shadow(0 0 12px rgba(46, 227, 154, 0.55));
 }
 
-.vault-page .vault-underline {
+.vault-page .vault-hero-underline {
+  width: 76%;
+  height: 11px;
+  margin-top: 0.08em;
+  margin-left: 0.9em;
+  overflow: visible;
+}
+
+.vault-page .vault-hero-underline path {
   fill: none;
   stroke: #43e6a4;
   stroke-width: 2.5;
   stroke-linecap: round;
+  filter: drop-shadow(0 0 10px rgba(46, 227, 154, 0.45));
 }
 
 .vault-page .vault-header-content {
@@ -188,12 +228,28 @@
 
 @media (max-width: 1180px) {
   .vault-page .vault-header-content {
-    width: 100%;
+    width: min(500px, 56%);
   }
 
   .vault-page .vault-hero-art {
-    width: 62%;
-    opacity: 0.55;
+    width: 54%;
+    opacity: 0.82;
+  }
+
+  .vault-page .vault-hero-message {
+    right: 20px;
+    font-size: clamp(18px, 1.9vw, 25px);
+  }
+}
+
+@media (max-width: 900px) {
+  .vault-page .vault-hero-art {
+    width: 48%;
+    opacity: 0.58;
+  }
+
+  .vault-page .vault-hero-message {
+    display: none;
   }
 }
 

@@ -26,7 +26,8 @@ import {
   Zap,
 } from 'lucide-react';
 import type { LastFmState, Settings, ThemeMode } from '@shared/types';
-import { useAppStore } from '../stores/app';
+import { useAppStore, useEffectiveLiked, useVisiblePlaylists } from '../stores/app';
+import { useUpdateStore } from '../stores/update';
 import { useAuthStore } from '../stores/auth';
 import { useNavStore, type SettingsTab } from '../stores/nav';
 import { confirmDialog, toast, useUiStore } from '../stores/ui';
@@ -240,6 +241,26 @@ function GeneralTab() {
 
   return (
     <>
+      <SettingsCard title="App updates" description="Auralis checks GitHub for a newer desktop release when it starts.">
+        <div className="account-card-actions">
+          <Button
+            variant="outline"
+            size="sm"
+            icon={<Download size={15} />}
+            onClick={() => {
+              void (async () => {
+                const result = await useUpdateStore.getState().checkNow();
+                if (result === 'no-update') {
+                  toast('No new desktop version found on GitHub yet.', 'info');
+                }
+              })();
+            }}
+          >
+            Check for updates
+          </Button>
+        </div>
+      </SettingsCard>
+
       <SettingsCard title="Language & region" description="Controls the YouTube Music catalogue and metadata language." icon={<Languages size={19} />}>
         <SettingRow label="Content language" description="The language used for song titles, genres and editorial shelves.">
           <Select value={settings.language} onChange={(value) => void update({ language: value })}>
@@ -803,6 +824,8 @@ function DownloadsTab() {
 
 function AccountTab() {
   const library = useAppStore((state) => state.library);
+  const effectiveLiked = useEffectiveLiked();
+  const visiblePlaylists = useVisiblePlaylists();
   const authProfile = useAuthStore((state) => state.profile);
   const firebaseLogout = useAuthStore((state) => state.logout);
 
@@ -850,11 +873,11 @@ function AccountTab() {
       <SettingsCard title="Local library" description="Auralis keeps this data on your PC, even without an account." icon={<HardDrive size={19} />}>
         <div className="account-stats">
           <div>
-            <strong>{library.liked.length}</strong>
+            <strong>{effectiveLiked.length}</strong>
             <span>Liked songs</span>
           </div>
           <div>
-            <strong>{library.playlists.length}</strong>
+            <strong>{visiblePlaylists.length}</strong>
             <span>Playlists</span>
           </div>
           <div>

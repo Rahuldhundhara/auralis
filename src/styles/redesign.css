@@ -544,28 +544,24 @@
   box-shadow: 0 0 0 2px var(--bg);
 }
 
-.top-customize-taste {
+.top-update-btn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 16px;
+  gap: 7px;
+  padding: 8px 14px;
   border-radius: 999px;
-  border: 1px solid rgba(52, 211, 153, 0.35);
-  background: rgba(52, 211, 153, 0.08);
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  background: rgba(52, 211, 153, 0.14);
   color: #34d399;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
   cursor: pointer;
   transition: all var(--fast);
 }
 
-.top-customize-taste svg {
-  color: #34d399;
-}
-
-.top-customize-taste:hover {
-  border-color: rgba(52, 211, 153, 0.6);
-  background: rgba(52, 211, 153, 0.16);
+.top-update-btn:hover {
+  border-color: rgba(52, 211, 153, 0.85);
+  background: rgba(52, 211, 153, 0.24);
   color: #4ade80;
 }
 
@@ -2121,10 +2117,11 @@ h1, h2, h3, span, div {
   margin-bottom: 24px;
   overflow: hidden;
   border-radius: 20px;
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.09);
   box-shadow:
     0 28px 70px -38px rgba(0, 0, 0, 0.95),
-    inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.03);
   background: var(--art-color-deep, #04110d);
   transition: background 0.8s ease;
 }
@@ -2135,8 +2132,8 @@ h1, h2, h3, span, div {
   z-index: 0;
   background-position: center;
   background-size: cover;
-  filter: blur(34px) saturate(1.25);
-  opacity: 0.5;
+  filter: blur(38px) saturate(1.05) brightness(0.82);
+  opacity: 0.34;
   transform: scale(1.08);
   transition: opacity 0.4s ease;
 }
@@ -2146,12 +2143,31 @@ h1, h2, h3, span, div {
   inset: 0;
   z-index: 1;
   background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, transparent 38%),
+    linear-gradient(115deg, rgba(255, 255, 255, 0.045) 0%, transparent 34%),
     linear-gradient(90deg,
-      rgba(2, 6, 5, 0.92) 0%,
-      rgba(2, 6, 5, 0.72) 30%,
-      rgba(2, 6, 5, 0.4) 55%,
-      rgba(2, 6, 5, 0.16) 100%);
+      rgba(3, 7, 6, 0.94) 0%,
+      rgba(3, 7, 6, 0.78) 30%,
+      rgba(3, 7, 6, 0.48) 55%,
+      rgba(3, 7, 6, 0.24) 100%);
   pointer-events: none;
+}
+
+.dynamic-hero-brand {
+  position: absolute;
+  right: -8px;
+  top: 52%;
+  transform: translateY(-52%);
+  z-index: 1;
+  font-size: 205px;
+  font-weight: 900;
+  letter-spacing: 0.03em;
+  line-height: 1;
+  color: rgba(255, 255, 255, 0.05);
+  filter: blur(4px);
+  pointer-events: none;
+  user-select: none;
+  white-space: nowrap;
 }
 
 .dynamic-hero-content {
@@ -2174,8 +2190,8 @@ h1, h2, h3, span, div {
   border-radius: 16px;
   object-fit: cover;
   box-shadow:
-    0 12px 40px rgba(0, 0, 0, 0.6),
-    0 0 0 1px rgba(255, 255, 255, 0.1);
+    0 10px 30px rgba(0, 0, 0, 0.45),
+    0 0 0 1px rgba(255, 255, 255, 0.08);
   transition: transform 0.4s ease, box-shadow 0.4s ease;
 }
 
@@ -3138,16 +3154,6 @@ h1, h2, h3, span, div {
   color: var(--faint);
   font-size: 9.5px;
   line-height: 1.5;
-}
-
-@media (max-width: 1180px) {
-  /* Keep the icon-only taste button circular and clear of the titlebar. */
-  .top-customize-taste {
-    width: 38px;
-    height: 34px;
-    padding: 0;
-    justify-content: center;
-  }
 }
 
 @media (min-width: 1024px) and (max-width: 1080px) {

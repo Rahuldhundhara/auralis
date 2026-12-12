@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Search, Sparkles, X } from 'lucide-react';
 import type { ArtistRef, Card } from '@shared/types';
 import { useAppStore } from '../stores/app';
+import { useCloudStore } from '../stores/cloud';
 import { LANGUAGE_NAMES, type LanguageCode, t, tStep } from '../lib/i18n';
 import { Artwork } from './primitives';
 import { GenreGrid } from './GenreSelector';
@@ -225,14 +226,14 @@ export function Onboarding({ onComplete, editing = false }: OnboardingProps) {
       curateTimer.current = window.setTimeout(() => {
         void (async () => {
           try {
-            await update({
-              personalization: {
-                onboardingCompleted: true,
-                preferredGenres: selectedGenres,
-                favoriteArtists: selectedArtists.filter((artist) => artist.id),
-                uiLanguage: primaryLanguage,
-              },
-            });
+            const prefs = {
+              onboardingCompleted: true,
+              preferredGenres: selectedGenres,
+              favoriteArtists: selectedArtists.filter((artist) => artist.id),
+              uiLanguage: primaryLanguage,
+            };
+            await update({ personalization: prefs });
+            void useCloudStore.getState().syncPersonalization(prefs).catch(() => {});
             onComplete();
           } catch (error: any) {
             console.error('[onboarding] failed to save preferences:', error);

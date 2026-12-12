@@ -15,6 +15,9 @@ import {
 } from 'firebase/auth';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { auth, db, firebaseConfigured } from '../lib/firebase';
+import { usePlayerStore } from './player';
+import { useCloudStore } from './cloud';
+import { useNavStore } from './nav';
 
 export interface UserProfile {
   uid: string;
@@ -167,8 +170,26 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   logout: async () => {
-    if (!auth) return;
-    await signOut(auth);
-    set({ user: null, profile: null });
+    // Required order: stop audio, clear in-memory/persisted session state,
+    // then sign out, and finally reset navigation so the next launch/sign-in
+    // starts on a clean stack instead of the previous user's last page.
+    try {
+      usePlayerStore.getState().stop();
+    } catch {
+      // audio may not be initialised yet
+    }
+    try {
+      localStorage.removeItem('auralis.player.v1');
+    } catch {
+      // storage may be unavailable
+    }
+    try {
+      useCloudStore.getState().subscribe(null);
+    } catch {
+      // no active Firestore session
+    }
+    if (auth) await signOut(auth);
+    useNavStore.getState().reset({ page: 'home' });
+    set({ user: null, profile: null, error: undefined });
   },
 }));
