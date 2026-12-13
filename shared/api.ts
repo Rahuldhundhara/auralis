@@ -53,6 +53,7 @@ export interface AuralisApi {
       title: string;
       artist: string;
       album?: string;
+      thumbnail?: string;
       duration: number;
       completed: boolean;
     }): Promise<LibraryData>;

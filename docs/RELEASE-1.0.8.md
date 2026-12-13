@@ -1,7 +1,7 @@
 # Auralis 1.0.8 (Android) — release notes
 
-**Status:** republished as `v1.0.8-android` with an artist-navigation fix,
-a fixed IST notification schedule and better Made for You playback.
+**Status:** republished as `v1.0.8-android` with artist-page, listening-history,
+IST notification and Made for You fixes.
 `versionCode` remains **10008**, so every installed 1.0.4–1.0.7 user is offered
 this build by the in-app updater.
 
@@ -58,6 +58,11 @@ this build by the in-app updater.
   released songs, refreshed after launch without waiting for playback to stop.
 - Made for You picks now seed a station: the next tracks stay with the same
   singer, language and vibe instead of jumping to an unrelated card.
+- Artist cards saved by older builds with a name instead of a channel ID are
+  resolved through artist search, so Your artists opens instead of failing
+  with “YouTube Music returned HTTP 400”.
+- Listening history now shows cover art for older plays by backfilling from
+  the recent list, and the Connect YouTube Music banner above the list is gone.
 
 ## In-app update
 
@@ -71,5 +76,5 @@ installer.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `Auralis-1.0.8-android.apk` | 106025142 | `56D9F27752C2A707EA476E2DF071317F3A74FC1C978CB82897ABEB78521F83D7` |
-| `Auralis-1.0.8-android.aab` | 105520829 | `145AFD8D11328D85044938766667CB86D801774B947CAF8AE390F5F27BDE8E46` |
+| `Auralis-1.0.8-android.apk` | 106025346 | `347C09F1EAB00703BCFA1249D4FF79BD1701A5782E34AFDB733BE5A079046A5C` |
+| `Auralis-1.0.8-android.aab` | 105521045 | `5CC428D7D79CF0D4C8845EF5FA57D205D3A033EBDEB21149DF37EC03FEAAB89C` |

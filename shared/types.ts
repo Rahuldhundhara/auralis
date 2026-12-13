@@ -294,6 +294,7 @@ export interface PlayEvent {
   title: string;
   artist: string;
   album?: string;
+  thumbnail?: string;
   duration: number;
   playedAt: number;
   completed: boolean;

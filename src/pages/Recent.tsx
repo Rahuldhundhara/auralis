@@ -1,8 +1,9 @@
-import { CirclePlay, Clock3, History, Play, RefreshCw, Shuffle, Trash2 } from 'lucide-react';
+import { useMemo } from 'react';
+import { CirclePlay, Clock3, History, Play, Shuffle, Trash2 } from 'lucide-react';
 import { useAppStore } from '../stores/app';
 import { useNavStore } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
-import { confirmDialog, useUiStore } from '../stores/ui';
+import { confirmDialog } from '../stores/ui';
 import { formatLongDuration, shuffleArray, timeAgo } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { isAndroidShell } from '../lib/platform';
@@ -131,12 +132,22 @@ export function RecentPage() {
 export function HistoryPage() {
   const session = useAppStore((state) => state.session);
   const events = useAppStore((state) => state.library.events);
+  const recent = useAppStore((state) => state.library.recent);
   const navigate = useNavStore((state) => state.navigate);
-  const openDialog = useUiStore((state) => state.openDialog);
   const { data, loading, error, reload } = useAsync(
     () => (session.hasCookies ? window.auralis.yt.history() : Promise.resolve({ shelves: [] } as Awaited<ReturnType<typeof window.auralis.yt.history>>)),
     [session.hasCookies],
   );
+
+  // Older play events have no artwork stored. The recent list still remembers
+  // the same songs, so use it to backfill their thumbnails.
+  const thumbnails = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const track of recent) {
+      if (track.thumbnail) map.set(track.id, track.thumbnail);
+    }
+    return map;
+  }, [recent]);
 
   const tracks = events
     .slice()
@@ -147,33 +158,13 @@ export function HistoryPage() {
       title: event.title,
       artists: event.artist ? event.artist.split(',').map((name) => ({ name: name.trim() })) : [],
       album: event.album ? { name: event.album } : undefined,
+      thumbnail: event.thumbnail || thumbnails.get(event.trackId),
       duration: event.duration,
       source: 'youtube' as const,
     }));
 
   return (
     <div className="page history-page">
-      <header className="page-hero compact-hero">
-        <div>
-          <span className="eyebrow">
-            <History size={14} /> Your account
-          </span>
-          <h1>Listening history</h1>
-          <p>Songs you played for more than five seconds, synced with your Auralis account.</p>
-        </div>
-        <div className="page-hero-actions">
-          {session.hasCookies ? (
-            <Button variant="outline" icon={<RefreshCw size={16} />} onClick={reload} disabled={loading}>
-              Refresh YouTube history
-            </Button>
-          ) : (
-            <Button variant="outline" icon={<CirclePlay size={16} />} onClick={() => openDialog({ type: 'cookie' })}>
-              Connect YouTube Music
-            </Button>
-          )}
-        </div>
-      </header>
-
       {tracks.length ? (
         <section className="library-section">
           <div className="section-heading">

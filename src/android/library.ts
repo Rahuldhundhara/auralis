@@ -59,6 +59,7 @@ export const libraryService = {
       title: clip(input.title, 200),
       artist: clip(input.artist, 200),
       album: input.album ? clip(input.album, 200) : undefined,
+      thumbnail: input.thumbnail ? clip(input.thumbnail, 500) : undefined,
       duration: Math.max(0, Math.round(input.duration || 0)),
       playedAt: input.playedAt || Date.now(),
       completed: Boolean(input.completed),

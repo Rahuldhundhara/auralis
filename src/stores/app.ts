@@ -311,6 +311,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       title: track.title,
       artist: (track.artists || []).map((artist) => artist.name).join(', '),
       album: track.album?.name,
+      thumbnail: track.thumbnail,
       duration: track.duration,
       completed,
     });

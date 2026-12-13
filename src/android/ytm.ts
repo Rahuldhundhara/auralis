@@ -27,6 +27,13 @@ import {
 import { settingsStore, sessionStore } from './store';
 import { streams } from './streams';
 
+/** Raw cards can carry an artist name where an older build expected an ID. */
+const resolvedArtistIds = new Map<string, string>();
+
+function isChannelId(value: string | undefined): value is string {
+  return Boolean(value && /^UC[\w-]{22}$/.test(value));
+}
+
 export const SEARCH_FILTERS: Record<string, string> = {
   songs: 'EgWKAQIIAWoKEAkQBRAKEAMQBA%3D%3D',
   videos: 'EgWKAQIQAWoKEAkQChAFEAMQBA%3D%3D',
@@ -149,8 +156,40 @@ export class YtmService {
     return { shelves: [] };
   }
 
+  /**
+   * Older recommendation caches (and a few taste profiles) stored the artist
+   * name in the ID slot. InnerTube rejects those with HTTP 400, so resolve a
+   * name through artist search before browsing.
+   */
+  private async resolveArtistId(rawId: string): Promise<string> {
+    const value = rawId.trim();
+    const direct = normalizeArtistId(value) || value;
+    if (isChannelId(direct)) return direct;
+
+    const cacheKey = value.toLowerCase();
+    const cached = resolvedArtistIds.get(cacheKey);
+    if (cached) return cached;
+    if (!value) throw new Error('Missing artist id.');
+
+    const results = await this.search(value, 'artists');
+    const cards = results.artists || [];
+    const needle = cacheKey.replace(/\s+/g, ' ');
+    const nameOf = (card: Card) => (card.title || '').toLowerCase().replace(/\s+/g, ' ').trim();
+    const match =
+      cards.find((card) => nameOf(card) === needle) ||
+      cards.find((card) => nameOf(card).includes(needle)) ||
+      cards.find((card) => Boolean(card.thumbnail)) ||
+      cards[0];
+    const resolved = normalizeArtistId(match?.browseId || match?.id);
+    if (!isChannelId(resolved)) {
+      throw new Error(`Could not find artist “${value}” on YouTube Music.`);
+    }
+    resolvedArtistIds.set(cacheKey, resolved);
+    return resolved;
+  }
+
   async artist(id: string): Promise<BrowsePage> {
-    const artistId = normalizeArtistId(id) || id;
+    const artistId = await this.resolveArtistId(id);
     const raw = await this.browse(artistId);
     const page = parseBrowse(raw, 'artist');
     if (page.header) {
