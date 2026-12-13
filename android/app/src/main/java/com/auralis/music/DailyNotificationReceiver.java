@@ -1,76 +1,55 @@
 package com.auralis.music;
 
-import android.app.NotificationChannel;
-import android.app.NotificationManager;
-import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.os.Build;
+import android.util.Log;
 
-import androidx.core.app.NotificationCompat;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Random;
-
-/** Shows the app's daily rotating music nudge. */
+/**
+ * Delivers one scheduled Auralis notification and immediately queues the next
+ * slot so the cycle survives the app being closed or the device sleeping.
+ */
 public class DailyNotificationReceiver extends BroadcastReceiver {
-    public static final String CHANNEL_ID = "auralis_daily";
-    private static final String PREFS = "auralis_daily_nudge";
+    public static final String EXTRA_SLOT = "slot";
+    public static final String EXTRA_KIND = "kind";
+
+    private static final String TAG = "AuralisNotify";
 
     @Override
     public void onReceive(Context context, Intent intent) {
-        String title = intent.getStringExtra("title");
-        String joined = intent.getStringExtra("messages");
-        if (joined == null || joined.isEmpty()) joined = intent.getStringExtra("message");
-        if (title == null || title.isEmpty()) title = "Auralis";
-        if (joined == null || joined.isEmpty()) return;
+        // Schedule first: even if posting or the update fetch fails, the next
+        // notification still lands on time.
+        NotificationScheduler.scheduleNext(context);
 
-        List<String> messages = new ArrayList<>();
-        for (String part : joined.split("\\|")) {
-            String trimmed = part.trim();
-            if (!trimmed.isEmpty()) messages.add(trimmed);
-        }
-        if (messages.isEmpty()) return;
-
-        String message = pickMessage(context, messages);
-
-        NotificationManager manager = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (manager == null) return;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            NotificationChannel channel = new NotificationChannel(
-                    CHANNEL_ID, "Daily music nudge", NotificationManager.IMPORTANCE_DEFAULT);
-            channel.setDescription("A gentle daily reminder from Auralis.");
-            manager.createNotificationChannel(channel);
+        String slot = intent == null ? null : intent.getStringExtra(EXTRA_SLOT);
+        String kind = intent == null ? null : intent.getStringExtra(EXTRA_KIND);
+        if (slot == null) {
+            // A pre-1.0.8 alarm may still be pending after an in-place update.
+            String legacy = intent == null ? null : intent.getStringExtra("messages");
+            if (legacy != null && !legacy.isEmpty()) {
+                SharedPreferences prefs =
+                        context.getSharedPreferences(NotificationScheduler.PREFS, Context.MODE_PRIVATE);
+                prefs.edit().putString(NotificationScheduler.KEY_DAY, legacy).apply();
+            }
+            slot = NotificationScheduler.SLOT_MUSIC;
         }
 
-        Intent launch = context.getPackageManager().getLaunchIntentForPackage(context.getPackageName());
-        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) flags |= PendingIntent.FLAG_IMMUTABLE;
-        PendingIntent open = launch == null ? null : PendingIntent.getActivity(context, 77, launch, flags);
+        if (NotificationScheduler.SLOT_UPDATE.equals(slot)) {
+            final PendingResult pending = goAsync();
+            final Context app = context.getApplicationContext();
+            new Thread(() -> {
+                try {
+                    NotificationScheduler.checkUpdate(app);
+                } catch (Throwable error) {
+                    Log.w(TAG, "update notification failed", error);
+                } finally {
+                    pending.finish();
+                }
+            }, "auralis-update-check").start();
+            return;
+        }
 
-        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_music_note)
-                .setContentTitle(title)
-                .setContentText(message)
-                .setStyle(new NotificationCompat.BigTextStyle().bigText(message))
-                .setAutoCancel(true);
-        if (open != null) builder.setContentIntent(open);
-        manager.notify(7701, builder.build());
-    }
-
-    private String pickMessage(Context context, List<String> messages) {
-        if (messages.size() == 1) return messages.get(0);
-        SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        int last = prefs.getInt("last_index", -1);
-        int pick;
-        Random random = new Random(System.currentTimeMillis() ^ System.nanoTime());
-        do {
-            pick = random.nextInt(messages.size());
-        } while (pick == last);
-        prefs.edit().putInt("last_index", pick).apply();
-        return messages.get(pick);
+        NotificationScheduler.showMusic(context, kind);
     }
 }

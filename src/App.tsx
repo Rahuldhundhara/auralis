@@ -216,27 +216,24 @@ export default function App() {
   useEffect(() => {
     if (!isAndroidShell) return;
     let cancelled = false;
-    // Defer well past first paint/playback so the trending fetch never
-    // competes with the Home feed or the first song tap. Scheduling is
-    // inexact daily anyway, so a 20s delay changes nothing user-visible.
-    let retryTimer = 0;
+    // Defer well past first paint and the first song tap. The native side has
+    // already armed the cycle with fallback lines, so this only refreshes the
+    // message pool with fresh releases and the listener's favourite artists.
     const run = () => {
       void (async () => {
-        const player = usePlayerStore.getState();
-        if (player.loading || player.playing) {
-          retryTimer = window.setTimeout(run, 30_000);
-          return;
-        }
-        const messages = await buildDailyMessages().catch(() => []);
-        if (cancelled || !messages.length) return;
-        await window.auralis.app.scheduleDailyNotification('Auralis', messages.join('|'));
+        const messages = await buildDailyMessages().catch(() => undefined);
+        if (cancelled || !messages) return;
+        await window.auralis.app.scheduleDailyNotification(
+          'Auralis',
+          messages.morning.join('|'),
+          messages.day.join('|'),
+        );
       })();
     };
     const timer = window.setTimeout(run, 20_000);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
-      window.clearTimeout(retryTimer);
     };
   }, []);
 

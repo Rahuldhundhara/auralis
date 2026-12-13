@@ -122,12 +122,16 @@ function MadeForYouRows({ seedTracks }: { seedTracks: Track[] }) {
                     key={`${track.id}-${index}`}
                     className="mfy-card"
                     onClick={() => {
-                      // playQueue filters tracks without an id; use the filtered
-                      // index so the tapped card is always the one that starts.
-                      const playable = row.filter((item) => Boolean(item?.id));
-                      const target = Math.max(0, playable.findIndex((item) => item.id === track.id));
-                      if (!playable.length) return;
-                      usePlayerStore.getState().playQueue(playable, target);
+                      // A Made for you pick becomes the seed of a station:
+                      // the next songs stay with the same artist, language
+                      // and vibe instead of jumping to another random card.
+                      // Podcasts keep their own one-off playback.
+                      if (!track?.id) return;
+                      if (track.type === 'episode') {
+                        usePlayerStore.getState().playQueue([track], 0);
+                        return;
+                      }
+                      void usePlayerStore.getState().startRadio(track, { quiet: true });
                     }}
                     title={track.title}
                   >

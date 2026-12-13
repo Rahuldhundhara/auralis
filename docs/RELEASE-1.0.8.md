@@ -1,6 +1,7 @@
 # Auralis 1.0.8 (Android) — release notes
 
-**Status:** republished as `v1.0.8-android` with an artist-navigation fix.
+**Status:** republished as `v1.0.8-android` with an artist-navigation fix,
+a fixed IST notification schedule and better Made for You playback.
 `versionCode` remains **10008**, so every installed 1.0.4–1.0.7 user is offered
 this build by the in-app updater.
 
@@ -50,8 +51,13 @@ this build by the in-app updater.
   button.
 - Fixed: opening **Artists** and starting an **Artist Station** now works for
   artists saved from YouTube Music, whose library IDs use the `MPLAUC…` form.
-- Daily notifications now rotate through Hinglish lines plus trending and
-  newly released songs, fetched after playback has settled.
+- Daily notifications now follow IST properly: a 06:00 morning nudge, music
+  reminders through the day every 2-3 hours, quiet nights from 21:30 to 06:00,
+  and update alerts at 10:00 and 17:00 when a newer build is published.
+- Notification lines mix cheesy Hinglish moods with trending and newly
+  released songs, refreshed after launch without waiting for playback to stop.
+- Made for You picks now seed a station: the next tracks stay with the same
+  singer, language and vibe instead of jumping to an unrelated card.
 
 ## In-app update
 
@@ -65,5 +71,5 @@ installer.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `Auralis-1.0.8-android.apk` | 106020862 | `08FF1BF8F3A64EB0CE965F239DC4409DD0D90A222C21908B74AE780D0AF4B3F5` |
-| `Auralis-1.0.8-android.aab` | 105516524 | `742C3EA37F3C032DDB12FBE280A691CEDEEE975B84F408769796B2E01593B51C` |
+| `Auralis-1.0.8-android.apk` | 106025142 | `56D9F27752C2A707EA476E2DF071317F3A74FC1C978CB82897ABEB78521F83D7` |
+| `Auralis-1.0.8-android.aab` | 105520829 | `145AFD8D11328D85044938766667CB86D801774B947CAF8AE390F5F27BDE8E46` |

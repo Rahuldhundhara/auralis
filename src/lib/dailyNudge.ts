@@ -28,6 +28,16 @@ const CHEESY_LINES: string[] = [
   'Gaon ki yaad aa rahi hai? 🏡 {artist} ke gaane dil ko chhu jayenge 💛',
 ];
 
+/** The 06:00 slot gets its own sunrise lines, not the late-night cheesy ones. */
+const MORNING_LINES: string[] = [
+  'Good morning! ☀️ Chai, sukoon aur {artist} — din shuru karo 🎧',
+  'Utho, muskurao, gaana lagao 😄 {artist} se morning boost!',
+  'Subah ki pehli dhun 🎵 {artist} ke saath aaj ka din bright karo ✨',
+  'Aaj ka mood set karo 🎶 {artist} ka gaana, nayi energy ⚡',
+  'Morning playlist ready hai ☕ {artist} ke saath din shuru! 🎵',
+  'Aankhein kholo, headphones lagao 🎧 {artist} ka fresh morning mix ready hai!',
+];
+
 function artistNames(): string[] {
   return currentTasteProfile().artists.map((a) => a.name).filter(Boolean);
 }
@@ -100,12 +110,18 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T | undefined>
   ]);
 }
 
+export interface NotificationMessages {
+  morning: string[];
+  day: string[];
+}
+
 /**
- * Rotating daily notification messages: cheesy Hinglish lines (with the
- * listener's favourite artist) mixed with whatever is trending / newly
- * released in India right now. Falls back to lines-only when offline.
+ * Rotating notification messages: cheesy Hinglish lines (with the listener's
+ * favourite artist) mixed with whatever is trending / newly released in India
+ * right now. The 06:00 slot gets sunrise-only lines. Falls back to the native
+ * built-in lines when offline.
  */
-export async function buildDailyMessages(): Promise<string[]> {
+export async function buildDailyMessages(): Promise<NotificationMessages> {
   let artist = 'Arijit Singh';
   try {
     artist = artistNames()[0] || artist;
@@ -113,6 +129,7 @@ export async function buildDailyMessages(): Promise<string[]> {
     // Keep the default.
   }
 
+  const morning = MORNING_LINES.map((line) => line.replaceAll('{artist}', artist));
   const lines = CHEESY_LINES.map((line) => line.replaceAll('{artist}', artist));
 
   let songs = readSongCache();
@@ -129,5 +146,5 @@ export async function buildDailyMessages(): Promise<string[]> {
       : `🔥 India me abhi ye chal raha hai: “${song.title}” — ${song.artist} 🎧 Aao sunte hain!`,
   );
 
-  return [...lines, ...songLines];
+  return { morning, day: [...lines, ...songLines] };
 }

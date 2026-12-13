@@ -37,7 +37,7 @@ interface PlayerState {
     options?: { radio?: boolean; seed?: string; startAt?: number },
   ) => void;
   playTrack: (track: Track) => void;
-  startRadio: (track: Track) => Promise<void>;
+  startRadio: (track: Track, options?: { quiet?: boolean }) => Promise<void>;
   playAt: (index: number) => void;
   toggle: () => void;
   play: () => void;
@@ -1030,10 +1030,10 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       get().playQueue([track], 0);
     },
 
-    startRadio: async (track) => {
+    startRadio: async (track, options) => {
       const player = get();
       if (player.current?.id === track.id && player.radio && player.radioSeed === track.id && player.radioLoading) return;
-      useUiStore.getState().toast(`Starting radio for “${track.title}”…`);
+      if (!options?.quiet) useUiStore.getState().toast(`Starting radio for “${track.title}”…`);
       get().playQueue([track], 0, { radio: true, seed: track.id });
       set({ radioLoading: true });
       try {
