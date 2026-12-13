@@ -1,7 +1,7 @@
 # Auralis 1.0.8 (Android) — release notes
 
 **Status:** republished as `v1.0.8-android` with artist-page, listening-history,
-IST notification and Made for You fixes.
+notification-branding, IST notification and Made for You fixes.
 `versionCode` remains **10008**, so every installed 1.0.4–1.0.7 user is offered
 this build by the in-app updater.
 
@@ -63,6 +63,8 @@ this build by the in-app updater.
   with “YouTube Music returned HTTP 400”.
 - Listening history now shows cover art for older plays by backfilling from
   the recent list, and the Connect YouTube Music banner above the list is gone.
+- System notifications now show the Auralis mark instead of a generic music
+  note, including the daily listening nudges and the playback controls.
 
 ## In-app update
 
@@ -76,5 +78,5 @@ installer.
 
 | File | Bytes | SHA-256 |
 | --- | ---: | --- |
-| `Auralis-1.0.8-android.apk` | 106025346 | `347C09F1EAB00703BCFA1249D4FF79BD1701A5782E34AFDB733BE5A079046A5C` |
-| `Auralis-1.0.8-android.aab` | 105521045 | `5CC428D7D79CF0D4C8845EF5FA57D205D3A033EBDEB21149DF37EC03FEAAB89C` |
+| `Auralis-1.0.8-android.apk` | 106034234 | `970986BBF01B5E2D936B693196021D604694E57332F84CFD0DCE119B3850D712` |
+| `Auralis-1.0.8-android.aab` | 105530578 | `AAE4D2EFEE6398E6459EE901627325092D6A3E697CF421EC5B6CC535AA6BC32C` |

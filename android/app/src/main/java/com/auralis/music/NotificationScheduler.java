@@ -247,7 +247,7 @@ public final class NotificationScheduler {
         }
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, channel)
-                .setSmallIcon(R.drawable.ic_music_note)
+                .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(title)
                 .setContentText(message)
                 .setStyle(new NotificationCompat.BigTextStyle().bigText(message))

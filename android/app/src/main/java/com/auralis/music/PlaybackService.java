@@ -412,7 +412,7 @@ public class PlaybackService extends Service {
                 mediaPending(liked ? "unlike" : "like", 4, trackId));
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_music_note)
+                .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(title)
                 .setContentText(artist)
                 .setContentIntent(content)
