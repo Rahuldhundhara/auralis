@@ -28,7 +28,10 @@ export type Route =
 interface NavState {
   entries: Route[];
   index: number;
+  prefetchedRoutes: Route[];
   navigate: (route: Route, replace?: boolean) => void;
+  prefetch: (route: Route) => void;
+  clearPrefetched: () => void;
   back: () => void;
   forward: () => void;
   reset: (route: Route) => void;
@@ -46,6 +49,17 @@ function sameRoute(a: Route | undefined, b: Route): boolean {
 export const useNavStore = create<NavState>((set, get) => ({
   entries: [{ page: 'home' }],
   index: 0,
+  prefetchedRoutes: [],
+  prefetch: (route) => {
+    set((state) => {
+      const signature = JSON.stringify(route);
+      if (state.prefetchedRoutes.some((item) => JSON.stringify(item) === signature)) return state;
+      return { prefetchedRoutes: [...state.prefetchedRoutes, route].slice(-4) };
+    });
+  },
+  clearPrefetched: () => {
+    if (get().prefetchedRoutes.length) set({ prefetchedRoutes: [] });
+  },
   navigate: (route, replace = false) => {
     const state = get();
     if (sameRoute(state.entries[state.index], route)) return;

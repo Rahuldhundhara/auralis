@@ -1033,17 +1033,86 @@ export class LyricsService {
     const settings = settingsStore.get().translation;
     const language = targetLanguage || settings.targetLanguage;
     if (!lines.some((line) => line.trim())) return { lines: lines.map(() => ''), provider: settings.provider };
-    if (settings.provider === 'deepl' && settings.deeplApiKey.trim()) {
+    const hasDeepL = Boolean(settings.deeplApiKey.trim());
+    const hasOpenAI = Boolean(settings.openaiApiKey.trim());
+    if (settings.provider === 'deepl' && hasDeepL) {
       const translated = await this.translateDeepL(lines, language, settings.deeplApiKey.trim());
       return { lines: translated, provider: 'deepl' };
     }
-    if (settings.provider === 'openai' && settings.openaiApiKey.trim()) {
+    if (settings.provider === 'openai' && hasOpenAI) {
       const translated = await this.translateOpenAI(lines, language, settings);
       return { lines: translated, provider: 'openai' };
+    }
+    // Built-in provider (no API key). Also the graceful fallback for older
+    // profiles that still point at DeepL/OpenAI without a saved key.
+    if (settings.provider === 'google' || !hasDeepL) {
+      const translated = await this.translateGoogle(lines, language);
+      return { lines: translated, provider: 'Google Translate' };
     }
     throw new Error(
       `Add ${settings.provider === 'deepl' ? 'a DeepL API key' : 'an OpenAI-compatible API key'} in Settings → Lyrics to translate.`,
     );
+  }
+
+  private async translateGoogle(lines: string[], language: string): Promise<string[]> {
+    const target = googleLanguage(language);
+    const output: string[] = [];
+    let start = 0;
+    while (start < lines.length) {
+      let end = start;
+      let chars = 0;
+      while (end < lines.length) {
+        const lineLength = lines[end].length + 1;
+        if (end > start && (chars + lineLength > 2200 || end - start >= 40)) break;
+        chars += lineLength;
+        end += 1;
+      }
+      const batch = lines.slice(start, end);
+      output.push(...(await this.translateGoogleBatch(batch, target)));
+      start = end;
+    }
+    return output;
+  }
+
+  private async translateGoogleBatch(batch: string[], target: string): Promise<string[]> {
+    const endpoint = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(target)}&dt=t`;
+    const requestLine = async (text: string): Promise<string> => {
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+          'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
+        },
+        body: `q=${encodeURIComponent(text)}`,
+        signal: AbortSignal.timeout(25_000),
+      });
+      if (!response.ok) throw new Error(`Translation service returned HTTP ${response.status}.`);
+      const json: any = await response.json();
+      const segments = Array.isArray(json?.[0]) ? json[0] : [];
+      const translated = segments.map((segment: any) => String(segment?.[0] || '')).join('');
+      if (!translated && text.trim()) throw new Error('The translator returned no text.');
+      return translated;
+    };
+
+    const batchText = batch.join('\n');
+    if (batchText.trim()) {
+      const translated = await requestLine(batchText);
+      const split = translated.split('\n');
+      if (split.length === batch.length) {
+        return split.map((line, index) => (batch[index].trim() ? line : ''));
+      }
+    }
+    // A sentence can still be merged/split differently on rare inputs. Fall
+    // back to one line per request so index alignment stays exact.
+    const aligned: string[] = [];
+    for (const line of batch) {
+      if (!line.trim()) {
+        aligned.push('');
+        continue;
+      }
+      aligned.push(await requestLine(line));
+    }
+    return aligned;
   }
 
   private async translateDeepL(lines: string[], language: string, apiKey: string): Promise<string[]> {
@@ -1173,6 +1242,25 @@ function deeplLanguage(code: string): string {
     ur: 'UR',
   };
   return map[normalized] || normalized.toUpperCase();
+}
+
+function googleLanguage(code: string): string {
+  const normalized = (code || 'en').toLowerCase();
+  const map: Record<string, string> = {
+    zh: 'zh-CN',
+    pt: 'pt',
+    en: 'en',
+    hi: 'hi',
+    es: 'es',
+    fr: 'fr',
+    de: 'de',
+    ja: 'ja',
+    ko: 'ko',
+    ar: 'ar',
+    ru: 'ru',
+    tr: 'tr',
+  };
+  return map[normalized] || normalized;
 }
 
 function parseTranslationContent(content: string): string[] {

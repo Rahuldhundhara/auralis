@@ -2,6 +2,7 @@ import { ArrowDown, ArrowUp, ListMusic, Play, Trash2 } from 'lucide-react';
 import type { Track } from '@shared/types';
 import { usePlayerStore } from '../stores/player';
 import { formatDuration } from '../lib/format';
+import { trackThumbnail } from '../lib/image';
 import { Artwork, EmptyState, IconButton } from './primitives';
 
 function artistsLine(track: Track): string {
@@ -69,7 +70,7 @@ export function QueuePanel() {
                 title={isCurrent ? 'Currently playing' : `Play ${track.title}`}
               >
                 <span className="queue-item-art">
-                  <Artwork src={track.thumbnail} alt={track.title} className="queue-art" />
+                  <Artwork src={trackThumbnail(track)} alt={track.title} className="queue-art" />
                   {isCurrent ? (
                     <span className={`queue-equalizer ${playing ? 'is-playing' : ''}`} aria-hidden="true">
                       <i />

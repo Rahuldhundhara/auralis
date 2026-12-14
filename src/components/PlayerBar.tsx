@@ -26,7 +26,9 @@ import { beginSeekDrag, endSeekDrag, usePlayerStore } from '../stores/player';
 import { toast, useUiStore, type MenuItem } from '../stores/ui';
 import { artistsLine, formatDuration } from '../lib/format';
 import { downloadTrackAction, showTrackMenu, toggleLikeTrack } from '../lib/actions';
+import { trackThumbnail } from '../lib/image';
 import { Artwork, IconButton, Range } from './primitives';
+import { EqualizerControl } from './EqualizerPopover';
 
 export function SeekBar({ compact = false, remaining = false }: { compact?: boolean; remaining?: boolean }) {
   const position = usePlayerStore((state) => state.position);
@@ -334,7 +336,7 @@ export function PlayerTrackInfo({ track, compact = false }: { track: Track; comp
         onClick={() => useUiStore.getState().setNowPlayingOpen(true, 'lyrics')}
         title="Open now playing"
       >
-        <Artwork src={track.thumbnail} alt={track.title} className="player-art" />
+        <Artwork src={trackThumbnail(track)} alt={track.title} className="player-art" />
       </button>
       <div className="player-track-text">
         <div className="player-title-line">
@@ -401,7 +403,9 @@ export function PlayerBar() {
         <SeekBar />
       </div>
       <div className="player-right">
+        <EqualizerControl />
         <IconButton
+          className="player-lyrics"
           label="Lyrics"
           size="sm"
           onClick={() => useUiStore.getState().setNowPlayingOpen(true, 'lyrics')}
@@ -409,6 +413,7 @@ export function PlayerBar() {
           <MicVocal size={18} />
         </IconButton>
         <IconButton
+          className="player-connect"
           label="Connect device"
           size="sm"
           onClick={() => toast('Connect to AirPlay / Spotify Connect speaker', 'info')}

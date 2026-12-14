@@ -34,13 +34,12 @@ import { confirmDialog, toast, useUiStore } from '../stores/ui';
 import { formatBytes, formatDate } from '../lib/format';
 import { platformId, platformName } from '../lib/platform';
 import { Artwork, Button, IconButton, Range } from '../components/primitives';
-import { EQ_PRESETS, applyPreset } from '../lib/eqPresets';
 
 const TABS: Array<{ id: SettingsTab; label: string; icon: ReactNode }> = [
   { id: 'account', label: 'Account', icon: <UserRound size={17} /> },
   { id: 'general', label: 'General', icon: <Settings2 size={17} /> },
   { id: 'appearance', label: 'Appearance', icon: <Palette size={17} /> },
-  { id: 'playback', label: 'Playback & EQ', icon: <AudioLines size={17} /> },
+  { id: 'playback', label: 'Playback', icon: <AudioLines size={17} /> },
   { id: 'lyrics', label: 'Lyrics', icon: <Music2 size={17} /> },
   { id: 'downloads', label: 'Downloads', icon: <Download size={17} /> },
 ];
@@ -481,12 +480,6 @@ function PlaybackTab() {
   const update = useAppStore((state) => state.updateSettings);
   const player = useAppStore((state) => state.settings.playbackRate);
 
-  const setBand = (index: number, value: number) => {
-    const bands = [...settings.eq.bands];
-    bands[index] = value;
-    void update({ eq: { ...settings.eq, bands } });
-  };
-
   return (
     <>
       <SettingsCard title="Audio quality" description="Streaming quality is resolved through yt-dlp for every track." icon={<Gauge size={19} />}>
@@ -513,84 +506,6 @@ function PlaybackTab() {
             <Zap size={15} /> Always on
           </span>
         </SettingRow>
-      </SettingsCard>
-
-      <SettingsCard
-        title="Equalizer"
-        description="Ten peaking filters and a preamp, applied in real time through the Web Audio API."
-        icon={<AudioLines size={19} />}
-      >
-        <SettingRow label="Enable equalizer" description="Disabling the EQ returns every band, bass shelf and preamp to neutral.">
-          <Toggle checked={settings.eq.enabled} onChange={(value) => void update({ eq: { ...settings.eq, enabled: value } })} />
-        </SettingRow>
-        <div className={`eq-panel ${settings.eq.enabled ? '' : 'is-disabled'}`}>
-          <div className="eq-presets" role="group" aria-label="Equalizer presets">
-            {EQ_PRESETS.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                className="eq-preset"
-                onClick={() => void update({ eq: applyPreset(settings.eq, preset) })}
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
-          <div className="eq-head">
-            <span>Bass boost · 80 Hz shelf</span>
-            <span className="eq-value">{settings.eq.bassBoost > 0 ? '+' : ''}{(settings.eq.bassBoost || 0).toFixed(1)} dB</span>
-          </div>
-          <Range
-            min={-12}
-            max={12}
-            step={0.5}
-            value={settings.eq.bassBoost || 0}
-            onValueChange={(value) => void update({ eq: { ...settings.eq, bassBoost: value } })}
-            aria-label="Bass boost"
-          />
-          <div className="eq-head">
-            <span>Preamp</span>
-            <span className="eq-value">{settings.eq.preamp > 0 ? '+' : ''}{settings.eq.preamp.toFixed(1)} dB</span>
-          </div>
-          <Range
-            min={-12}
-            max={12}
-            step={0.5}
-            value={settings.eq.preamp}
-            onValueChange={(value) => void update({ eq: { ...settings.eq, preamp: value } })}
-          />
-          <div className="eq-bands">
-            {[31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000].map((frequency, index) => (
-              <div className="eq-band" key={frequency}>
-                <span className="eq-frequency">{frequency >= 1000 ? `${frequency / 1000}k` : frequency}</span>
-                <Range
-                  className="eq-range"
-                  min={-12}
-                  max={12}
-                  step={0.5}
-                  value={settings.eq.bands[index] || 0}
-                  onValueChange={(value) => setBand(index, value)}
-                  aria-label={`${frequency} Hz`}
-                />
-                <span className="eq-value">
-                  {settings.eq.bands[index] > 0 ? '+' : ''}
-                  {(settings.eq.bands[index] || 0).toFixed(1)}
-                </span>
-              </div>
-            ))}
-          </div>
-          <div className="eq-footer">
-            <span>31 Hz – 16 kHz · ±12 dB · automatic headroom + limiter</span>
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={<RotateCcw size={14} />}
-              onClick={() => void update({ eq: { ...settings.eq, bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], preamp: 0, bassBoost: 0 } })}
-            >
-              Flatten
-            </Button>
-          </div>
-        </div>
       </SettingsCard>
 
       <SettingsCard title="Player behaviour" description="Small touches that keep listening effortless." icon={<Play size={19} />}>
@@ -679,15 +594,16 @@ function LyricsTab() {
         </div>
       </SettingsCard>
 
-      <SettingsCard title="Translation" description="Translate lyric lines with your own DeepL or OpenAI key. Keys stay on this PC." icon={<Languages size={19} />}>
-        <SettingRow label="Auto-translate lyrics" description="Translate automatically when synced lyrics open, if a key is configured.">
+      <SettingsCard title="Translation" description="Translate lyric lines with the built-in translator or your own DeepL/OpenAI key. Keys stay on this PC." icon={<Languages size={19} />}>
+        <SettingRow label="Auto-translate lyrics" description="Translate automatically when synced lyrics open. Works instantly with the built-in translator.">
           <Toggle checked={settings.translation.enabled} onChange={(value) => void update({ translation: { ...settings.translation, enabled: value } })} />
         </SettingRow>
         <SettingRow label="Provider">
           <Select
             value={settings.translation.provider}
-            onChange={(value) => void update({ translation: { ...settings.translation, provider: value as 'deepl' | 'openai' } })}
+            onChange={(value) => void update({ translation: { ...settings.translation, provider: value as 'google' | 'deepl' | 'openai' } })}
           >
+            <option value="google">Built-in (no key needed)</option>
             <option value="deepl">DeepL</option>
             <option value="openai">OpenAI-compatible</option>
           </Select>
@@ -704,7 +620,14 @@ function LyricsTab() {
             ))}
           </Select>
         </SettingRow>
-        {settings.translation.provider === 'deepl' ? (
+        {settings.translation.provider === 'google' ? (
+          <SettingRow
+            label="Built-in translator"
+            description="Ready to use — no account or API key required. Translates lyric lines while keeping the original alongside."
+          >
+            <span className="setting-static">Always available</span>
+          </SettingRow>
+        ) : settings.translation.provider === 'deepl' ? (
           <SettingRow label="DeepL API key" description="Free keys ending in :fx use the free API endpoint automatically." stacked>
             <TextSetting
               type="password"
@@ -747,8 +670,8 @@ function LyricsTab() {
           </Button>
         </div>
         <p className="settings-footnote">
-          API keys are stored in your local Auralis settings file. They are only sent to the provider you select when you request a
-          translation. Auralis never uploads listening data.
+          The built-in translator needs no key. If you choose DeepL or OpenAI, your key stays in the local Auralis settings file and is
+          only sent to that provider when you request a translation. Auralis never uploads listening data.
         </p>
       </SettingsCard>
     </>
@@ -978,7 +901,7 @@ const TAB_DESCRIPTIONS: Record<SettingsTab, string> = {
   account: 'Your connected account and local library.',
   general: `Language, region, startup and ${platformName()} behaviour.`,
   appearance: 'Theme, accent colour and sidebar layout.',
-  playback: 'Streaming quality, volume, speed and the ten-band equalizer.',
+  playback: 'Streaming quality, volume and playback speed.',
   lyrics: 'Provider order, translations and lyric keys.',
   downloads: 'Offline storage and download management.',
 };

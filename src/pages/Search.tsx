@@ -72,6 +72,8 @@ function TopResult({ card }: { card: Card }) {
   return (
     <div
       className="top-result search-spotlight"
+      onMouseEnter={() => prefetchTrack(card.track)}
+      onPointerDown={() => prefetchTrack(card.track)}
       onClick={() => openCard(card)}
       onKeyDown={(event) => {
         if (event.key === 'Enter' || event.key === ' ') {
@@ -98,8 +100,13 @@ function TopResult({ card }: { card: Card }) {
           type="button"
           className="top-result-play search-spotlight-play"
           aria-label={`Play ${card.title}`}
+          onPointerDown={(event) => {
+            event.stopPropagation();
+            prefetchTrack(card.track);
+          }}
           onClick={(event) => {
             event.stopPropagation();
+            prefetchTrack(card.track);
             void playCard(card);
           }}
         >
@@ -402,7 +409,7 @@ export function SearchPage({ q, filter: initialFilter }: { q?: string; filter?: 
                       Show all <ArrowRight size={13} />
                     </button>
                   </div>
-                  <TrackList tracks={results.songs.slice(0, 5)} showArt showAlbum={false} compact radioOnPlay />
+                  <TrackList tracks={results.songs.slice(0, 5)} showArt showAlbum={false} compact />
                 </section>
               ) : null}
             </div>
@@ -412,7 +419,7 @@ export function SearchPage({ q, filter: initialFilter }: { q?: string; filter?: 
             <section className="search-section-panel">
               <SearchPanelHead icon={Music2} title="Songs" count={results.songs.length} />
               <div className="shelf-list-card">
-                <TrackList tracks={results.songs} showArt showAlbum radioOnPlay />
+                <TrackList tracks={results.songs} showArt showAlbum />
               </div>
             </section>
           ) : null}

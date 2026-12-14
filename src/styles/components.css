@@ -389,6 +389,10 @@
   padding: 6px 10px;
   border-radius: 9px;
   transition: background var(--fast);
+  /* Long playlists spend most of their time off-screen. Keep their layout
+     height cached and skip paint/layout work until they scroll into view. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 54px;
 }
 
 .track-list.has-art .track-row {

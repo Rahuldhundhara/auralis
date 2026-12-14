@@ -52,9 +52,11 @@ function looksEmpty(page: BrowsePage): boolean {
 
 export class YtmService {
   private homeCache?: { at: number; page: BrowsePage };
+  private homePending?: Promise<BrowsePage>;
   private searchCache = new Map<string, { at: number; result: SearchResults }>();
   private suggestionCache = new Map<string, { at: number; result: SearchSuggestion[] }>();
   private pageCache = new Map<string, { at: number; page: BrowsePage }>();
+  private pagePending = new Map<string, Promise<BrowsePage>>();
 
   private async browse(id?: string, params?: string, continuation?: string, login = false): Promise<any> {
     syncLocale();
@@ -74,13 +76,22 @@ export class YtmService {
   ): Promise<BrowsePage> {
     const cached = this.pageCache.get(key);
     if (cached && Date.now() - cached.at < ttlMs) return cached.page;
-    const page = await load();
-    if (this.pageCache.size >= 64) {
-      const oldest = this.pageCache.keys().next().value;
-      if (oldest) this.pageCache.delete(oldest);
-    }
-    this.pageCache.set(key, { at: Date.now(), page });
-    return page;
+    const pending = this.pagePending.get(key);
+    if (pending) return pending;
+    const task = load()
+      .then((page) => {
+        if (this.pageCache.size >= 64) {
+          const oldest = this.pageCache.keys().next().value;
+          if (oldest) this.pageCache.delete(oldest);
+        }
+        this.pageCache.set(key, { at: Date.now(), page });
+        return page;
+      })
+      .finally(() => {
+        this.pagePending.delete(key);
+      });
+    this.pagePending.set(key, task);
+    return task;
   }
 
   async home(continuation?: string): Promise<BrowsePage> {
@@ -90,6 +101,15 @@ export class YtmService {
     }
     const cached = this.homeCache;
     if (cached && Date.now() - cached.at < 5 * 60_000) return cached.page;
+    if (!this.homePending) {
+      this.homePending = this.loadHome().finally(() => {
+        this.homePending = undefined;
+      });
+    }
+    return this.homePending;
+  }
+
+  private async loadHome(): Promise<BrowsePage> {
     const raw = await this.browse('FEmusic_home', undefined, undefined, innertube.hasCookies);
     const page = parseBrowse(raw);
     if (page.shelves.length < 4) {

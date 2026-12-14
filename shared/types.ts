@@ -223,7 +223,7 @@ export interface DiscordSettings {
 
 export interface TranslationSettings {
   enabled: boolean;
-  provider: 'deepl' | 'openai';
+  provider: 'google' | 'deepl' | 'openai';
   targetLanguage: string;
   deeplApiKey: string;
   openaiBaseUrl: string;

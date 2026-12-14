@@ -5,6 +5,7 @@ import {
   type ReactNode,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
 } from 'react';
@@ -20,7 +21,7 @@ import {
 } from 'lucide-react';
 import { create } from 'zustand';
 import { initials } from '../lib/format';
-import { displayArtwork, proxiedArtwork } from '../lib/image';
+import { artworkFallback, displayArtwork, proxiedArtwork } from '../lib/image';
 
 /* ------------------------------------------------------------------ */
 /* Buttons                                                             */
@@ -101,17 +102,32 @@ export function Artwork({
 }) {
   const direct = displayArtwork(src);
   const proxy = proxiedArtwork(src);
-  // Direct CDN loading is what most users see working; the local proxy is a
-  // fallback for images the CDN/ORB refuses. Neither path may leave a blank.
-  const [stage, setStage] = useState<'direct' | 'proxy' | 'failed'>('direct');
-  const resolved =
-    stage === 'failed' ? undefined : stage === 'proxy' ? proxy || direct : direct;
+  // Highest-resolution CDN image first, then smaller renditions if a video
+  // has no HD thumbnail, then the local proxy for anything the CDN refuses.
+  const variants = useMemo(() => {
+    const list: string[] = [];
+    let current = direct;
+    while (current) {
+      if (!list.includes(current)) list.push(current);
+      const next = artworkFallback(current);
+      if (!next || next === current) break;
+      current = next;
+    }
+    if (proxy && !list.includes(proxy)) list.push(proxy);
+    return list;
+  }, [direct, proxy]);
+  const [attemptState, setAttemptState] = useState<{ key?: string; attempt: number }>({
+    key: src,
+    attempt: 0,
+  });
+  const attempt = attemptState.key === src ? attemptState.attempt : 0;
+  const resolved = attempt < variants.length ? variants[attempt] : undefined;
   const imgRef = useRef<HTMLImageElement>(null);
   const [loaded, setLoaded] = useState(false);
 
-  // Reset flags when the cover changes.
+  // Reset quality and load flags when the cover changes.
   useEffect(() => {
-    setStage('direct');
+    setAttemptState({ key: src, attempt: 0 });
     setLoaded(false);
     const image = imgRef.current;
     if (image?.complete && image.naturalWidth > 0) setLoaded(true);
@@ -135,14 +151,11 @@ export function Artwork({
           className={loaded ? 'is-loaded' : ''}
           onLoad={() => setLoaded(true)}
           onError={() => {
-            // Direct CDN failed (404/ORB): try the local proxy once, then
-            // fall back to initials only if both genuinely fail.
-            if (stage === 'direct' && proxy && proxy !== direct) {
-              setStage('proxy');
-              setLoaded(false);
-            } else {
-              setStage('failed');
-            }
+            // Try the next quality variant, then the local proxy, and only
+            // show initials if every real source genuinely failed.
+            const next = Math.min(attempt + 1, variants.length);
+            setAttemptState({ key: src, attempt: next });
+            setLoaded(false);
           }}
         />
       ) : null}

@@ -62,8 +62,13 @@ async function saveProfile(user: User, name?: string, isNew = false): Promise<Us
   const data: UserProfile & { createdAt?: unknown } = isNew
     ? { ...profile, createdAt: serverTimestamp() }
     : profile;
-  await setDoc(doc(db, 'users', user.uid), data, { merge: true });
-  return data;
+  // Firestore rejects undefined field values. Photo-less/password accounts
+  // otherwise fail the whole profile write with an invalid-data error.
+  const clean = Object.fromEntries(
+    Object.entries(data).filter(([, value]) => value !== undefined),
+  ) as UserProfile & { createdAt?: unknown };
+  await setDoc(doc(db, 'users', user.uid), clean, { merge: true });
+  return clean;
 }
 
 function message(error: unknown): string {
@@ -98,18 +103,22 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     let active = true;
     void setPersistence(auth, browserLocalPersistence).catch(() => undefined);
     void getRedirectResult(auth).catch(() => undefined);
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
       if (!active) return;
       if (!user) {
         set({ user: null, profile: null, initializing: false });
         return;
       }
-      try {
-        const profile = await saveProfile(user);
-        if (active) set({ user, profile, initializing: false, error: undefined });
-      } catch {
-        if (active) set({ user, profile: profileFrom(user), initializing: false });
-      }
+      // Show the app as soon as Firebase restores the cached session. The
+      // Firestore profile refresh happens in the background instead of
+      // holding the splash screen until the network round-trip finishes.
+      const fallback = profileFrom(user);
+      set({ user, profile: fallback, initializing: false, error: undefined });
+      void saveProfile(user)
+        .then((profile) => {
+          if (active) set({ profile });
+        })
+        .catch(() => undefined);
     });
     return () => {
       active = false;

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import {
   Compass,
   Download,
@@ -13,13 +13,15 @@ import {
   Settings,
   Trash2,
 } from 'lucide-react';
-import type { LocalPlaylist } from '@shared/types';
+import type { EqSettings, LocalPlaylist } from '@shared/types';
 import { useAppStore, useVisiblePlaylists } from '../stores/app';
 import { useNavStore } from '../stores/nav';
 import { useUiStore } from '../stores/ui';
 import { getAudioEnergy, getAudioSpectrum, usePlayerStore } from '../stores/player';
+import { EQ_FREQUENCIES } from '../lib/eqPresets';
 import { confirmDialog, toast } from '../stores/ui';
 import { platformName } from '../lib/platform';
+import { trackThumbnail } from '../lib/image';
 import { Artwork, IconButton } from './primitives';
 import logo from '../assets/logo.png';
 
@@ -58,7 +60,48 @@ function NavItem({
   );
 }
 
-const BAR_COUNT = 26;
+const BAR_COUNT = 22;
+const MIN_BAR_FREQUENCY = 31;
+const MAX_BAR_FREQUENCY = 16000;
+
+/** Map the equalizer curve onto the visualizer's log-spaced bars. */
+function visualizerWeights(eq: EqSettings): number[] {
+  if (!eq.enabled) return Array(BAR_COUNT).fill(1);
+  const weights: number[] = [];
+  for (let bar = 0; bar < BAR_COUNT; bar++) {
+    const frequency =
+      MIN_BAR_FREQUENCY *
+      Math.pow(MAX_BAR_FREQUENCY / MIN_BAR_FREQUENCY, bar / Math.max(1, BAR_COUNT - 1));
+
+    let lower = 0;
+    while (lower < EQ_FREQUENCIES.length - 2 && EQ_FREQUENCIES[lower + 1] <= frequency) lower += 1;
+    const lowFrequency = EQ_FREQUENCIES[lower];
+    const highFrequency = EQ_FREQUENCIES[Math.min(EQ_FREQUENCIES.length - 1, lower + 1)];
+    const position = Math.max(
+      0,
+      Math.min(1, (Math.log(frequency) - Math.log(lowFrequency)) / (Math.log(highFrequency) - Math.log(lowFrequency))),
+    );
+    let gain =
+      (eq.bands[lower] || 0) + (((eq.bands[lower + 1] || 0) - (eq.bands[lower] || 0)) * position);
+
+    // The separate bass shelf sits around 80 Hz and is part of the EQ too.
+    if (eq.bassBoost) {
+      const octaves = Math.log2(frequency / 80);
+      gain += eq.bassBoost * Math.exp(-Math.pow(octaves / 1.35, 2));
+    }
+
+    // Keep the effect readable but strong enough that switching from Bass
+    // boost to Treble boost visibly reshapes the strip.
+    weights.push(Math.max(0.4, Math.min(2, Math.pow(2, gain / 15))));
+  }
+  return weights;
+}
+
+function paintStaticBars(bars: HTMLElement[], weights: number[]) {
+  bars.forEach((bar, index) => {
+    bar.style.transform = `scaleY(${Math.min(1, 0.55 * (weights[index] || 1)).toFixed(3)})`;
+  });
+}
 
 function SidebarVisualizer() {
   const barsRef = useRef<HTMLDivElement>(null);
@@ -66,6 +109,18 @@ function SidebarVisualizer() {
   // Follow the actual play/pause state only. Tying this to `loading` froze the
   // strip on every song switch while the stream was being prepared.
   const live = usePlayerStore((state) => Boolean(state.current && state.playing && !state.ended));
+  const eq = useAppStore((state) => state.settings.eq);
+  const weights = useMemo(() => visualizerWeights(eq), [eq]);
+  const weightsRef = useRef(weights);
+  weightsRef.current = weights;
+
+  // Keep the resting bars shaped like the current preset too, so switching
+  // Bass boost / Vocal / Treble boost is visible even while paused.
+  useEffect(() => {
+    if (live) return;
+    const bars = Array.from(barsRef.current?.querySelectorAll<HTMLElement>('.sidebar-visualizer-bar') || []);
+    if (bars.length) paintStaticBars(bars, weights);
+  }, [weights, live]);
 
   useEffect(() => {
     const host = barsRef.current;
@@ -78,10 +133,7 @@ function SidebarVisualizer() {
 
     const reset = () => {
       root.classList.remove('is-live');
-      for (const bar of bars) {
-        bar.style.transform = '';
-        bar.style.opacity = '';
-      }
+      paintStaticBars(bars, weightsRef.current);
     };
 
     if (!live || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -103,9 +155,9 @@ function SidebarVisualizer() {
         return;
       }
       raf = window.requestAnimationFrame(tick);
-      // 30 fps is plenty for a 68px decorative strip and halves the style
-      // writes compared with the old unconditional 60 fps loop.
-      if (now - lastFrame < 32) return;
+      // ~22 fps is plenty for a 68px decorative strip. The goal is to keep the
+      // main thread free for sidebar clicks and page transitions.
+      if (now - lastFrame < 45) return;
       lastFrame = now;
 
       const spectrum = getAudioSpectrum();
@@ -134,9 +186,15 @@ function SidebarVisualizer() {
           const raw = peak / 255;
           const isLowBar = i < 8;
           const punch = isLowBar ? 0.45 + beat * 0.55 : 0.35 + beat * 0.25;
-          target = 0.08 + Math.min(0.95, (raw * 0.92 + beat * 0.12) * punch * 1.15);
+          const eqWeight = weightsRef.current[i] || 1;
+          const shapedTarget = Math.min(1, (0.08 + Math.min(0.95, (raw * 0.92 + beat * 0.12) * punch * 1.15)) * eqWeight);
+          // Boosted bands get a small visible floor so a preset switch still
+          // reads during sparse parts of a track.
+          const eqFloor = 0.08 + Math.max(0, eqWeight - 1) * 0.32 * (0.72 + 0.28 * beatPulse);
+          target = Math.max(shapedTarget, eqFloor);
         } else {
-          target = 0.12 + (0.35 + 0.45 * beatPulse) * Math.abs(Math.sin(now * 0.003458 + phases[i]));
+          const eqWeight = weightsRef.current[i] || 1;
+          target = (0.12 + (0.35 + 0.45 * beatPulse) * Math.abs(Math.sin(now * 0.003458 + phases[i]))) * eqWeight;
         }
 
         const current = levels[i];
@@ -146,8 +204,9 @@ function SidebarVisualizer() {
           ? current + (target - current) * attack
           : current + (target - current) * release;
         levels[i] = Math.max(0.07, Math.min(1, next));
+        // One transform write per bar per tick. Opacity is handled by CSS so
+        // the visualizer cannot compete with navigation for style recalc.
         bar.style.transform = `scaleY(${levels[i].toFixed(3)})`;
-        bar.style.opacity = String(0.35 + levels[i] * 0.6);
       }
     };
 
@@ -187,6 +246,7 @@ export function Sidebar() {
   const collapsed = useUiStore((state) => state.sidebarCollapsed);
   const setCollapsed = useUiStore((state) => state.setSidebarCollapsed);
   const navigate = useNavStore((state) => state.navigate);
+  const prefetchRoute = useNavStore((state) => state.prefetch);
   const route = useNavStore((state) => state.entries[state.index]);
   const library = useAppStore((state) => state.library);
   const visiblePlaylists = useVisiblePlaylists();
@@ -194,6 +254,16 @@ export function Sidebar() {
   const openDialog = useUiStore((state) => state.openDialog);
   const openMenu = useUiStore((state) => state.openMenu);
   const deletePlaylist = useAppStore((state) => state.deletePlaylist);
+  const prefetchTimer = useRef<number | undefined>(undefined);
+
+  useEffect(() => () => window.clearTimeout(prefetchTimer.current), []);
+
+  const schedulePrefetch = (id: string) => {
+    window.clearTimeout(prefetchTimer.current);
+    prefetchTimer.current = window.setTimeout(() => prefetchRoute({ page: 'local', id }), 70);
+  };
+
+  const cancelPrefetch = () => window.clearTimeout(prefetchTimer.current);
 
   const toggleCollapsed = () => {
     setCollapsed(!collapsed);
@@ -311,11 +381,18 @@ export function Sidebar() {
                   key={playlist.id}
                   className={`sidebar-playlist ${route.page === 'local' && route.id === playlist.id ? 'is-active' : ''}`}
                   onClick={() => navigate({ page: 'local', id: playlist.id })}
+                  onPointerEnter={() => schedulePrefetch(playlist.id)}
+                  onPointerLeave={cancelPrefetch}
+                  onPointerDown={() => {
+                    cancelPrefetch();
+                    prefetchRoute({ page: 'local', id: playlist.id });
+                  }}
+                  onFocus={() => prefetchRoute({ page: 'local', id: playlist.id })}
                   onContextMenu={(event) => openPlaylistMenu(event, playlist)}
                   title={playlist.name}
                 >
                   <Artwork
-                    src={playlist.cover || playlist.tracks[0]?.thumbnail}
+                    src={playlist.cover || trackThumbnail(playlist.tracks[0])}
                     alt={playlist.name}
                     className="sidebar-playlist-art"
                   />

@@ -13,8 +13,8 @@ import { usePlayerStore } from '../stores/player';
 import { useUiStore, type DialogState } from '../stores/ui';
 import { toast } from '../stores/ui';
 import { useUiStore as useUi } from '../stores/ui';
-import { EQ_PRESETS, applyPreset } from '../lib/eqPresets';
-import { Artwork, Button, IconButton, Modal, Range, Spinner } from './primitives';
+import { trackThumbnail } from '../lib/image';
+import { Artwork, Button, IconButton, Modal, Spinner } from './primitives';
 import { SearchField } from './SearchField';
 
 function CreatePlaylistDialog({ track, onClose }: { track?: import('@shared/types').Track; onClose: () => void }) {
@@ -172,7 +172,7 @@ function AddToPlaylistDialog({ track, onClose }: { track: import('@shared/types'
                 }
               }}
             >
-              <Artwork src={playlist.cover || playlist.tracks[0]?.thumbnail} alt={playlist.name} className="picker-art" />
+              <Artwork src={playlist.cover || trackThumbnail(playlist.tracks[0])} alt={playlist.name} className="picker-art" />
               <span className="picker-text">
                 <span className="picker-name">{playlist.name}</span>
                 <span className="picker-meta">{playlist.tracks.length} songs</span>
@@ -199,8 +199,6 @@ function DialogContent({ dialog, onClose }: { dialog: DialogState; onClose: () =
       return <AddToPlaylistDialog track={dialog.track} onClose={onClose} />;
     case 'confirm':
       return <ConfirmDialog dialog={dialog} onClose={onClose} />;
-    case 'eq':
-      return <EqualizerDialog onClose={onClose} />;
     default:
       return null;
   }
@@ -267,111 +265,6 @@ function ImportPlaylistDialog({ onClose }: { onClose: () => void }) {
           Link any public YouTube Music, Spotify or JioSaavn playlist. Auralis saves a copy here — the original playlist is never changed. Spotify and JioSaavn songs are looked up on YouTube Music, so a rare track may be skipped if there is no match.
         </p>
         {error ? <p className="form-error">{error}</p> : null}
-      </div>
-    </Modal>
-  );
-}
-
-function EqualizerDialog({ onClose }: { onClose: () => void }) {
-  const settings = useAppStore((state) => state.settings);
-  const update = useAppStore((state) => state.updateSettings);
-  const eq = settings.eq;
-  const setBand = (index: number, value: number) => {
-    const bands = [...eq.bands];
-    bands[index] = value;
-    void update({ eq: { ...eq, bands } });
-  };
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      title="Equalizer"
-      subtitle="Real-time DSP: 10 peaking bands, an 80 Hz bass shelf and automatic headroom."
-      footer={
-        <>
-          <Button
-            variant="ghost"
-            onClick={() => void update({ eq: { ...eq, enabled: !eq.enabled } })}
-          >
-            {eq.enabled ? 'Disable EQ' : 'Enable EQ'}
-          </Button>
-          <Button variant="primary" onClick={onClose}>
-            Done
-          </Button>
-        </>
-      }
-    >
-      <div className={`eq-panel ${eq.enabled ? '' : 'is-disabled'}`}>
-        <div className="eq-presets" role="group" aria-label="Equalizer presets">
-          {EQ_PRESETS.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              className="eq-preset"
-              onClick={() => void update({ eq: applyPreset(eq, preset) })}
-            >
-              {preset.label}
-            </button>
-          ))}
-        </div>
-        <div className="eq-head">
-          <span>Bass boost · 80 Hz shelf</span>
-          <span className="eq-value">{eq.bassBoost > 0 ? '+' : ''}{(eq.bassBoost || 0).toFixed(1)} dB</span>
-        </div>
-        <Range
-          min={-12}
-          max={12}
-          step={0.5}
-          value={eq.bassBoost || 0}
-          onValueChange={(value) => void update({ eq: { ...eq, bassBoost: value } })}
-          aria-label="Bass boost"
-        />
-        <div className="eq-head">
-          <span>Preamp</span>
-          <span className="eq-value">{eq.preamp > 0 ? '+' : ''}{eq.preamp.toFixed(1)} dB</span>
-        </div>
-        <Range
-          min={-12}
-          max={12}
-          step={0.5}
-          value={eq.preamp}
-          onValueChange={(value) => void update({ eq: { ...eq, preamp: value } })}
-          aria-label="Preamp"
-        />
-        <div className="eq-bands">
-          {[31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000].map((frequency, index) => (
-            <div className="eq-band" key={frequency}>
-              <span className="eq-frequency">{frequency >= 1000 ? `${frequency / 1000}k` : frequency}</span>
-              <Range
-                className="eq-range"
-                min={-12}
-                max={12}
-                step={0.5}
-                value={eq.bands[index] || 0}
-                onValueChange={(value) => setBand(index, value)}
-                aria-label={`${frequency} Hz`}
-              />
-              <span className="eq-value">
-                {eq.bands[index] > 0 ? '+' : ''}
-                {(eq.bands[index] || 0).toFixed(1)}
-              </span>
-            </div>
-          ))}
-        </div>
-        <div className="eq-footer">
-          <span>31 Hz – 16 kHz · ±12 dB · limiter active</span>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() =>
-              void update({
-                eq: { ...eq, bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], preamp: 0, bassBoost: 0 },
-              })
-            }
-          >
-            Flatten
-          </Button>
-        </div>
       </div>
     </Modal>
   );

@@ -311,9 +311,11 @@ export function LyricsPanel({ track, active = true }: { track?: Track; active?: 
 
   const translationReady =
     settings.translation.enabled &&
-    (settings.translation.provider === 'deepl'
-      ? Boolean(settings.translation.deeplApiKey.trim())
-      : Boolean(settings.translation.openaiApiKey.trim()));
+    (settings.translation.provider === 'google'
+      ? true
+      : settings.translation.provider === 'deepl'
+        ? Boolean(settings.translation.deeplApiKey.trim())
+        : Boolean(settings.translation.openaiApiKey.trim()));
 
   useEffect(() => {
     if (!result?.lines.length || !translationReady) return;
@@ -396,7 +398,13 @@ export function LyricsPanel({ track, active = true }: { track?: Track; active?: 
               icon={translating ? <Spinner size={15} /> : <Languages size={15} />}
               onClick={() => void translate()}
               disabled={translating || !result}
-              title={settings.translation.provider === 'deepl' ? 'Translate with DeepL' : 'Translate with OpenAI'}
+              title={
+                settings.translation.provider === 'google'
+                  ? 'Translate lyrics (built-in)'
+                  : settings.translation.provider === 'deepl'
+                    ? 'Translate with DeepL'
+                    : 'Translate with OpenAI'
+              }
             >
               {translating ? 'Translating…' : translationError ? 'Retry translation' : 'Translate'}
             </Button>

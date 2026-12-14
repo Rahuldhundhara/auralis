@@ -25,8 +25,7 @@ export type DialogState =
       confirmLabel?: string;
       danger?: boolean;
       onConfirm: () => void | Promise<void>;
-    }
-  | { type: 'eq' };
+    };
 
 export interface Toast {
   id: string;

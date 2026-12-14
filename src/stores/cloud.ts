@@ -15,6 +15,7 @@ import {
 } from 'firebase/firestore';
 import type { PersonalizationPreferences, Track } from '@shared/types';
 import { db } from '../lib/firebase';
+import { trackThumbnail } from '../lib/image';
 import { bumpTaste, emptyTaste, type TasteProfile } from '../lib/taste';
 
 export interface CloudPlaylist {
@@ -46,13 +47,31 @@ interface CloudState {
 }
 
 function trackFromData(id: string, data: Record<string, unknown>): Track {
+  const rawImage =
+    (typeof data.imageUrl === 'string' && data.imageUrl) ||
+    (typeof data.thumbnail === 'string' && data.thumbnail) ||
+    (typeof data.thumbnailUrl === 'string' && data.thumbnailUrl) ||
+    (typeof data.cover === 'string' && data.cover) ||
+    '';
+  const imageUrl = rawImage.trim();
+  // Some older liked/playlist rows keyed the document separately from the
+  // YouTube video id. Use songId/videoId for the artwork URL fallback only;
+  // the document id remains the canonical track id for like/unlike paths.
+  const artId =
+    /^[A-Za-z0-9_-]{11}$/.test(id)
+      ? id
+      : typeof data.songId === 'string' && /^[A-Za-z0-9_-]{11}$/.test(data.songId)
+        ? data.songId
+        : typeof data.videoId === 'string' && /^[A-Za-z0-9_-]{11}$/.test(data.videoId)
+          ? data.videoId
+          : id;
   return {
     id,
     type: 'song',
     title: String(data.title || data.songName || 'Unknown song'),
     artists: [{ name: String(data.artist || data.artists || 'Unknown artist') }],
     duration: Number(data.duration || 0),
-    thumbnail: typeof data.imageUrl === 'string' ? data.imageUrl : undefined,
+    thumbnail: imageUrl || trackThumbnail({ id: artId, source: 'youtube' }),
     source: 'youtube',
   } as Track;
 }
@@ -68,7 +87,7 @@ function baseDoc(track: Track) {
     songName: track.title,
     artist: artistLine(track),
     artists: artistLine(track),
-    imageUrl: track.thumbnail || '',
+    imageUrl: trackThumbnail(track) || '',
     duration: track.duration || 0,
   };
 }

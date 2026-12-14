@@ -53,7 +53,7 @@ export function MediaCard({
       return;
     }
     if (card.track) {
-      openCard(card);
+      usePlayerStore.getState().playTrack(card.track);
       return;
     }
     if (['song', 'video', 'episode'].includes(card.type)) {
@@ -170,6 +170,8 @@ function CompactRow({
       type="button"
       className={`compact-row ${round ? 'is-round' : ''}`}
       onClick={activate}
+      onMouseEnter={() => prefetchTrack(card.track)}
+      onPointerDown={() => prefetchTrack(card.track)}
       onContextMenu={(event) => {
         event.preventDefault();
         showCardMenu(card, event);

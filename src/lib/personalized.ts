@@ -3,12 +3,28 @@ import type { ArtistRef, Card, SearchResults, Track } from '@shared/types';
 const PAGE_LIMIT = 6;
 const TRACK_LIMIT = 40;
 
-/* Home is the most-visited page. These datasets only change when taste changes,
-   so keep the parsed results instead of re-searching on every navigation. */
-const artistCardCache = new Map<string, Card[]>();
-const similarArtistCache = new Map<string, Card[]>();
-const trendingTrackCache = new Map<string, Track[]>();
-const personalizedTrackCache = new Map<string, Track[]>();
+/* Home is the most-visited page. Cache parsed results briefly instead of
+   re-searching on every navigation, but let them expire so trending/taste
+   suggestions keep following what is actually hot right now. */
+const CACHE_TTL = 15 * 60_000;
+const artistCardCache = new Map<string, { at: number; value: Card[] }>();
+const similarArtistCache = new Map<string, { at: number; value: Card[] }>();
+const trendingTrackCache = new Map<string, { at: number; value: Track[] }>();
+const personalizedTrackCache = new Map<string, { at: number; value: Track[] }>();
+
+function readCache<T>(map: Map<string, { at: number; value: T }>, key: string): T | undefined {
+  const entry = map.get(key);
+  if (!entry || Date.now() - entry.at >= CACHE_TTL) {
+    if (entry) map.delete(key);
+    return undefined;
+  }
+  return entry.value;
+}
+
+function writeCache<T>(map: Map<string, { at: number; value: T }>, key: string, value: T): T {
+  map.set(key, { at: Date.now(), value });
+  return value;
+}
 
 function artistCard(card: Card): Card {
   return {
@@ -52,7 +68,7 @@ export async function fetchPersonalizedArtists(favoriteArtists: ArtistRef[]): Pr
   const key = favoriteArtists
     .map((artist) => `${artist.id || ''}:${artist.name}:${artist.thumbnail || ''}`)
     .join('|');
-  const cached = artistCardCache.get(key);
+  const cached = readCache(artistCardCache, key);
   if (cached) return cached;
 
   const cards: Card[] = [];
@@ -97,8 +113,7 @@ export async function fetchPersonalizedArtists(favoriteArtists: ArtistRef[]): Pr
     }),
   );
   const result = uniqueById(cards).slice(0, PAGE_LIMIT);
-  artistCardCache.set(key, result);
-  return result;
+  return writeCache(artistCardCache, key, result);
 }
 
 /**
@@ -113,7 +128,7 @@ export async function fetchPersonalizedTracks(genres: string[], favoriteArtists:
   if (!queries.length) return [];
 
   const cacheKey = `${queries.join('|')}\u0000${favoriteArtists.map((artist) => artist.id || artist.name).join('|')}`;
-  const cached = personalizedTrackCache.get(cacheKey);
+  const cached = readCache(personalizedTrackCache, cacheKey);
   if (cached) return cached;
 
   const allTracks: Track[] = [];
@@ -128,8 +143,7 @@ export async function fetchPersonalizedTracks(genres: string[], favoriteArtists:
     }),
   );
   const result = uniqueById(allTracks).slice(0, TRACK_LIMIT);
-  personalizedTrackCache.set(cacheKey, result);
-  return result;
+  return writeCache(personalizedTrackCache, cacheKey, result);
 }
 
 /**
@@ -141,7 +155,7 @@ export async function fetchSimilarArtists(genres: string[], favoriteArtists: Art
   const queries = [...genres, ...favoriteArtists.map((artist) => artist.name).filter(Boolean)];
   if (!queries.length) return [];
   const key = queries.join('|');
-  const cached = similarArtistCache.get(key);
+  const cached = readCache(similarArtistCache, key);
   if (cached) return cached;
 
   const cards: Card[] = [];
@@ -159,8 +173,7 @@ export async function fetchSimilarArtists(genres: string[], favoriteArtists: Art
     }),
   );
   const result = uniqueById(cards).slice(0, PAGE_LIMIT);
-  similarArtistCache.set(key, result);
-  return result;
+  return writeCache(similarArtistCache, key, result);
 }
 
 /**
@@ -169,7 +182,7 @@ export async function fetchSimilarArtists(genres: string[], favoriteArtists: Art
 export async function fetchTrendingInGenres(genres: string[]): Promise<Track[]> {
   if (!genres.length) return [];
   const key = genres.join('|');
-  const cached = trendingTrackCache.get(key);
+  const cached = readCache(trendingTrackCache, key);
   if (cached) return cached;
   const allTracks: Track[] = [];
   await Promise.all(
@@ -183,8 +196,7 @@ export async function fetchTrendingInGenres(genres: string[]): Promise<Track[]> 
     }),
   );
   const result = uniqueById(allTracks).slice(0, TRACK_LIMIT);
-  trendingTrackCache.set(key, result);
-  return result;
+  return writeCache(trendingTrackCache, key, result);
 }
 
 export { PAGE_LIMIT, TRACK_LIMIT };

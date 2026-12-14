@@ -44,7 +44,7 @@ export function Splash() {
         ))}
         <div className="splash-scan" />
       </div>
-      <p className="splash-caption">Warming up your library…</p>
+      <p className="splash-caption">AURALIS</p>
     </div>
   );
 }

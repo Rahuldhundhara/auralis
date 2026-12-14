@@ -1,5 +1,7 @@
 import {
   Component,
+  memo,
+  useDeferredValue,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -94,7 +96,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, BoundarySt
 /* Route rendering                                                     */
 /* ------------------------------------------------------------------ */
 
-function RouteView({ route }: { route: Route }) {
+const RouteView = memo(function RouteView({ route }: { route: Route }) {
   switch (route.page) {
     case 'home':
       return <HomePage />;
@@ -127,7 +129,7 @@ function RouteView({ route }: { route: Route }) {
     default:
       return <HomePage />;
   }
-}
+});
 
 function routeKey(route: Route): string {
   return JSON.stringify(route);
@@ -139,6 +141,10 @@ function routeKey(route: Route): string {
  * aborted its requests and re-fetched the same shelves when the user came
  * back. Keeping these pages alive makes repeat navigation instant and also
  * preserves their scroll/player context.
+ *
+ * Local playlists are cached per id (with an MRU cap) for the same reason:
+ * re-mounting a 50+ row track list on every sidebar click was the main source
+ * of the sluggish playlist switching.
  */
 const KEEP_ALIVE_PAGES = new Set<Route['page']>([
   'home',
@@ -150,9 +156,46 @@ const KEEP_ALIVE_PAGES = new Set<Route['page']>([
   'vault',
   'settings',
 ]);
+const LOCAL_PLAYLIST_CACHE_LIMIT = 6;
+
+function cacheKeyForRoute(route: Route): string {
+  if (route.page === 'local') return `local:${route.id}`;
+  return KEEP_ALIVE_PAGES.has(route.page) ? route.page : '';
+}
 
 function isKeepAliveRoute(route: Route): boolean {
-  return KEEP_ALIVE_PAGES.has(route.page);
+  return Boolean(cacheKeyForRoute(route));
+}
+
+function rememberRoute(
+  current: Record<string, Route>,
+  route: Route,
+  protectedKey?: string,
+): Record<string, Route> {
+  const cacheKey = cacheKeyForRoute(route);
+  if (!cacheKey) return current;
+  const previous = current[cacheKey];
+  if (previous && routeKey(previous) === routeKey(route)) return current;
+
+  const next = { ...current };
+  if (cacheKey.startsWith('local:') && next[cacheKey]) {
+    // Refresh insertion order so the least-recently-used playlist is evicted.
+    delete next[cacheKey];
+  }
+  next[cacheKey] = route;
+
+  if (cacheKey.startsWith('local:')) {
+    const localKeys = Object.keys(next).filter((key) => key.startsWith('local:'));
+    while (localKeys.length > LOCAL_PLAYLIST_CACHE_LIMIT) {
+      const oldestIndex = localKeys.findIndex(
+        (key) => key !== cacheKey && key !== protectedKey,
+      );
+      if (oldestIndex < 0) break;
+      const [oldest] = localKeys.splice(oldestIndex, 1);
+      delete next[oldest];
+    }
+  }
+  return next;
 }
 
 /* ------------------------------------------------------------------ */
@@ -165,13 +208,23 @@ export default function App() {
   const sidebarSetting = useAppStore((state) => state.settings.sidebarCollapsed);
   const entries = useNavStore((state) => state.entries);
   const index = useNavStore((state) => state.index);
+  const prefetchedRoutes = useNavStore((state) => state.prefetchedRoutes);
   const route = entries[index] || { page: 'home' as const };
-  const key = routeKey(route);
-  const activeViewKey = isKeepAliveRoute(route) ? route.page : `@${key}`;
-  const [mountedRoutes, setMountedRoutes] = useState<Record<string, Route>>(() =>
-    isKeepAliveRoute(route) ? { [route.page]: route } : {},
-  );
+  // Keep the sidebar/topbar highlight urgent while heavy pages mount in a
+  // deferred render. Local playlists are cached, so showing them immediately
+  // avoids the old "click, wait, then content catches up" feeling.
+  const deferredRoute = useDeferredValue(route);
+  const contentRoute =
+    route.page === 'local' || deferredRoute.page === 'local' ? route : deferredRoute;
+  const key = routeKey(contentRoute);
+  const activeViewKey = cacheKeyForRoute(contentRoute) || `@${key}`;
+  const [mountedRoutes, setMountedRoutes] = useState<Record<string, Route>>(() => {
+    const initialKey = cacheKeyForRoute(contentRoute);
+    return initialKey ? { [initialKey]: contentRoute } : {};
+  });
   const scrollRef = useRef<HTMLDivElement>(null);
+  const scrollFrame = useRef<number | null>(null);
+  const pendingScroll = useRef<{ key: string; top: number }>({ key, top: 0 });
   const startApplied = useRef(false);
   const [splashDone, setSplashDone] = useState(false);
   const localOnboardingCompleted = useAppStore((state) => state.settings.personalization.onboardingCompleted);
@@ -220,6 +273,20 @@ export default function App() {
         .then((library) => useAppStore.setState({ library }))
         .catch(() => {});
     }
+    if (uid !== previous) {
+      // Never keep another account's cached playlist pages in memory.
+      setMountedRoutes((current) => {
+        let changed = false;
+        const next = { ...current };
+        for (const cacheKey of Object.keys(next)) {
+          if (!cacheKey.startsWith('local:')) continue;
+          delete next[cacheKey];
+          changed = true;
+        }
+        return changed ? next : current;
+      });
+      useNavStore.getState().clearPrefetched();
+    }
     previousUidRef.current = uid;
   }, [authUser]);
 
@@ -227,19 +294,56 @@ export default function App() {
     if (showApp) void useUpdateStore.getState().checkOnLaunch();
   }, [showApp]);
 
+  // Warm the sidebar destinations one by one after the shell is visible.
+  // Hidden keep-alive pages run their data effects without being painted, so
+  // the first click on Explore/Library/Podcasts is already fully mounted
+  // instead of mounting a heavy page while the user waits.
   useEffect(() => {
-    if (!isKeepAliveRoute(route)) return;
-    setMountedRoutes((current) => {
-      const previous = current[route.page];
-      if (previous && routeKey(previous) === key) return current;
-      return { ...current, [route.page]: route };
-    });
-  }, [key, route]);
+    if (!showApp) return;
+    const queue: Route[] = [
+      { page: 'explore' },
+      { page: 'library' },
+      { page: 'podcasts' },
+      { page: 'vault' },
+      { page: 'settings' },
+    ];
+    let cancelled = false;
+    let cursor = 0;
+    let timer = 0;
+    const warm = () => {
+      if (cancelled || cursor >= queue.length) return;
+      const next = queue[cursor++];
+      setMountedRoutes((current) => rememberRoute(current, next));
+      timer = window.setTimeout(warm, 700);
+    };
+    timer = window.setTimeout(warm, 1100);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [showApp]);
 
   useEffect(() => {
-    // Let the cold-start reveal finish before the library appears. The app
-    // keeps loading behind the splash, so this is a floor, not a fixed delay.
-    const timer = window.setTimeout(() => setSplashDone(true), 1100);
+    if (!isKeepAliveRoute(contentRoute)) return;
+    setMountedRoutes((current) => rememberRoute(current, contentRoute, activeViewKey));
+  }, [key, contentRoute, activeViewKey]);
+
+  // Sidebar playlist rows ask for their page on hover/focus. Mounting the
+  // hidden page before the click makes even the first visit feel instant.
+  useEffect(() => {
+    if (!showApp || !prefetchedRoutes.length) return;
+    setMountedRoutes((current) =>
+      prefetchedRoutes.reduce(
+        (next, prefetched) => rememberRoute(next, prefetched, activeViewKey),
+        current,
+      ),
+    );
+  }, [prefetchedRoutes, showApp, activeViewKey]);
+
+  useEffect(() => {
+    // Let the quick cold-start reveal finish before the library appears. The
+    // app keeps loading behind the splash, so this is a short floor only.
+    const timer = window.setTimeout(() => setSplashDone(true), 850);
     return () => window.clearTimeout(timer);
   }, []);
 
@@ -334,6 +438,20 @@ export default function App() {
     return () => window.cancelAnimationFrame(frame);
   }, [key]);
 
+  useEffect(
+    () => () => {
+      if (scrollFrame.current !== null) window.cancelAnimationFrame(scrollFrame.current);
+      const pending = pendingScroll.current;
+      if (pending.key) useScrollStore.getState().setPosition(pending.key, pending.top);
+    },
+    [],
+  );
+
+  const displayedRoutes =
+    isKeepAliveRoute(contentRoute) && !mountedRoutes[activeViewKey]
+      ? { ...mountedRoutes, [activeViewKey]: contentRoute }
+      : mountedRoutes;
+
   return (
     <div className="app-shell">
       <TitleBar />
@@ -350,21 +468,35 @@ export default function App() {
               className="content-scroll"
               ref={scrollRef}
               onScroll={(event) => {
-                useScrollStore.getState().setPosition(key, event.currentTarget.scrollTop);
+                // Persist the restore point at most once per frame. Writing on
+                // every scroll event allocated a new store object dozens of
+                // times a second while the user was scrolling.
+                pendingScroll.current = { key, top: event.currentTarget.scrollTop };
+                if (scrollFrame.current !== null) return;
+                scrollFrame.current = window.requestAnimationFrame(() => {
+                  scrollFrame.current = null;
+                  const pending = pendingScroll.current;
+                  useScrollStore.getState().setPosition(pending.key, pending.top);
+                });
               }}
             >
               <div className="route-stage">
-                {Object.entries(mountedRoutes).map(([page, cachedRoute]) => {
+                {Object.entries(displayedRoutes).map(([page, cachedRoute]) => {
                   const active = page === activeViewKey;
+                  // Reuse the cached route object when it is semantically the
+                  // same. That keeps RouteView memoized and avoids re-rendering
+                  // a large playlist just because the sidebar active row moved.
+                  const viewRoute =
+                    active && routeKey(cachedRoute) !== key ? contentRoute : cachedRoute;
                   return (
                     <div key={page} className="route-page" hidden={!active}>
-                      <RouteView route={active ? route : cachedRoute} />
+                      <RouteView route={viewRoute} />
                     </div>
                   );
                 })}
-                {isKeepAliveRoute(route) ? null : (
+                {isKeepAliveRoute(contentRoute) ? null : (
                   <div key={activeViewKey} className="route-page">
-                    <RouteView route={route} />
+                    <RouteView route={contentRoute} />
                   </div>
                 )}
               </div>

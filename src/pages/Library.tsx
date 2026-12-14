@@ -19,6 +19,7 @@ import {
   Search,
 } from 'lucide-react';
 import type { LocalPlaylist, Track } from '@shared/types';
+import { trackThumbnail } from '../lib/image';
 import { useAppStore, useEffectiveLiked, useVisiblePlaylists } from '../stores/app';
 import { useCloudStore } from '../stores/cloud';
 import { useNavStore, type Route } from '../stores/nav';
@@ -47,7 +48,7 @@ const TABS: Array<{ id: LibraryTab; label: string; icon: React.ReactNode }> = [
 
 function playlistCover(playlist?: LocalPlaylist): string | undefined {
   if (!playlist) return undefined;
-  return playlist.cover || playlist.tracks.find((track) => track.thumbnail)?.thumbnail;
+  return playlist.cover || playlist.tracks.map(trackThumbnail).find(Boolean);
 }
 
 function LocalPlaylistCard({ playlist }: { playlist: LocalPlaylist }) {
@@ -192,7 +193,7 @@ function LibraryTrackTable({ tracks }: { tracks: Track[] }) {
             >
               <div className="library-track-title-cell">
                 <span className="library-track-index">{index + 1}</span>
-                <Artwork src={track.thumbnail} alt={track.title} className="library-track-art" />
+                <Artwork src={trackThumbnail(track)} alt={track.title} className="library-track-art" />
                 <div className="library-track-copy">
                   <strong>{track.title}</strong>
                   <span>{artistsLine(track.artists) || 'Unknown artist'}</span>
@@ -273,7 +274,7 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
   const heroArtwork =
     playlistCover(heroPlaylist) ||
     library.savedAlbums[0]?.thumbnail ||
-    likedSongs.find((track) => track.thumbnail)?.thumbnail;
+    likedSongs.map(trackThumbnail).find(Boolean);
   const heroTitle = heroPlaylist?.name || 'YOUR MIX';
   const heroCount = likedSongs.length;
 
@@ -616,7 +617,7 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
                 {filteredCloudPlaylists.map((playlist) => (
                   <article className="library-playlist-card" key={playlist.id}>
                     <div className="library-playlist-art">
-                      <Artwork src={playlist.cover || playlist.songs[0]?.thumbnail} alt={playlist.name} className="library-playlist-art-img" />
+                      <Artwork src={playlist.cover || trackThumbnail(playlist.songs[0])} alt={playlist.name} className="library-playlist-art-img" />
                       <button
                         type="button"
                         className="library-playlist-play"

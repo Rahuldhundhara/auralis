@@ -433,21 +433,36 @@ function rangeTotal(response: Response): number | undefined {
   return match ? Number(match[1]) : undefined;
 }
 
-const FIRST_STREAM_CHUNK = 999_999;
+const FIRST_STREAM_RANGES = [999_999, 524_287, 262_143, 131_071];
 
 async function streamFastThenFallback(
   remote: string,
   headers: Record<string, string>,
   fallback: Promise<string | undefined>,
 ): Promise<Response> {
-  // googlevideo rejects ranges larger than roughly one megabyte on some
-  // clients (notably podcast episodes) with a 403. Stay just below that
-  // limit; if a URL is stricter still, retry with progressively smaller
-  // first chunks before paying the yt-dlp fallback latency.
-  const first = await net.fetch(remote, {
-    headers: { ...headers, Range: `bytes=0-${FIRST_STREAM_CHUNK}` },
-    method: 'GET',
-  }).catch(() => null);
+  // Some googlevideo URLs accept a ~1 MB first range, while others reject it
+  // with 403 even though a smaller range works fine. Retry progressively
+  // smaller ranges immediately instead of making the listener wait for the
+  // background yt-dlp fallback (which used to add several seconds of silence
+  // before the first chunk).
+  let first: Response | null = null;
+  for (const end of FIRST_STREAM_RANGES) {
+    const attempt = await net.fetch(remote, {
+      headers: { ...headers, Range: `bytes=0-${end}` },
+      method: 'GET',
+    }).catch(() => null);
+    if (attempt?.ok && attempt.body) {
+      first = attempt;
+      break;
+    }
+    await attempt?.body?.cancel().catch(() => {});
+    // Keep trying smaller ranges on range-related rejections; any other
+    // status is handed to the fallback below.
+    if (attempt && attempt.status !== 403 && attempt.status !== 416 && attempt.status !== 400) {
+      first = attempt;
+      break;
+    }
+  }
   if (!first || !first.ok || !first.body) {
     const fallbackUrl = await withDeadline(fallback, 12_000);
     if (!fallbackUrl) return first ? withCors(first) : new Response('Media request failed', { status: 502 });
@@ -1456,6 +1471,9 @@ async function bootstrap() {
   setLibraryChangeHandler((data) => broadcast('library-change', data));
   createWindow();
   createTray();
+  // Warm the first Home payload while the renderer is loading so cold launch
+  // lands on real shelves instead of a skeleton.
+  void Promise.allSettled([ytm.home(), ytm.charts(), ytm.newReleases()]);
   // Prepare the default downloads folder in the background. This used to run
   // synchronously in app:info, where an unavailable network/FUSE mount could
   // block startup.

@@ -148,8 +148,7 @@
   }
 
   .player-bar .volume-range,
-  .player-right .icon-btn:nth-child(2),
-  .player-right .icon-btn:nth-child(3) {
+  .player-right .player-connect {
     display: none;
   }
 
@@ -285,7 +284,9 @@
     grid-template-columns: minmax(155px, 1fr) minmax(290px, 1.5fr) auto;
   }
 
-  .player-right .icon-btn:not(:last-child) {
+  .player-right .player-lyrics,
+  .player-right .player-connect,
+  .player-right .eq-trigger-wrap {
     display: none;
   }
 

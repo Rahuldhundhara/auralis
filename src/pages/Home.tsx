@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { Pause, Play, Radio, Sparkles } from 'lucide-react';
+import { Pause, Play, Sparkles } from 'lucide-react';
 import type { Card, Shelf as ShelfType, Track } from '@shared/types';
 import { useAppStore } from '../stores/app';
 import { useCloudStore } from '../stores/cloud';
@@ -13,7 +13,7 @@ import { withoutVideos } from '../lib/shelves';
 import { Artwork, Button, ErrorPanel, IconButton, PageSkeleton } from '../components/primitives';
 import { taglineForTrack } from '../lib/vibeTagline';
 import { extractAverageColor } from '../lib/artColor';
-import { displayArtwork } from '../lib/image';
+import { artworkBackground, trackThumbnail } from '../lib/image';
 import { Shelf } from '../components/MediaCard';
 import { useTranslation } from '../lib/i18n';
 import {
@@ -74,12 +74,13 @@ function DynamicHero({ tracks }: { tracks: Track[] }) {
 
   useEffect(() => {
     const activeTrack = current || tracks[0];
-    const signature = `${activeTrack?.id || ''}:${activeTrack?.thumbnail || ''}`;
+    const activeArt = trackThumbnail(activeTrack);
+    const signature = `${activeTrack?.id || ''}:${activeArt || ''}`;
     if (signature === prevIdRef.current) return;
     prevIdRef.current = signature;
 
-    if (activeTrack?.thumbnail) {
-      extractAverageColor(activeTrack.thumbnail).then((color) => {
+    if (activeArt) {
+      extractAverageColor(activeArt).then((color) => {
         if (color) setArtColor({ r: color.r, g: color.g, b: color.b });
       });
     }
@@ -87,7 +88,8 @@ function DynamicHero({ tracks }: { tracks: Track[] }) {
   }, [current?.id, current?.thumbnail, tracks]);
 
   const featured = current || tracks[0] || null;
-  const artwork = displayArtwork(featured?.thumbnail);
+  const featuredArt = trackThumbnail(featured);
+  const artwork = artworkBackground(featuredArt);
   const artistLine = featured?.artists?.map((a) => a.name).join(' • ') || 'Auralis';
   const albumLine = featured?.album?.name && featured.album.name !== featured.title ? featured.album.name : null;
 
@@ -109,15 +111,6 @@ function DynamicHero({ tracks }: { tracks: Track[] }) {
     }
   };
 
-  const startRadio = () => {
-    if (!featured) {
-      toast('Radio needs a track to start from.', 'info');
-      return;
-    }
-    usePlayerStore.getState().startRadio(featured);
-    toast('Radio ready — endless discovery', 'success');
-  };
-
   return (
     <section
       className="dynamic-hero"
@@ -132,18 +125,17 @@ function DynamicHero({ tracks }: { tracks: Track[] }) {
       <div
         className="dynamic-hero-backdrop"
         style={{
-          backgroundImage: artwork ? `url('${artwork}')` : 'none',
+          backgroundImage: artwork || 'none',
           backgroundColor: hexColorDeep,
         }}
         aria-hidden="true"
       />
       <div className="dynamic-hero-shade" aria-hidden="true" />
-      <span className="dynamic-hero-brand" aria-hidden="true">AURALIS</span>
 
       <div className="dynamic-hero-content">
         <div className="dynamic-hero-art-wrap">
           <Artwork
-            src={featured?.thumbnail}
+            src={featuredArt}
             alt={featured?.title || 'Current track'}
             className="dynamic-hero-art"
             eager
@@ -167,10 +159,6 @@ function DynamicHero({ tracks }: { tracks: Track[] }) {
               ) : (
                 <><Play size={16} fill="currentColor" />Play</>
               )}
-            </button>
-            <button type="button" className="cinematic-btn" onClick={startRadio}>
-              <Radio size={15} />
-              <span>Radio</span>
             </button>
           </div>
         </div>
@@ -237,7 +225,7 @@ function QuickAccess({ recent }: { recent: Track[] }) {
             onPointerDown={() => prefetchTrack(track)}
             onClick={() => usePlayerStore.getState().playQueue(items, index)}
           >
-            <Artwork src={track.thumbnail} alt={track.title} className="jump-back-cover" />
+            <Artwork src={trackThumbnail(track)} alt={track.title} className="jump-back-cover" />
             <div className="jump-back-meta">
               <h4>{track.title}</h4>
               <p>{track.artists.map((a) => a.name).join(', ')}</p>
@@ -321,6 +309,7 @@ export function HomePage() {
   const {
     data: trendingTracks,
     loading: trendingLoading,
+    reload: reloadTrendingTracks,
   } = useAsync(
     () =>
       personalization.onboardingCompleted
@@ -333,12 +322,39 @@ export function HomePage() {
     reload: reloadTrendingNow,
   } = useAsync(() => fetchTrendingNow(), []);
 
-  // Home stays mounted while navigating. Refresh chart data periodically so the
-  // row keeps following the live charts without remounting or duplicating calls.
+  // Home stays mounted while navigating. Refresh chart data periodically and
+  // whenever the window comes back into focus so the row follows the live
+  // charts instead of freezing on whatever was hot at launch.
   useEffect(() => {
-    const timer = window.setInterval(() => void reloadTrendingNow(), 5 * 60_000);
-    return () => window.clearInterval(timer);
+    const refresh = () => {
+      if (!document.hidden) void reloadTrendingNow();
+    };
+    const timer = window.setInterval(refresh, 5 * 60_000);
+    document.addEventListener('visibilitychange', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+      window.removeEventListener('focus', refresh);
+    };
   }, [reloadTrendingNow]);
+
+  useEffect(() => {
+    if (!personalization.onboardingCompleted) return;
+    const timer = window.setInterval(() => void reloadTrendingTracks(), 15 * 60_000);
+    return () => window.clearInterval(timer);
+  }, [personalization.onboardingCompleted, reloadTrendingTracks]);
+
+  // Warm the first few chart tracks once the row is populated so the first
+  // play click does not have to start from a cold stream resolution.
+  useEffect(() => {
+    const warm = trendingNow?.tracks?.slice(0, 4) || [];
+    if (!warm.length) return;
+    const timers = warm.map((track, index) =>
+      window.setTimeout(() => prefetchTrack(track), 900 + index * 700),
+    );
+    return () => timers.forEach((timer) => window.clearTimeout(timer));
+  }, [trendingNow]);
 
   const personalizedLoading = artistsLoading || tasteLoading || similarLoading || recommendedLoading || trendingLoading;
 
@@ -371,14 +387,10 @@ export function HomePage() {
     () => withArtistArt(similarArtistsCards, shelves),
     [similarArtistsCards, shelves],
   );
-  const trendingNowItems = useMemo(() => {
-    const personalizedIds = new Set(
-      [...(tasteTracks || []), ...(recommendedTracks || []), ...(trendingTracks || [])].map((track) => track.id),
-    );
-    return (trendingNow?.tracks || [])
-      .filter((track) => !personalizedIds.has(track.id))
-      .map((track) => trackCard(track, "What's HOT!"));
-  }, [trendingNow, tasteTracks, recommendedTracks, trendingTracks]);
+  const trendingNowItems = useMemo(
+    () => (trendingNow?.tracks || []).map((track) => trackCard(track, "What's HOT!")),
+    [trendingNow],
+  );
 
   if (loading && !data) return <PageSkeleton />;
   if (error && !data) return <ErrorPanel message={error} retry={reload} />;
@@ -405,6 +417,20 @@ export function HomePage() {
       <QuickAccess recent={quickRecent} />
 
       <div className="shelf-stack">
+        {trendingNowItems.length ? (
+          <Shelf
+            shelf={{
+              title: t('home.trendingNow'),
+              subtitle: 'Auto-updating live charts • Worldwide + India',
+              items: trendingNowItems,
+              style: 'carousel',
+              endpoint: trendingNow?.endpoint,
+              allowVideoTracks: true,
+              className: 'trending-shelf',
+              seeAllLabel: 'See All',
+            }}
+          />
+        ) : null}
         {personalization.onboardingCompleted ? (
           <>
             {favoriteArtistsCards?.length ? (
@@ -413,20 +439,6 @@ export function HomePage() {
                   title: t('home.yourFavouriteArtists'),
                   items: favoriteArtistItems,
                   style: 'grid',
-                }}
-              />
-            ) : null}
-            {trendingNowItems.length ? (
-              <Shelf
-                shelf={{
-                  title: t('home.trendingNow'),
-                  subtitle: 'Live charts • Worldwide + India',
-                  items: trendingNowItems,
-                  style: 'carousel',
-                  endpoint: trendingNow?.endpoint,
-                  allowVideoTracks: true,
-                  className: 'trending-shelf',
-                  seeAllLabel: 'See All',
                 }}
               />
             ) : null}

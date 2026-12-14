@@ -6,7 +6,7 @@ import { usePlayerStore } from '../stores/player';
 import { useUiStore } from '../stores/ui';
 import { downloadTrackAction, toggleLikeTrack } from '../lib/actions';
 import { Artwork, IconButton } from './primitives';
-import { displayArtwork } from '../lib/image';
+import { displayArtwork, trackThumbnail } from '../lib/image';
 import { atmospherePalette, extractPalette, type ArtPalette } from '../lib/artColor';
 import { SeekBar, TransportControls, VolumeControl } from './PlayerBar';
 import { LyricsPanel } from './LyricsPanel';
@@ -27,20 +27,21 @@ export function NowPlaying() {
   const [artLoaded, setArtLoaded] = useState(false);
   const swipeStart = useRef<number | null>(null);
   const [artPalette, setArtPalette] = useState<ArtPalette | null>(null);
+  const currentArt = trackThumbnail(current);
 
   // The lyrics backdrop follows the poster instead of showing a stretched,
   // blurred copy of the artwork. Keep the last palette while a new cover is
   // loading so a track change never flashes the fallback green.
   useEffect(() => {
-    if (!current?.thumbnail) return;
+    if (!currentArt) return;
     let alive = true;
-    extractPalette(current.thumbnail).then((next) => {
+    extractPalette(currentArt).then((next) => {
       if (alive && next) setArtPalette(next);
     });
     return () => {
       alive = false;
     };
-  }, [current?.id, current?.thumbnail]);
+  }, [current?.id, currentArt]);
 
   const atmosphere = useMemo(
     () => atmospherePalette(artPalette?.primary ?? { r: 16, g: 185, b: 129 }),
@@ -65,7 +66,7 @@ export function NowPlaying() {
   // hydrated cover never leaves the panel stuck on the old one.
   useEffect(() => {
     setArtLoaded(false);
-  }, [current?.id, current?.thumbnail]);
+  }, [current?.id, currentArt]);
 
   if (!open || !current) return null;
 
@@ -97,9 +98,9 @@ export function NowPlaying() {
       <div className="np-layout">
         <section className={`np-left ${artLoaded ? 'is-loaded' : ''}`}>
           <div className="np-art-frame">
-            <Artwork src={current.thumbnail} alt={current.title} className="np-art" />
-            {!artLoaded && current.thumbnail ? (
-              <img src={displayArtwork(current.thumbnail)} alt="" className="preload-img" onLoad={() => setArtLoaded(true)} />
+            <Artwork src={currentArt} alt={current.title} className="np-art" />
+            {!artLoaded && currentArt ? (
+              <img src={displayArtwork(currentArt)} alt="" className="preload-img" onLoad={() => setArtLoaded(true)} />
             ) : null}
           </div>
           <div className="np-track-meta">

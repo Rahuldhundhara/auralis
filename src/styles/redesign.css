@@ -2116,25 +2116,51 @@ h1, h2, h3, span, div {
   height: 240px;
   margin-bottom: 24px;
   overflow: hidden;
-  border-radius: 20px;
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  isolation: isolate;
+  border-radius: 24px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
   box-shadow:
-    0 28px 70px -38px rgba(0, 0, 0, 0.95),
-    inset 0 1px 0 rgba(255, 255, 255, 0.08),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.03);
+    0 30px 80px -40px rgba(0, 0, 0, 0.95),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04);
   background: var(--art-color-deep, #04110d);
-  transition: background 0.8s ease;
+  transition: background-color 0.5s ease, border-color 0.5s ease;
+}
+
+/* Soft layered sheen gives the banner its glass surface without paying for
+   a live backdrop blur on every frame. */
+.dynamic-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(90% 130% at 10% -12%, rgba(255, 255, 255, 0.14), transparent 52%),
+    linear-gradient(120deg, rgba(255, 255, 255, 0.075) 0%, rgba(255, 255, 255, 0.015) 30%, transparent 50%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, transparent 32%);
+}
+
+.dynamic-hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(115deg, transparent 40%, rgba(255, 255, 255, 0.045) 50%, transparent 60%);
 }
 
 .dynamic-hero-backdrop {
   position: absolute;
-  inset: -20%;
+  inset: -18%;
   z-index: 0;
   background-position: center;
   background-size: cover;
-  filter: blur(38px) saturate(1.05) brightness(0.82);
-  opacity: 0.34;
-  transform: scale(1.08);
+  filter: blur(30px) saturate(1.08) brightness(0.8);
+  opacity: 0.32;
+  transform: scale(1.1);
   transition: opacity 0.4s ease;
 }
 
@@ -2143,31 +2169,13 @@ h1, h2, h3, span, div {
   inset: 0;
   z-index: 1;
   background:
-    linear-gradient(180deg, rgba(255, 255, 255, 0.06) 0%, transparent 38%),
-    linear-gradient(115deg, rgba(255, 255, 255, 0.045) 0%, transparent 34%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05) 0%, transparent 34%),
     linear-gradient(90deg,
-      rgba(3, 7, 6, 0.94) 0%,
-      rgba(3, 7, 6, 0.78) 30%,
-      rgba(3, 7, 6, 0.48) 55%,
-      rgba(3, 7, 6, 0.24) 100%);
+      rgba(3, 7, 6, 0.92) 0%,
+      rgba(3, 7, 6, 0.76) 32%,
+      rgba(3, 7, 6, 0.48) 56%,
+      rgba(3, 7, 6, 0.3) 100%);
   pointer-events: none;
-}
-
-.dynamic-hero-brand {
-  position: absolute;
-  right: -8px;
-  top: 52%;
-  transform: translateY(-52%);
-  z-index: 1;
-  font-size: 205px;
-  font-weight: 900;
-  letter-spacing: 0.03em;
-  line-height: 1;
-  color: rgba(255, 255, 255, 0.05);
-  filter: blur(4px);
-  pointer-events: none;
-  user-select: none;
-  white-space: nowrap;
 }
 
 .dynamic-hero-content {
@@ -2176,30 +2184,32 @@ h1, h2, h3, span, div {
   display: flex;
   height: 100%;
   align-items: center;
-  gap: 24px;
-  padding: 24px 28px;
+  gap: 26px;
+  padding: 24px 30px;
 }
 
 .dynamic-hero-art-wrap {
   flex: 0 0 auto;
+  padding: 5px;
+  border-radius: 23px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.03));
+  box-shadow:
+    0 22px 48px -20px rgba(0, 0, 0, 0.88),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
 }
 
 .dynamic-hero-art {
-  width: 148px;
-  height: 148px;
-  border-radius: 16px;
+  width: 162px;
+  height: 162px;
+  border-radius: 18px;
   object-fit: cover;
-  box-shadow:
-    0 10px 30px rgba(0, 0, 0, 0.45),
-    0 0 0 1px rgba(255, 255, 255, 0.08);
-  transition: transform 0.4s ease, box-shadow 0.4s ease;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
+  transition: transform 0.35s ease;
 }
 
 .dynamic-hero-art:hover {
-  transform: scale(1.03);
-  box-shadow:
-    0 16px 48px rgba(0, 0, 0, 0.7),
-    0 0 20px rgba(var(--art-color, #34d399), 0.15);
+  transform: scale(1.025);
 }
 
 .dynamic-hero-text {
@@ -2207,7 +2217,7 @@ h1, h2, h3, span, div {
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
-  max-width: 420px;
+  max-width: 520px;
   min-width: 0;
 }
 
@@ -3180,4 +3190,26 @@ h1, h2, h3, span, div {
     left: 10px;
     width: auto;
   }
+}
+
+/* Sidebar actions must feel immediate. Hover/active repaint was competing
+   with route work, so these controls intentionally have no transition. */
+.sidebar-item,
+.sidebar-item:hover,
+.sidebar-item:active,
+.sidebar-playlist,
+.sidebar-playlist:hover,
+.sidebar-settings,
+.sidebar-settings:hover,
+.sidebar-brand-toggle,
+.sidebar-brand-toggle:hover,
+.sidebar-create-card,
+.sidebar-create-card:hover {
+  transition: none !important;
+}
+
+.sidebar-item:active,
+.sidebar-playlist:active,
+.sidebar-settings:active {
+  transform: none;
 }

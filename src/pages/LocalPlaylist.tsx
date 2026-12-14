@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
-import { Download, MoreHorizontal, Pencil, Play, Plus, Search, Shuffle, Trash2 } from 'lucide-react';
+import { Download, ListPlus, MoreHorizontal, Pencil, Play, Plus, Search, Shuffle, Trash2 } from 'lucide-react';
 import type { Track } from '@shared/types';
 import { useAppStore, useVisiblePlaylists } from '../stores/app';
 import { useNavStore } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
 import { confirmDialog, toast, useUiStore } from '../stores/ui';
 import { formatLongDuration, shuffleArray, timeAgo } from '../lib/format';
-import { displayArtwork } from '../lib/image';
+import { artworkBackground, trackThumbnail } from '../lib/image';
 import { Artwork, Button, EmptyState, IconButton, Spinner } from '../components/primitives';
 import { TrackList } from '../components/TrackList';
 
@@ -28,9 +28,10 @@ export function LocalPlaylistPage({ id }: { id: string }) {
     const seen = new Set<string>();
     const output: string[] = [];
     for (const track of tracks) {
-      if (!track.thumbnail || seen.has(track.thumbnail)) continue;
-      seen.add(track.thumbnail);
-      output.push(track.thumbnail);
+      const cover = trackThumbnail(track);
+      if (!cover || seen.has(cover)) continue;
+      seen.add(cover);
+      output.push(cover);
       if (output.length === 4) break;
     }
     return output;
@@ -144,7 +145,7 @@ export function LocalPlaylistPage({ id }: { id: string }) {
       <section className="detail-hero detail-hero-playlist local-playlist-hero">
         <div
           className="detail-hero-bg"
-          style={covers[0] ? { backgroundImage: `url(${displayArtwork(covers[0])})` } : undefined}
+          style={covers[0] ? { backgroundImage: artworkBackground(covers[0]) } : undefined}
           aria-hidden="true"
         />
         <div className="detail-hero-inner">
@@ -185,13 +186,6 @@ export function LocalPlaylistPage({ id }: { id: string }) {
               </IconButton>
               <Button
                 variant="outline"
-                icon={<Plus size={17} />}
-                onClick={() => openDialog({ type: 'create-playlist' })}
-              >
-                New playlist
-              </Button>
-              <Button
-                variant="outline"
                 icon={downloading ? <Spinner size={16} /> : <Download size={17} />}
                 onClick={downloadAll}
                 disabled={!tracks.length || Boolean(downloading)}
@@ -228,13 +222,33 @@ export function LocalPlaylistPage({ id }: { id: string }) {
               onRemove={removeTrack}
             />
           </div>
-          <div className="detail-footer-actions">
-            <Button variant="outline" icon={<Plus size={16} />} onClick={() => navigate({ page: 'search' })}>
-              Add more songs
-            </Button>
-            <Button variant="ghost" icon={<Trash2 size={16} />} onClick={deleteThisPlaylist}>
-              Delete playlist
-            </Button>
+          <div className="playlist-footer">
+            <div className="playlist-footer-lead">
+              <span className="playlist-footer-mark" aria-hidden="true">
+                <ListPlus size={19} />
+              </span>
+              <div className="playlist-footer-copy">
+                <strong>Keep the vibe going</strong>
+                <span>Find more songs in Search, then add them from any track’s menu.</span>
+              </div>
+            </div>
+            <div className="playlist-footer-actions">
+              <Button
+                variant="secondary"
+                icon={<Search size={16} />}
+                onClick={() => navigate({ page: 'search' })}
+              >
+                Add more songs
+              </Button>
+              <Button
+                variant="ghost"
+                className="playlist-delete-btn"
+                icon={<Trash2 size={15} />}
+                onClick={deleteThisPlaylist}
+              >
+                Delete playlist
+              </Button>
+            </div>
           </div>
         </section>
       ) : (
@@ -254,10 +268,6 @@ export function LocalPlaylistPage({ id }: { id: string }) {
           }
         />
       )}
-
-      <button type="button" className="floating-add" onClick={() => navigate({ page: 'search' })} title="Find songs to add">
-        <Plus size={22} />
-      </button>
     </div>
   );
 }

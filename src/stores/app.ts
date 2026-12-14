@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { create } from 'zustand';
 import type {
   AppInfo,
@@ -69,7 +70,7 @@ const EMPTY_SETTINGS: Settings = {
   lyricsProviders: [],
   translation: {
     enabled: false,
-    provider: 'deepl',
+    provider: 'google',
     targetLanguage: 'en',
     deeplApiKey: '',
     openaiBaseUrl: 'https://api.openai.com/v1',
@@ -521,8 +522,12 @@ export function useEffectiveLiked(): Track[] {
 export function useVisiblePlaylists(): LocalPlaylist[] {
   const uid = useCloudStore((state) => state.uid);
   const playlists = useAppStore((state) => state.library.playlists);
-  return playlists.filter((playlist) => {
-    const owner = (playlist as LocalPlaylist & { ownerUid?: string }).ownerUid;
-    return !owner || !uid || owner === uid;
-  });
+  return useMemo(
+    () =>
+      playlists.filter((playlist) => {
+        const owner = (playlist as LocalPlaylist & { ownerUid?: string }).ownerUid;
+        return !owner || !uid || owner === uid;
+      }),
+    [playlists, uid],
+  );
 }

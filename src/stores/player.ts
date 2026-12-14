@@ -4,6 +4,7 @@ import { useAppStore } from './app';
 import { useUiStore } from './ui';
 import { isTypingTarget, safeJson, shuffleArray } from '../lib/format';
 import { prefetchLyrics } from '../lib/lyricsCache';
+import { EQ_FREQUENCIES } from '../lib/eqPresets';
 import { rankCandidates } from '../lib/taste';
 import { useCloudStore } from './cloud';
 
@@ -71,7 +72,6 @@ interface PlayerState {
 }
 
 const STORAGE_KEY = 'auralis.player.v1';
-const EQ_FREQUENCIES = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
 
 let audio: HTMLAudioElement | null = null;
 let audioContext: AudioContext | null = null;

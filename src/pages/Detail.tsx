@@ -22,7 +22,7 @@ import { confirmDialog, toast, useUiStore } from '../stores/ui';
 import { formatLongDuration, shuffleArray } from '../lib/format';
 import { useAsync } from '../lib/useAsync';
 import { tracksFromPage } from '../lib/actions';
-import { displayArtwork } from '../lib/image';
+import { artworkBackground } from '../lib/image';
 import { Artwork, Button, EmptyState, ErrorPanel, IconButton, PageSkeleton, Spinner } from '../components/primitives';
 import { Shelf } from '../components/MediaCard';
 import { TrackList } from '../components/TrackList';
@@ -424,7 +424,7 @@ export function DetailPage({
     <section className={`detail-hero detail-hero-${kind}`}>
       <div
         className="detail-hero-bg"
-        style={cover ? { backgroundImage: `url(${displayArtwork(cover)})` } : undefined}
+        style={cover ? { backgroundImage: artworkBackground(cover) } : undefined}
         aria-hidden="true"
       />
       <div className="detail-hero-inner">

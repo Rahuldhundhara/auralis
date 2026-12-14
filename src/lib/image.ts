@@ -1,21 +1,82 @@
 /**
- * Keep artwork URLs as-is for the webview; only normalize known-bad i.ytimg
- * thumbnails. Proxying can hide real covers when the custom protocol fails.
+ * Music artwork should look sharp on large cards and the hero banner, so the
+ * known YouTube thumbnail hosts are upgraded to their highest-resolution
+ * variant. Unknown hosts are left untouched.
  */
 export function normalizeArtworkUrl(url?: string): string | undefined {
   if (!url) return undefined;
   try {
     const parsed = new URL(url);
-    if (parsed.hostname === 'i.ytimg.com') {
+    const host = parsed.hostname;
+
+    // ytimg / img.youtube thumbnails come in named sizes. hqdefault (480x360)
+    // is visibly soft at hero size, while maxresdefault (1280x720) is sharp.
+    if (host === 'i.ytimg.com' || host === 'img.youtube.com' || host === 'youtube.com' || host === 'www.youtube.com') {
       const parts = parsed.pathname.split('/').filter(Boolean);
-      if (parts[0] === 'vi' && parts[1]) {
-        return `https://i.ytimg.com/vi/${parts[1]}/hqdefault.jpg`;
-      }
+      const videoIndex = parts.findIndex((part) => part === 'vi' || part === 'vi_webp');
+      const id = videoIndex >= 0 ? parts[videoIndex + 1] : undefined;
+      if (id) return `https://i.ytimg.com/vi/${id}/maxresdefault.jpg`;
     }
+
+    // Google's image CDN serves the same asset at any requested size. Search
+    // and chart rows often hand back =w60-h60 covers; request a clean size.
+    if (/^(lh\d|yt3)\.googleusercontent\.com$/.test(host)) {
+      let next = url.replace(/=w\d+-h\d+/, '=w544-h544');
+      next = next.replace(/=s\d+(-[^=]*)?$/, '=s320$1');
+      return next;
+    }
+
     return url;
   } catch {
     return url;
   }
+}
+
+/**
+ * A YouTube video id is enough to build a stable cover URL even when a track
+ * record was saved before we started persisting thumbnails (older Firestore
+ * likes, local history rows, imported playlists).
+ */
+export function youtubeThumbnail(videoId?: string): string | undefined {
+  if (!videoId || !/^[A-Za-z0-9_-]{11}$/.test(videoId)) return undefined;
+  return `https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`;
+}
+
+export function trackThumbnail(track?: {
+  id?: string;
+  thumbnail?: string;
+  source?: string;
+} | null): string | undefined {
+  if (!track) return undefined;
+  if (track.thumbnail) return track.thumbnail;
+  // Locally added files have opaque ids and no YouTube cover.
+  if (track.source === 'local') return undefined;
+  return youtubeThumbnail(track.id);
+}
+
+/**
+ * A single URL cannot always be upgraded: a small upload may not have an HD
+ * rendition. These are the progressively smaller variants used by <Artwork>
+ * before it gives up and shows the local proxy or initials.
+ */
+export function artworkFallback(url?: string): string | undefined {
+  if (!url) return undefined;
+  try {
+    const parsed = new URL(url);
+    if (parsed.hostname !== 'i.ytimg.com') return undefined;
+    if (parsed.pathname.endsWith('/maxresdefault.jpg')) {
+      return `${parsed.origin}${parsed.pathname.replace(/maxresdefault\.jpg$/, 'hq720.jpg')}`;
+    }
+    if (parsed.pathname.endsWith('/hq720.jpg')) {
+      return `${parsed.origin}${parsed.pathname.replace(/hq720\.jpg$/, 'sddefault.jpg')}`;
+    }
+    if (parsed.pathname.endsWith('/sddefault.jpg')) {
+      return `${parsed.origin}${parsed.pathname.replace(/sddefault\.jpg$/, 'hqdefault.jpg')}`;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
 }
 
 export function displayArtwork(url?: string): string | undefined {
@@ -29,6 +90,16 @@ export function displayArtwork(url?: string): string | undefined {
   } catch {
     return /^https?:/i.test(normalized) ? normalized : url;
   }
+}
+
+/** CSS background-image value that degrades to a smaller thumbnail if the HD
+ * rendition does not exist for a particular upload. */
+export function artworkBackground(url?: string): string | undefined {
+  const primary = displayArtwork(url);
+  if (!primary) return undefined;
+  const safe = (value: string) => `url("${value.replace(/"/g, '%22')}")`;
+  const fallback = artworkFallback(primary);
+  return fallback ? `${safe(primary)}, ${safe(fallback)}` : safe(primary);
 }
 
 /**

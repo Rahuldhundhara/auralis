@@ -18,6 +18,7 @@ import { usePlayerStore } from '../stores/player';
 import { confirmDialog, toast, useUiStore } from '../stores/ui';
 import { formatBytes, formatDate, formatDuration, shuffleArray } from '../lib/format';
 import { trackLikeDownloadItems } from '../lib/actions';
+import { trackThumbnail } from '../lib/image';
 import { Artwork, Button, EmptyState, IconButton } from '../components/primitives';
 
 function VaultHeroArt() {
@@ -252,7 +253,7 @@ export function VaultPage() {
                   disabled={item.status !== 'done'}
                 >
                   <div className="download-art-wrap">
-                    <Artwork src={item.track.thumbnail} alt={item.track.title} className="download-art" />
+                    <Artwork src={trackThumbnail(item.track)} alt={item.track.title} className="download-art" />
                     {item.status === 'done' ? (
                       <span className="download-play">
                         <Play size={16} fill="currentColor" />

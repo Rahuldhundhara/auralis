@@ -8,7 +8,7 @@ import type { NavEndpoint, Track } from "@shared/types";
 const GLOBAL_CHART = "VLPL4fGSI1pDJn6puJdseH2Rt9sMvt9E2M4i";
 const INDIA_CHART = "VLPL4fGSI1pDJn4pTWyM3t61lOyZ6_4jcNOw";
 
-const CACHE_TTL = 4 * 60_000;
+const CACHE_TTL = 3 * 60_000;
 
 export interface TrendingNow {
   tracks: Track[];

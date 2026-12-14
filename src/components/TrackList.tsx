@@ -13,6 +13,7 @@ import { downloadStateForTrack, useAppStore, useEffectiveLiked } from '../stores
 import { usePlayerStore } from '../stores/player';
 import { Artwork, ExplicitBadge, IconButton } from './primitives';
 import { formatDuration } from '../lib/format';
+import { cachedTrackThumbnail, resolveTrackThumbnail } from '../lib/artworkResolver';
 
 interface TrackListProps {
   tracks: Track[];
@@ -51,6 +52,7 @@ export function TrackList({
   const liked = useEffectiveLiked();
   const downloads = useAppStore((state) => state.library.downloads);
   const [hovered, setHovered] = useState<number | null>(null);
+  const [resolvedArt, setResolvedArt] = useState<Record<string, string>>({});
   const prefetchTimer = useRef<number | undefined>(undefined);
 
   // The player hydrates missing cover art for the track it is playing. Mirror
@@ -67,6 +69,34 @@ export function TrackList({
   }, [queue, current]);
 
   useEffect(() => () => window.clearTimeout(prefetchTimer.current), []);
+
+  const listKey = useMemo(() => tracks.map((track) => `${track.id}:${track.title}`).join('|'), [tracks]);
+
+  // Last-resort cover lookup for legacy rows whose id is not a YouTube video
+  // id (old Firestore likes and imported records). Valid ids never hit the
+  // network — trackThumbnail() builds their CDN URL directly.
+  useEffect(() => {
+    let cancelled = false;
+    const missing = tracks.filter((track) => !cachedTrackThumbnail(track));
+    if (!missing.length) return;
+    void (async () => {
+      for (const track of missing.slice(0, 24)) {
+        const art = await resolveTrackThumbnail(track);
+        if (cancelled) return;
+        if (art) {
+          setResolvedArt((previous) =>
+            previous[track.id] === art ? previous : { ...previous, [track.id]: art },
+          );
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // The list signature changes only when rows are added/removed; the array
+    // itself is recreated by callers on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listKey]);
 
   const firstTrackId = tracks[0]?.id;
   useEffect(() => {
@@ -91,7 +121,7 @@ export function TrackList({
       {tracks.map((track, index) => {
         const isCurrent = current?.id === track.id;
         const isPlaying = isCurrent && playing;
-        const art = hydratedArt.get(track.id) || track.thumbnail;
+        const art = hydratedArt.get(track.id) || resolvedArt[track.id] || cachedTrackThumbnail(track);
         const isLiked = likedIds.has(track.id);
         const download = downloadStateForTrack(downloads, track.id);
         const downloaded = download.state === 'done';

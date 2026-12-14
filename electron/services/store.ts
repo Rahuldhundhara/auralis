@@ -264,6 +264,22 @@ export const settingsStore = new JsonFile<Settings>(path.join(userDataDir(), 'se
   // The original default accent was a blue tint. Migrate profiles that never
   // changed the accent to the Auralis green identity.
   if (!merged.accent || String(merged.accent).toLowerCase() === '#8ab4f8') merged.accent = '#28b463';
+  // Translation used to require a DeepL/OpenAI key. Profiles that selected
+  // DeepL without entering one could never translate; switch them to the
+  // built-in provider instead of leaving a dead button.
+  if (!merged.translation) {
+    merged.translation = { ...DEFAULT_SETTINGS.translation };
+  } else {
+    const translation = merged.translation;
+    if (!translation.provider) translation.provider = 'google';
+    if (
+      translation.provider === 'deepl' &&
+      !String(translation.deeplApiKey || '').trim() &&
+      !String(translation.openaiApiKey || '').trim()
+    ) {
+      translation.provider = 'google';
+    }
+  }
   return normalizePlatformSettings(merged);
 });
 
