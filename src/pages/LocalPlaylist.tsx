@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Download, ListPlus, MoreHorizontal, Pencil, Play, Plus, Search, Shuffle, Trash2 } from 'lucide-react';
+import { Download, ListMusic, MoreHorizontal, Pencil, Play, Search, Shuffle, Trash2 } from 'lucide-react';
 import type { Track } from '@shared/types';
 import { useAppStore, useVisiblePlaylists } from '../stores/app';
 import { useNavStore } from '../stores/nav';
@@ -133,7 +133,6 @@ export function LocalPlaylistPage({ id }: { id: string }) {
       { label: 'Shuffle', icon: Shuffle, onClick: () => play(true) },
       { separator: true },
       { label: 'Edit details', icon: Pencil, onClick: () => openDialog({ type: 'rename-playlist', playlist }) },
-      { label: 'Find more songs', icon: Plus, onClick: () => navigate({ page: 'search' }) },
       { label: 'Download all', icon: Download, onClick: downloadAll },
       { separator: true },
       { label: 'Delete playlist', icon: Trash2, danger: true, onClick: deleteThisPlaylist },
@@ -222,45 +221,14 @@ export function LocalPlaylistPage({ id }: { id: string }) {
               onRemove={removeTrack}
             />
           </div>
-          <div className="playlist-footer">
-            <div className="playlist-footer-lead">
-              <span className="playlist-footer-mark" aria-hidden="true">
-                <ListPlus size={19} />
-              </span>
-              <div className="playlist-footer-copy">
-                <strong>Keep the vibe going</strong>
-                <span>Find more songs in Search, then add them from any track’s menu.</span>
-              </div>
-            </div>
-            <div className="playlist-footer-actions">
-              <Button
-                variant="secondary"
-                icon={<Search size={16} />}
-                onClick={() => navigate({ page: 'search' })}
-              >
-                Add more songs
-              </Button>
-              <Button
-                variant="ghost"
-                className="playlist-delete-btn"
-                icon={<Trash2 size={15} />}
-                onClick={deleteThisPlaylist}
-              >
-                Delete playlist
-              </Button>
-            </div>
-          </div>
         </section>
       ) : (
         <EmptyState
-          icon={<Plus size={26} />}
+          icon={<ListMusic size={26} />}
           title="This playlist is ready for music"
-          message="Search for songs, albums or artists and use “Add to playlist” from any track menu."
+          message="Add songs from any track menu while you browse Auralis."
           action={
             <div className="empty-actions-row">
-              <Button variant="primary" icon={<Search size={16} />} onClick={() => navigate({ page: 'search' })}>
-                Find songs
-              </Button>
               <Button variant="outline" icon={<Play size={16} />} onClick={() => navigate({ page: 'explore' })}>
                 Explore music
               </Button>
