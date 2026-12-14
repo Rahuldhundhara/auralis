@@ -66,6 +66,9 @@ const SEARCH_CATEGORIES: Array<{
   { label: 'Romance', hint: 'Feel everything', query: 'romantic songs', icon: Heart, tone: 'lime' },
 ];
 
+const SEARCH_PROMPTS = ['Arijit Singh', 'Lo-fi beats', 'Punjabi hits', 'Late night'];
+const SEARCH_HISTORY_PREVIEW = 6;
+
 function TopResult({ card }: { card: Card }) {
   const round = card.type === 'artist';
   const playable = Boolean(card.track) || ['song', 'album', 'playlist', 'episode'].includes(card.type);
@@ -143,89 +146,155 @@ function SearchLanding() {
   const clearSearchHistory = useAppStore((state) => state.clearSearchHistory);
   const removeSearchHistory = useAppStore((state) => state.removeSearchHistory);
   const navigate = useNavStore((state) => state.navigate);
+  const [showAllHistory, setShowAllHistory] = useState(false);
+  const visibleHistory = showAllHistory ? history : history.slice(0, SEARCH_HISTORY_PREVIEW);
 
   return (
     <div className="search-landing search-landing-v2">
-      <div className="search-landing-hero">
-        <span className="eyebrow">
-          <Sparkles size={14} /> Search Auralis
-        </span>
-        <h1>What do you want to hear?</h1>
-        <p>Songs, albums, artists, playlists and podcasts from YouTube Music.</p>
-        <SearchField large />
-      </div>
-
-      <section className="search-browse-section">
-        <div className="search-browse-heading">
-          <div>
-            <span className="eyebrow">Browse all</span>
-            <h2>Quick starts</h2>
-          </div>
-          <span className="search-browse-meta">Pick a mood. Keep the vibe.</span>
-        </div>
-        <div className="search-category-grid">
-          {SEARCH_CATEGORIES.map((item) => {
-            const Icon = item.icon;
-            return (
+      <section className="search-landing-hero">
+        <div className="search-hero-copy">
+          <span className="eyebrow">
+            <Sparkles size={14} /> Search Auralis
+          </span>
+          <h1>Find your next favourite.</h1>
+          <p>Songs, albums, artists, playlists and podcasts — start with a name or a mood.</p>
+          <SearchField large />
+          <div className="search-hero-prompts">
+            <span className="search-hero-prompts-label">Try</span>
+            {SEARCH_PROMPTS.map((prompt) => (
               <button
                 type="button"
-                key={item.label}
-                className={`search-category-tile tone-${item.tone}`}
-                onClick={() => navigate({ page: 'search', q: item.query })}
+                key={prompt}
+                className="search-hero-prompt"
+                onClick={() => navigate({ page: 'search', q: prompt })}
               >
-                <span className="search-category-icon"><Icon size={19} /></span>
-                <span className="search-category-copy">
-                  <strong>{item.label}</strong>
-                  <span>{item.hint}</span>
-                </span>
-                <ArrowRight size={15} className="search-category-arrow" />
+                {prompt}
               </button>
-            );
-          })}
+            ))}
+          </div>
+        </div>
+        <div className="search-hero-visual" aria-hidden="true">
+          <span className="search-orbit search-orbit-outer" />
+          <span className="search-orbit search-orbit-inner" />
+          <span className="search-signal">
+            <span /><span /><span /><span /><span />
+          </span>
+          <span className="search-float search-float-a"><Music2 size={16} /></span>
+          <span className="search-float search-float-b"><Disc3 size={16} /></span>
+          <span className="search-float search-float-c"><Headphones size={16} /></span>
         </div>
       </section>
 
-      {history.length ? (
-        <section className="search-history-section">
-          <div className="section-heading">
-            <h2>Recent searches</h2>
-            <button type="button" className="text-button" onClick={() => void clearSearchHistory()}>
-              <X size={14} /> Clear
+      <div className="search-landing-body">
+        <section className="search-browse-section">
+          <div className="search-browse-heading">
+            <div>
+              <span className="eyebrow">Browse all</span>
+              <h2>Quick starts</h2>
+            </div>
+            <span className="search-browse-meta">9 ways in</span>
+          </div>
+          <div className="search-category-grid">
+            {SEARCH_CATEGORIES.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  type="button"
+                  key={item.label}
+                  className={`search-category-tile tone-${item.tone}`}
+                  onClick={() => navigate({ page: 'search', q: item.query })}
+                >
+                  <span className="search-category-icon"><Icon size={18} /></span>
+                  <span className="search-category-copy">
+                    <strong>{item.label}</strong>
+                    <span>{item.hint}</span>
+                  </span>
+                  <ArrowRight size={15} className="search-category-arrow" />
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              className="search-category-tile search-category-surprise"
+              onClick={() => {
+                const pick = SEARCH_CATEGORIES[Math.floor(Math.random() * SEARCH_CATEGORIES.length)];
+                navigate({ page: 'search', q: pick.query });
+              }}
+            >
+              <span className="search-category-icon"><Sparkles size={18} /></span>
+              <span className="search-category-copy">
+                <strong>Surprise me</strong>
+                <span>A random rabbit hole</span>
+              </span>
+              <ArrowRight size={15} className="search-category-arrow" />
             </button>
           </div>
-          <div className="search-history-chips">
-            {history.map((query) => (
-              <span className="search-history-chip" key={query}>
-                <button
-                  type="button"
-                  className="search-history-query"
-                  onClick={() => navigate({ page: 'search', q: query })}
-                >
-                  <Clock3 size={15} />
-                  {query}
-                </button>
-                <button
-                  type="button"
-                  className="search-history-remove"
-                  aria-label={`Remove ${query} from recent searches`}
-                  onClick={() => void removeSearchHistory(query)}
-                >
-                  <X size={13} />
-                </button>
-              </span>
-            ))}
-          </div>
         </section>
-      ) : (
-        <div className="search-suggestions-grid">
-          <EmptyState
-            icon={<Search size={25} />}
-            title="Start with a song, artist or feeling"
-            message="Try “lo-fi bollywood”, “Arijit Singh” or “albums for a rainy evening”."
-            compact
-          />
-        </div>
-      )}
+
+        <aside className="search-history-section">
+          <div className="search-history-heading">
+            <div>
+              <span className="eyebrow">History</span>
+              <h2>Recent searches</h2>
+            </div>
+            {history.length ? (
+              <button
+                type="button"
+                className="search-history-clear"
+                onClick={() => {
+                  setShowAllHistory(false);
+                  void clearSearchHistory();
+                }}
+              >
+                <X size={13} /> Clear
+              </button>
+            ) : null}
+          </div>
+
+          {history.length ? (
+            <>
+              <div className="search-history-list">
+                {visibleHistory.map((query, index) => (
+                  <div className="search-history-row" key={query}>
+                    <button
+                      type="button"
+                      className="search-history-query"
+                      onClick={() => navigate({ page: 'search', q: query })}
+                    >
+                      <span className="search-history-number">{String(index + 1).padStart(2, '0')}</span>
+                      <span className="search-history-text">{query}</span>
+                      <ArrowRight size={14} className="search-history-arrow" />
+                    </button>
+                    <button
+                      type="button"
+                      className="search-history-remove"
+                      aria-label={`Remove ${query} from recent searches`}
+                      onClick={() => void removeSearchHistory(query)}
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+              {history.length > SEARCH_HISTORY_PREVIEW ? (
+                <button
+                  type="button"
+                  className="search-history-more"
+                  onClick={() => setShowAllHistory((current) => !current)}
+                >
+                  {showAllHistory ? 'Show less' : `View all ${history.length} searches`}
+                </button>
+              ) : null}
+            </>
+          ) : (
+            <div className="search-history-empty">
+              <span className="search-history-empty-icon"><Clock3 size={19} /></span>
+              <strong>Nothing here yet</strong>
+              <span>Your latest searches will appear here.</span>
+            </div>
+          )}
+        </aside>
+      </div>
     </div>
   );
 }
