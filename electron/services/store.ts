@@ -110,7 +110,9 @@ export const DEFAULT_SETTINGS: Settings = {
     showButtons: true,
   },
   proxy: '',
-  trayEnabled: true,
+  // No tray/top-bar icon by default: the app opens straight from its
+  // launcher/dock icon and the window close button quits the app.
+  trayEnabled: false,
   closeToTray: false,
   hardwareAcceleration: true,
   scrobbleThreshold: 0.5,

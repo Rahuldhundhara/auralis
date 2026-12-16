@@ -168,23 +168,28 @@ function createTray() {
     console.warn('[auralis] could not create tray icon', error);
     return;
   }
-  tray.setToolTip('Auralis');
-  tray.setContextMenu(
-    Menu.buildFromTemplate([
-      { label: 'Open Auralis', click: () => showWindow() },
-      { type: 'separator' },
-      { label: 'Home', click: () => { showWindow(); broadcast('navigate', '/home'); } },
-      { label: 'Library', click: () => { showWindow(); broadcast('navigate', '/library'); } },
-      { label: 'Search', click: () => { showWindow(); broadcast('navigate', '/search'); } },
-      { type: 'separator' },
-      { label: 'Play / Pause', click: () => broadcast('media-key', 'play-pause') },
-      { label: 'Next track', click: () => broadcast('media-key', 'next') },
-      { label: 'Previous track', click: () => broadcast('media-key', 'previous') },
-      { label: 'Like current track', click: () => broadcast('media-key', 'like') },
-      { type: 'separator' },
-      { label: 'Quit', click: () => { quitting = true; app.quit(); } },
-    ]),
-  );
+  tray.setToolTip('Auralis — click to open');
+  const trayMenu = Menu.buildFromTemplate([
+    { label: 'Open Auralis', click: () => showWindow() },
+    { type: 'separator' },
+    { label: 'Home', click: () => { showWindow(); broadcast('navigate', '/home'); } },
+    { label: 'Library', click: () => { showWindow(); broadcast('navigate', '/library'); } },
+    { label: 'Search', click: () => { showWindow(); broadcast('navigate', '/search'); } },
+    { type: 'separator' },
+    { label: 'Play / Pause', click: () => broadcast('media-key', 'play-pause') },
+    { label: 'Next track', click: () => broadcast('media-key', 'next') },
+    { label: 'Previous track', click: () => broadcast('media-key', 'previous') },
+    { label: 'Like current track', click: () => broadcast('media-key', 'like') },
+    { type: 'separator' },
+    { label: 'Quit', click: () => { quitting = true; app.quit(); } },
+  ]);
+  // NOTE: do not use tray.setContextMenu() here. On Linux/GNOME the
+  // AppIndicator shows that menu on a plain left-click and Electron never
+  // delivers the 'click' event, so the window required a second click on
+  // "Open Auralis". Instead: left-click opens the window directly and the
+  // menu lives on right-click.
+  tray.on('click', () => showWindow());
+  tray.on('right-click', () => tray?.popUpContextMenu(trayMenu));
   tray.on('double-click', () => showWindow());
 }
 
@@ -214,13 +219,15 @@ function registerShortcuts() {
 }
 
 function showWindow() {
-  if (!mainWindow) {
+  if (!mainWindow || mainWindow.isDestroyed()) {
     createWindow();
     return;
   }
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
+  mainWindow.moveTop();
+  mainWindow.webContents.focus();
 }
 
 const MIME_TYPES: Record<string, string> = {
@@ -242,7 +249,12 @@ const MIME_TYPES: Record<string, string> = {
  * Firebase Auth needs an http(s) origin. Electron's file:// origin makes Google
  * sign-in fail with auth/internal-error, so the packaged renderer is served
  * from a private localhost server instead of loaded directly from disk.
+ *
+ * The port MUST stay stable across launches: web storage (localStorage /
+ * IndexedDB) is scoped to the origin, so a random port on every start made
+ * Firebase forget the signed-in session and ask for login again each time.
  */
+const RENDERER_PORT_CANDIDATES = [47821, 47822, 47823, 47824, 47825];
 async function startRendererServer(): Promise<string> {
   if (rendererServer && rendererUrl) return rendererUrl;
   const root = path.join(__dirname, '..', 'dist');
@@ -273,17 +285,31 @@ async function startRendererServer(): Promise<string> {
     });
   });
 
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      server.off('error', reject);
-      resolve();
+  const tryListen = (port: number) =>
+    new Promise<boolean>((resolve) => {
+      const onError = () => resolve(false);
+      server.once('error', onError);
+      server.listen(port, '127.0.0.1', () => {
+        server.off('error', onError);
+        resolve(true);
+      });
     });
-  });
-  const address = server.address();
-  const port = typeof address === 'object' && address ? address.port : 0;
+
+  let port = 0;
+  for (const candidate of RENDERER_PORT_CANDIDATES) {
+    if (await tryListen(candidate)) {
+      port = candidate;
+      break;
+    }
+  }
+  if (!port && (await tryListen(0))) {
+    const address = server.address();
+    port = typeof address === 'object' && address ? address.port : 0;
+  }
+  if (!port) throw new Error('Could not start the local renderer server.');
   rendererServer = server;
   rendererUrl = `http://localhost:${port}`;
+  console.info(`[auralis] renderer origin: ${rendererUrl}`);
   return rendererUrl;
 }
 
