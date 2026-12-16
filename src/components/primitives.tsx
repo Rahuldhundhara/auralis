@@ -5,6 +5,7 @@ import {
   type ReactNode,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -103,8 +104,18 @@ export function Artwork({
   // Keyed on the resolved src: a previous broken image can never stick to a
   // new track, and the skeleton reappears while the next one decodes.
   const [status, setStatus] = useState<'loading' | 'loaded' | 'error'>(() => (resolved ? 'loading' : 'error'));
-  useEffect(() => {
-    setStatus(resolved ? 'loading' : 'error');
+  const imageRef = useRef<HTMLImageElement>(null);
+  // Layout effect (not a passive effect): an image already present in the
+  // memory cache can fire `load` before a deferred effect runs, and resetting
+  // to `loading` afterwards left the skeleton covering a completed image.
+  useLayoutEffect(() => {
+    if (!resolved) {
+      setStatus('error');
+      return;
+    }
+    const image = imageRef.current;
+    if (image?.complete) setStatus(image.naturalWidth > 0 ? 'loaded' : 'error');
+    else setStatus('loading');
   }, [resolved]);
   return (
     <div
@@ -114,6 +125,7 @@ export function Artwork({
     >
       {resolved && status !== 'error' ? (
         <img
+          ref={imageRef}
           key={resolved}
           src={resolved}
           alt={alt}
