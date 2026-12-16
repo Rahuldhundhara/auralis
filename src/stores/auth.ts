@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import {
   browserLocalPersistence,
+  browserSessionPersistence,
   createUserWithEmailAndPassword,
   getRedirectResult,
   GoogleAuthProvider,
@@ -37,9 +38,9 @@ interface AuthState {
   profile: UserProfile | null;
   error?: string;
   subscribe: () => () => void;
-  signIn: (email: string, password: string) => Promise<void>;
-  signUp: (name: string, email: string, password: string) => Promise<void>;
-  signInWithGoogle: () => Promise<void>;
+  signIn: (email: string, password: string, remember?: boolean) => Promise<void>;
+  signUp: (name: string, email: string, password: string, remember?: boolean) => Promise<void>;
+  signInWithGoogle: (remember?: boolean) => Promise<void>;
   sendPasswordReset: (email: string) => Promise<void>;
   logout: () => Promise<void>;
 }
@@ -126,9 +127,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     };
   },
 
-  signIn: async (email, password) => {
+  signIn: async (email, password, remember = true) => {
     if (!auth) throw new Error('Firebase is not configured.');
     try {
+      await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence)
+        .catch(() => undefined);
       const { user } = await signInWithEmailAndPassword(auth, email.trim(), password);
       const profile = await saveProfile(user);
       set({ user, profile, error: undefined });
@@ -138,9 +141,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  signUp: async (name, email, password) => {
+  signUp: async (name, email, password, remember = true) => {
     if (!auth) throw new Error('Firebase is not configured.');
     try {
+      await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence)
+        .catch(() => undefined);
       const { user } = await createUserWithEmailAndPassword(auth, email.trim(), password);
       if (name.trim() && name.trim() !== user.displayName) {
         await updateProfile(user, { displayName: name.trim() });
@@ -153,9 +158,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
   },
 
-  signInWithGoogle: async () => {
+  signInWithGoogle: async (remember = true) => {
     if (!auth) throw new Error('Firebase is not configured.');
     try {
+      await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence)
+        .catch(() => undefined);
       const provider = new GoogleAuthProvider();
       provider.setCustomParameters({ prompt: 'select_account' });
       // Redirect works reliably inside Electron's localhost renderer; popup
