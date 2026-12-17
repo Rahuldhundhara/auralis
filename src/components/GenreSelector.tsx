@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react';
 import { Check } from 'lucide-react';
 import { GENRES, genreVisual } from '../lib/genres';
+import { GenreArt } from './GenreArt';
 
 export function GenreGrid({
   selected,
@@ -18,7 +19,6 @@ export function GenreGrid({
       {genres.map((genre) => {
         const active = selected.includes(genre);
         const visual = genreVisual(genre);
-        const Icon = visual.icon;
         return (
           <button
             key={genre}
@@ -37,7 +37,7 @@ export function GenreGrid({
             <span className="genre-card-glow" aria-hidden="true" />
             <span className="genre-card-pattern" aria-hidden="true" />
             <span className="genre-card-art" aria-hidden="true">
-              <Icon size={compact ? 22 : 30} strokeWidth={1.55} />
+              <GenreArt genre={genre} />
             </span>
             <span className="genre-card-copy">
               <span className="genre-card-name">{genre}</span>

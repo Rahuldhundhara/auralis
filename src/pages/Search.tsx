@@ -16,13 +16,19 @@ import {
   UserRound,
   X,
 } from 'lucide-react';
-import type { Card, SearchResults } from '@shared/types';
+import type { Card, PersonalizationPreferences, SearchResults } from '@shared/types';
 import { useAppStore } from '../stores/app';
 import { useNavStore } from '../stores/nav';
 import { toast } from '../stores/ui';
 import { useAsync } from '../lib/useAsync';
 import { openCard, playCard, prefetchTrack } from '../lib/actions';
 import { formatDuration } from '../lib/format';
+import { genreVisual } from '../lib/genres';
+import {
+  languageQueryName,
+  sortCardsByPreference,
+  sortTracksByPreference,
+} from '../lib/personalized';
 import { Artwork, Button, EmptyState, ErrorPanel, PageSkeleton } from '../components/primitives';
 import { Shelf } from '../components/MediaCard';
 import { TrackList } from '../components/TrackList';
@@ -68,6 +74,75 @@ const SEARCH_CATEGORIES: Array<{
 
 const SEARCH_PROMPTS = ['Arijit Singh', 'Lo-fi beats', 'Punjabi hits', 'Late night'];
 const SEARCH_HISTORY_PREVIEW = 6;
+
+type SearchCategory = (typeof SEARCH_CATEGORIES)[number];
+
+function capitalize(value: string): string {
+  return value.replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function personalizedCategories(prefs: PersonalizationPreferences): SearchCategory[] {
+  if (!prefs.onboardingCompleted) return SEARCH_CATEGORIES;
+  const tones = ['emerald', 'mint', 'forest', 'lime'];
+  const items: SearchCategory[] = [];
+  const seen = new Set<string>();
+  const push = (item: SearchCategory) => {
+    const key = item.label.trim().toLowerCase();
+    if (!key || seen.has(key) || items.length >= 8) return;
+    seen.add(key);
+    items.push(item);
+  };
+
+  prefs.favoriteArtists.slice(0, 3).forEach((artist, index) => {
+    push({
+      label: artist.name,
+      hint: 'From your artists',
+      query: artist.name,
+      icon: UserRound,
+      tone: tones[index % tones.length],
+    });
+  });
+  prefs.preferredGenres.slice(0, 3).forEach((genre, index) => {
+    push({
+      label: genre,
+      hint: 'In your genres',
+      query: `${genre} songs`,
+      icon: genreVisual(genre).icon as SearchIcon,
+      tone: tones[(index + 1) % tones.length],
+    });
+  });
+  prefs.preferredLanguages.slice(0, 2).forEach((code, index) => {
+    const language = capitalize(languageQueryName(code));
+    push({
+      label: language,
+      hint: 'In your language',
+      query: `${language.toLowerCase()} songs`,
+      icon: Headphones,
+      tone: tones[(index + 2) % tones.length],
+    });
+  });
+  SEARCH_CATEGORIES.forEach(push);
+  return items;
+}
+
+function searchPrompts(prefs: PersonalizationPreferences): string[] {
+  if (!prefs.onboardingCompleted) return SEARCH_PROMPTS;
+  const prompts: string[] = [];
+  const seen = new Set<string>();
+  const push = (value: string) => {
+    const key = value.trim().toLowerCase();
+    if (!key || seen.has(key) || prompts.length >= 4) return;
+    seen.add(key);
+    prompts.push(value.trim());
+  };
+  prefs.favoriteArtists.slice(0, 2).forEach((artist) => push(artist.name));
+  prefs.preferredGenres.slice(0, 1).forEach((genre) => push(`${genre} hits`));
+  prefs.preferredLanguages
+    .slice(0, 1)
+    .forEach((code) => push(`${capitalize(languageQueryName(code))} songs`));
+  SEARCH_PROMPTS.forEach(push);
+  return prompts;
+}
 
 function TopResult({ card }: { card: Card }) {
   const round = card.type === 'artist';
@@ -145,9 +220,13 @@ function SearchLanding() {
   const history = useAppStore((state) => state.library.searchHistory);
   const clearSearchHistory = useAppStore((state) => state.clearSearchHistory);
   const removeSearchHistory = useAppStore((state) => state.removeSearchHistory);
+  const personalization = useAppStore((state) => state.settings.personalization);
   const navigate = useNavStore((state) => state.navigate);
   const [showAllHistory, setShowAllHistory] = useState(false);
   const visibleHistory = showAllHistory ? history : history.slice(0, SEARCH_HISTORY_PREVIEW);
+  const categories = useMemo(() => personalizedCategories(personalization), [personalization]);
+  const prompts = useMemo(() => searchPrompts(personalization), [personalization]);
+  const isPersonalized = personalization.onboardingCompleted;
 
   return (
     <div className="search-landing search-landing-v2">
@@ -161,7 +240,7 @@ function SearchLanding() {
           <SearchField large />
           <div className="search-hero-prompts">
             <span className="search-hero-prompts-label">Try</span>
-            {SEARCH_PROMPTS.map((prompt) => (
+            {prompts.map((prompt) => (
               <button
                 type="button"
                 key={prompt}
@@ -189,13 +268,13 @@ function SearchLanding() {
         <section className="search-browse-section">
           <div className="search-browse-heading">
             <div>
-              <span className="eyebrow">Browse all</span>
+              <span className="eyebrow">{isPersonalized ? 'For your taste' : 'Browse all'}</span>
               <h2>Quick starts</h2>
             </div>
             <span className="search-browse-meta">9 ways in</span>
           </div>
           <div className="search-category-grid">
-            {SEARCH_CATEGORIES.map((item) => {
+            {categories.map((item) => {
               const Icon = item.icon;
               return (
                 <button
@@ -217,7 +296,7 @@ function SearchLanding() {
               type="button"
               className="search-category-tile search-category-surprise"
               onClick={() => {
-                const pick = SEARCH_CATEGORIES[Math.floor(Math.random() * SEARCH_CATEGORIES.length)];
+                const pick = categories[Math.floor(Math.random() * categories.length)];
                 navigate({ page: 'search', q: pick.query });
               }}
             >
@@ -306,6 +385,7 @@ export function SearchPage({ q, filter: initialFilter }: { q?: string; filter?: 
   const [continuation, setContinuation] = useState<string | undefined>();
   const [loadingMore, setLoadingMore] = useState(false);
   const addHistory = useAppStore((state) => state.addSearchHistory);
+  const personalization = useAppStore((state) => state.settings.personalization);
   const key = FILTER_KEYS[filter];
   // SearchPage is kept alive across top-bar searches now. A new query must
   // still start from the requested filter instead of inheriting the previous
@@ -327,18 +407,27 @@ export function SearchPage({ q, filter: initialFilter }: { q?: string; filter?: 
 
   const results = useMemo(() => {
     if (!data) return undefined;
-    if (!extra) return data;
+    const merged = !extra
+      ? data
+      : {
+          ...data,
+          songs: [...data.songs, ...extra.songs],
+          videos: [...data.videos, ...extra.videos],
+          albums: dedupeCards([...data.albums, ...extra.albums]),
+          artists: dedupeCards([...data.artists, ...extra.artists]),
+          playlists: dedupeCards([...data.playlists, ...extra.playlists]),
+          podcasts: dedupeCards([...data.podcasts, ...extra.podcasts]),
+          episodes: [...data.episodes, ...extra.episodes],
+        };
+    if (!personalization.onboardingCompleted) return merged;
     return {
-      ...data,
-      songs: [...data.songs, ...extra.songs],
-      videos: [...data.videos, ...extra.videos],
-      albums: dedupeCards([...data.albums, ...extra.albums]),
-      artists: dedupeCards([...data.artists, ...extra.artists]),
-      playlists: dedupeCards([...data.playlists, ...extra.playlists]),
-      podcasts: dedupeCards([...data.podcasts, ...extra.podcasts]),
-      episodes: [...data.episodes, ...extra.episodes],
+      ...merged,
+      songs: sortTracksByPreference(merged.songs, personalization),
+      albums: sortCardsByPreference(merged.albums, personalization),
+      artists: sortCardsByPreference(merged.artists, personalization),
+      playlists: sortCardsByPreference(merged.playlists, personalization),
     };
-  }, [data, extra]);
+  }, [data, extra, personalization]);
 
   // A video-backed song is still a valid playable top result — keep it so the
   // spotlight is present for every populated search, not just album results.

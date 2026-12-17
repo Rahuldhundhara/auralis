@@ -1,4 +1,4 @@
-import type { Track } from '@shared/types';
+import type { PersonalizationPreferences, Track } from '@shared/types';
 
 export interface TasteProfile {
   artists: Record<string, number>;
@@ -119,10 +119,38 @@ export function dominantLanguage(profile: TasteProfile | null | undefined): stri
  * Rank radio candidates for this listener: same artist as the seed and the
  * listener's dominant language first, then artists they actually play/like.
  */
+type PreferenceHint = Partial<
+  Pick<PersonalizationPreferences, 'preferredGenres' | 'preferredLanguages' | 'favoriteArtists'>
+>;
+
+const PREFERRED_LANGUAGE_WORDS: Record<string, string[]> = {
+  en: ['english'],
+  hi: ['hindi', 'bollywood'],
+  pa: ['punjabi', 'bhangra'],
+  ta: ['tamil'],
+  te: ['telugu'],
+  es: ['spanish', 'latin'],
+  fr: ['french', 'francais'],
+  de: ['german', 'deutsch'],
+  ja: ['japanese'],
+  ko: ['korean', 'k-pop'],
+  pt: ['portuguese', 'brazilian'],
+  ar: ['arabic'],
+  zh: ['chinese', 'mandarin'],
+  ru: ['russian'],
+  id: ['indonesian'],
+  tr: ['turkish'],
+};
+
+function normalizeText(text: string): string {
+  return (text || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '');
+}
+
 export function scoreCandidate(
   track: Track,
   profile: TasteProfile | null | undefined,
   seed?: Track,
+  preferences?: PreferenceHint | null,
 ): number {
   let score = 0;
   const names = artistNames(track);
@@ -131,6 +159,9 @@ export function scoreCandidate(
     for (const name of names) {
       if (seedNames.has(name)) score += 5;
     }
+    const seedLanguage = trackLanguage(seed);
+    const candidateLanguage = trackLanguage(track);
+    if (seedLanguage && candidateLanguage === seedLanguage) score += 2;
   }
   if (profile) {
     for (const name of names) {
@@ -143,6 +174,30 @@ export function scoreCandidate(
       else if (language) score -= 4;
     }
   }
+  if (preferences) {
+    const haystack = normalizeText(
+      [track.title || '', ...names, track.album?.name || ''].join(' '),
+    );
+    for (const artist of preferences.favoriteArtists || []) {
+      const name = normalizeText(artist.name || '');
+      if (name && haystack.includes(name)) score += 4;
+    }
+    for (const genre of preferences.preferredGenres || []) {
+      const value = normalizeText(genre);
+      if (value && haystack.includes(value)) score += 2;
+    }
+    const detected = trackLanguage(track);
+    for (const language of preferences.preferredLanguages || []) {
+      const words = PREFERRED_LANGUAGE_WORDS[language] || [normalizeText(language)];
+      if (
+        (detected && words.includes(detected)) ||
+        words.some((word) => word && haystack.includes(word))
+      ) {
+        score += 3;
+        break;
+      }
+    }
+  }
   return score;
 }
 
@@ -151,11 +206,12 @@ export function rankCandidates(
   profile: TasteProfile | null | undefined,
   seed?: Track,
   excludeIds?: Set<string>,
+  preferences?: PreferenceHint | null,
 ): Track[] {
   const dominant = dominantLanguage(profile);
   const scored = tracks
     .filter((track) => !excludeIds?.has(track.id))
-    .map((track) => ({ track, score: scoreCandidate(track, profile, seed) }));
+    .map((track) => ({ track, score: scoreCandidate(track, profile, seed, preferences) }));
   scored.sort((a, b) => b.score - a.score);
   let ordered = scored.map((item) => item.track);
   // When the listener clearly lives in one language, keep continuation in

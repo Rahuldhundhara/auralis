@@ -96,10 +96,12 @@ const EMPTY_SETTINGS: Settings = {
   sidebarCollapsed: false,
   personalization: {
     onboardingCompleted: false,
+    preferredLanguages: [],
     preferredGenres: [],
     favoriteArtists: [],
     uiLanguage: 'en',
   },
+  personalizationOwnerUid: '',
 };
 
 const EMPTY_LIBRARY: LibraryData = {

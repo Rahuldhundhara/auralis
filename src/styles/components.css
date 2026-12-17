@@ -3486,7 +3486,7 @@
 .genre-card {
   position: relative;
   display: flex;
-  min-height: 112px;
+  min-height: 126px;
   flex-direction: column;
   align-items: flex-start;
   justify-content: space-between;
@@ -3552,22 +3552,25 @@
 .genre-card-art {
   position: relative;
   z-index: 1;
-  display: grid;
-  width: 38px;
-  height: 38px;
-  place-items: center;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.13);
-  color: var(--genre-accent);
-  backdrop-filter: none;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
-  transition: transform 180ms var(--ease), background 180ms var(--ease);
+  display: flex;
+  width: 100%;
+  height: 56px;
+  align-items: center;
+  justify-content: flex-start;
+  color: color-mix(in srgb, var(--genre-accent) 78%, #ffffff 22%);
+  transition: transform 180ms var(--ease);
+}
+
+.genre-card-art svg {
+  display: block;
+  width: 58px;
+  height: 58px;
+  overflow: visible;
+  filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.28));
 }
 
 .genre-card:hover .genre-card-art {
-  transform: translateY(-1px) rotate(-3deg);
-  background: rgba(255, 255, 255, 0.2);
+  transform: translateY(-2px) rotate(-2deg) scale(1.04);
 }
 
 .genre-card-copy {
@@ -3576,7 +3579,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin-top: 12px;
+  margin-top: 8px;
 }
 
 .genre-card-name {
@@ -3625,15 +3628,18 @@
 }
 
 .genre-grid.is-compact .genre-card {
-  min-height: 86px;
+  min-height: 98px;
   padding: 10px;
   border-radius: 14px;
 }
 
 .genre-grid.is-compact .genre-card-art {
-  width: 30px;
-  height: 30px;
-  border-radius: 10px;
+  height: 38px;
+}
+
+.genre-grid.is-compact .genre-card-art svg {
+  width: 42px;
+  height: 42px;
 }
 
 .genre-grid.is-compact .genre-card-copy {

@@ -1101,11 +1101,13 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         });
         const seedTrack =
           get().queue.find((track) => track.id === seed) || get().current;
+        const personalization = useAppStore.getState().settings.personalization;
         const extra = rankCandidates(
           rawExtra,
           cloud.taste,
           seedTrack,
           new Set(cloud.skipped),
+          personalization.onboardingCompleted ? personalization : null,
         );
         nextToken = result.continuation;
         if (!extra.length) {

@@ -18,7 +18,12 @@ import { useNavStore } from '../stores/nav';
 import { toast } from '../stores/ui';
 import { useAsync } from '../lib/useAsync';
 import { withoutVideos } from '../lib/shelves';
-import { fetchPersonalizedTracks } from '../lib/personalized';
+import {
+  fetchPersonalizedAlbums,
+  fetchPersonalizedTracks,
+  languageQueryName,
+  sortCardsByPreference,
+} from '../lib/personalized';
 import { playCard } from '../lib/actions';
 import { EXPLORE_MOODS, type ExploreMood } from '../lib/genres';
 import { extractPalette, atmospherePalette, type ArtPalette } from '../lib/artColor';
@@ -289,7 +294,13 @@ export function ExplorePage(_props: { tab?: 'explore' | 'charts' | 'new' | 'mood
     const gems = await fetchPersonalizedTracks(
       personalization.preferredGenres,
       personalization.favoriteArtists,
+      personalization.preferredLanguages,
     ).catch(() => [] as Track[]);
+    const personalizedAlbums = await fetchPersonalizedAlbums(
+      personalization.preferredGenres,
+      personalization.favoriteArtists,
+      personalization.preferredLanguages,
+    ).catch(() => [] as Card[]);
     // YouTube Music's episodes search filter is misrouted server-side (it
     // returns profiles), so episode cards are drawn from ordinary searches,
     // which are reliable and always carry real artwork.
@@ -300,27 +311,93 @@ export function ExplorePage(_props: { tab?: 'explore' | 'charts' | 'new' | 'mood
       settle(() => window.auralis.yt.search('trending albums', 'albums')),
       ...EPISODE_QUERIES.map((query) => settle(() => window.auralis.yt.search(query))),
     ]);
-    return { gems, newPage, moodsPage, albumSearch, episodeSearches: episodeSearches.filter(Boolean) };
+    return {
+      gems,
+      personalizedAlbums,
+      newPage,
+      moodsPage,
+      albumSearch,
+      episodeSearches: episodeSearches.filter(Boolean),
+    };
   }, [
     personalization.preferredGenres.join('|'),
+    personalization.preferredLanguages.join('|'),
     (personalization.favoriteArtists || []).map((artist) => artist.id).join('|'),
   ]);
 
   /** Curated, real data for the sections below. */
-  const newAlbums = useMemo(
-    () => uniqueCards(shelvesOf(data?.newPage).flatMap((shelf) => shelf.items).filter(isAlbumLike)).slice(0, 12),
-    [data?.newPage],
-  );
+  const moodOrder = useMemo(() => {
+    const weights = new Map<string, number>();
+    const add = (id: string, amount: number) => weights.set(id, (weights.get(id) || 0) + amount);
+    const genreHints: Record<string, string[]> = {
+      Pop: ['party'],
+      Romantic: ['romantic'],
+      Bollywood: ['romantic', 'party'],
+      'Hip-Hop': ['hiphop'],
+      Rock: ['driving', 'feelgood'],
+      Indie: ['chill', 'feelgood'],
+      Classical: ['focus', 'morning'],
+      EDM: ['edm', 'party'],
+      Jazz: ['chill'],
+      'Lo-fi': ['lofi', 'focus'],
+      Punjabi: ['punjabi', 'dhol'],
+      Country: ['driving'],
+      Metal: ['gym'],
+      Reggae: ['chill', 'feelgood'],
+      Folk: ['morning'],
+      'K-Pop': ['party'],
+      Afrobeats: ['party', 'feelgood'],
+      Latin: ['party', 'feelgood'],
+      Gospel: ['morning', 'focus'],
+      'R&B': ['chill', 'romantic'],
+      Sad: ['sad'],
+    };
+    const languageHints: Record<string, string[]> = {
+      pa: ['punjabi', 'dhol'],
+      hi: ['romantic', 'party'],
+      ko: ['party'],
+      es: ['party'],
+      en: ['feelgood'],
+      fr: ['chill'],
+      de: ['focus'],
+      ja: ['focus'],
+      pt: ['feelgood'],
+      ar: ['morning'],
+      zh: ['focus'],
+      ru: ['driving'],
+      id: ['chill'],
+      tr: ['feelgood'],
+    };
+    personalization.preferredGenres.forEach((genre) => {
+      (genreHints[genre] || []).forEach((id) => add(id, 3));
+    });
+    personalization.preferredLanguages.forEach((code) => {
+      (languageHints[code] || []).forEach((id) => add(id, 2));
+    });
+    return [...EXPLORE_MOODS]
+      .map((mood, index) => ({ mood, index, score: weights.get(mood.id) || 0 }))
+      .sort((a, b) => b.score - a.score || a.index - b.index)
+      .map((item) => item.mood);
+  }, [personalization.preferredGenres, personalization.preferredLanguages]);
+
+  const newAlbums = useMemo(() => {
+    const personalized = (data?.personalizedAlbums || []).filter(isAlbumLike);
+    const fresh = shelvesOf(data?.newPage).flatMap((shelf) => shelf.items).filter(isAlbumLike);
+    return uniqueCards([...personalized, ...fresh]).slice(0, 12);
+  }, [data?.newPage, data?.personalizedAlbums]);
   const trendingAlbums = useMemo(() => {
     const fresh = new Set(newAlbums.map((card) => card.id));
-    const fromSearch = uniqueCards(data?.albumSearch?.albums || [])
-      .filter(isAlbumLike)
-      .filter((card) => !fresh.has(card.id));
+    const fromSearch = sortCardsByPreference(
+      uniqueCards(data?.albumSearch?.albums || [])
+        .filter(isAlbumLike)
+        .filter((card) => !fresh.has(card.id)),
+      personalization,
+    );
     if (fromSearch.length) return fromSearch.slice(0, 12);
     // Fall back to album-like cards in new releases rather than leaving the
     // section empty.
     return [];
-  }, [data?.albumSearch, newAlbums]);
+  }, [data?.albumSearch, newAlbums, personalization]);
   const episodes = useMemo(() => {
     const merged = (data?.episodeSearches || []).flatMap((result) => result?.episodes || []);
     const seen = new Set<string>();
@@ -544,8 +621,11 @@ export function ExplorePage(_props: { tab?: 'explore' | 'charts' | 'new' | 'mood
     }
   };
 
-  const gemsCaption = personalization.preferredGenres?.length
-    ? `Because you listen to ${personalization.preferredGenres.slice(0, 2).join(' & ')}`
+  const gemsCaption = personalization.preferredGenres?.length || personalization.preferredLanguages?.length
+    ? `Because you like ${[
+        ...personalization.preferredGenres.slice(0, 2),
+        ...personalization.preferredLanguages.slice(0, 1).map((code) => languageQueryName(code)),
+      ].join(' & ')}`
     : 'Fresh picks beyond the charts';
 
   return (
@@ -651,7 +731,7 @@ export function ExplorePage(_props: { tab?: 'explore' | 'charts' | 'new' | 'mood
         extra={<span className="explore-count">{EXPLORE_MOODS.length} mixes</span>}
       >
         <div className="explore-mood-grid">
-          {EXPLORE_MOODS.map((mood) => (
+          {moodOrder.map((mood) => (
             <MoodTile key={mood.id} mood={mood} onOpen={openMood} />
           ))}
         </div>

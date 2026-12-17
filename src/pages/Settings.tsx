@@ -29,10 +29,12 @@ import type { LastFmState, Settings, ThemeMode } from '@shared/types';
 import { useAppStore, useEffectiveLiked, useVisiblePlaylists } from '../stores/app';
 import { useUpdateStore } from '../stores/update';
 import { useAuthStore } from '../stores/auth';
+import { useCloudStore } from '../stores/cloud';
 import { useNavStore, type SettingsTab } from '../stores/nav';
 import { confirmDialog, toast, useUiStore } from '../stores/ui';
 import { formatBytes, formatDate } from '../lib/format';
 import { platformId, platformName } from '../lib/platform';
+import { LANGUAGE_NAMES, type LanguageCode } from '../lib/i18n';
 import { Artwork, Button, IconButton, Range } from '../components/primitives';
 
 const TABS: Array<{ id: SettingsTab; label: string; icon: ReactNode }> = [
@@ -319,20 +321,42 @@ function GeneralTab() {
         ) : null}
       </SettingsCard>
 
-      <SettingsCard title="Music preferences" description="Your chosen genres, favorite artists and interface language." icon={<Music2 size={19} />}>
+      <SettingsCard title="Music preferences" description="Your chosen languages, genres, favorite artists and interface language." icon={<Music2 size={19} />}>
         <SettingRow label="Interface language" description="The language used across the Auralis interface.">
           <Select
             value={settings.personalization.uiLanguage}
-            onChange={(value) =>
-              void update({ personalization: { ...settings.personalization, uiLanguage: value } })
-            }
+            onChange={(value) => {
+              const preferredLanguages = [
+                value,
+                ...settings.personalization.preferredLanguages.filter((code) => code !== value),
+              ];
+              const personalization = {
+                ...settings.personalization,
+                uiLanguage: value as LanguageCode,
+                preferredLanguages,
+              };
+              void update({ personalization }).then(() => {
+                if (useCloudStore.getState().uid) {
+                  void useCloudStore.getState().syncPersonalization(personalization).catch(() => {});
+                }
+              });
+            }}
           >
-            {LANGUAGES.map(([value, label]) => (
+            {Object.entries(LANGUAGE_NAMES).map(([value, label]) => (
               <option value={value} key={value}>
                 {label}
               </option>
             ))}
           </Select>
+        </SettingRow>
+        <SettingRow label="Preferred languages" description="Music languages used to shape your recommendations.">
+          <span className="setting-static">
+            {settings.personalization.preferredLanguages.length
+              ? settings.personalization.preferredLanguages
+                  .map((code) => LANGUAGE_NAMES[code as LanguageCode] || code)
+                  .join(', ')
+              : '—'}
+          </span>
         </SettingRow>
         <SettingRow label="Preferred genres" description="Genres used to shape your home recommendations.">
           <span className="setting-static">
@@ -352,7 +376,7 @@ function GeneralTab() {
             size="sm"
             onClick={() => useUiStore.getState().openOnboarding()}
           >
-            Edit preferences
+            Customize Your Taste
           </Button>
         </div>
       </SettingsCard>

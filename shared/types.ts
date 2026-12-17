@@ -273,6 +273,8 @@ export interface Settings {
   scrobbleThreshold: number;
   sidebarCollapsed: boolean;
   personalization: PersonalizationPreferences;
+  /** Account whose saved preferences are cached in `personalization`. */
+  personalizationOwnerUid?: string;
 }
 
 export interface LocalPlaylist {
@@ -391,6 +393,8 @@ export interface TranslationResult {
 
 export interface PersonalizationPreferences {
   onboardingCompleted: boolean;
+  /** Music language codes chosen on the first onboarding step. */
+  preferredLanguages: string[];
   preferredGenres: string[];
   favoriteArtists: ArtistRef[];
   uiLanguage: string;

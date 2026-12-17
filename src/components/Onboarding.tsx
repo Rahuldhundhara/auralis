@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Search, Sparkles, X } from 'lucide-react';
 import type { ArtistRef, Card } from '@shared/types';
 import { useAppStore } from '../stores/app';
+import { useAuthStore } from '../stores/auth';
 import { useCloudStore } from '../stores/cloud';
 import { LANGUAGE_NAMES, type LanguageCode, t, tStep } from '../lib/i18n';
 import { Artwork } from './primitives';
@@ -46,17 +47,31 @@ interface OnboardingProps {
 export function Onboarding({ onComplete, editing = false }: OnboardingProps) {
   const update = useAppStore((state) => state.updateSettings);
   const savedPersonalization = useAppStore((state) => state.settings.personalization);
+  const savedOwner = useAppStore((state) => state.settings.personalizationOwnerUid) || '';
+  const authUid = useAuthStore((state) => state.user?.uid || '');
+
+  // Never prefill a different account's cached preferences. Fresh first-run
+  // users start with no language selected so every step is a real choice.
+  const saved = editing || !savedOwner || savedOwner === authUid ? savedPersonalization : null;
+  const savedLanguages = (saved?.preferredLanguages || []).filter((code) =>
+    Object.prototype.hasOwnProperty.call(LANGUAGE_NAMES, code),
+  );
 
   const [step, setStep] = useState<Step>(1);
-  const [selectedLanguages, setSelectedLanguages] = useState<LanguageCode[]>(() => [
-    (savedPersonalization.uiLanguage || 'en') as LanguageCode,
-  ]);
-  const [selectedGenres, setSelectedGenres] = useState<string[]>(() => [
-    ...(savedPersonalization.preferredGenres || []),
-  ]);
-  const [selectedArtists, setSelectedArtists] = useState<ArtistRef[]>(() => [
-    ...(savedPersonalization.favoriteArtists || []),
-  ]);
+  const [selectedLanguages, setSelectedLanguages] = useState<LanguageCode[]>(() => {
+    if (!saved) return [];
+    if (savedLanguages.length) return savedLanguages as LanguageCode[];
+    if (saved.onboardingCompleted && saved.uiLanguage && saved.uiLanguage in LANGUAGE_NAMES) {
+      return [saved.uiLanguage as LanguageCode];
+    }
+    return [];
+  });
+  const [selectedGenres, setSelectedGenres] = useState<string[]>(() =>
+    saved ? [...(saved.preferredGenres || [])] : [],
+  );
+  const [selectedArtists, setSelectedArtists] = useState<ArtistRef[]>(() =>
+    saved ? [...(saved.favoriteArtists || [])] : [],
+  );
   const [activeCategory, setActiveCategory] = useState<ArtistCategoryId | 'all'>('all');
   const [query, setQuery] = useState('');
   const [searchResults, setSearchResults] = useState<Card[]>([]);
@@ -69,7 +84,7 @@ export function Onboarding({ onComplete, editing = false }: OnboardingProps) {
 
   // Dynamic UI language: the onboarding UI itself follows the first selected
   // language so users can preview the interface in their language immediately.
-  const primaryLanguage = selectedLanguages[0] as LanguageCode;
+  const primaryLanguage = (selectedLanguages[0] || 'en') as LanguageCode;
   const stepLabel = () => tStep('onboarding.stepLabel', primaryLanguage, step, TOTAL_STEPS);
 
   const isLanguageSelected = (code: string) => selectedLanguages.includes(code as LanguageCode);
@@ -85,13 +100,24 @@ export function Onboarding({ onComplete, editing = false }: OnboardingProps) {
   };
 
   const isArtistSelected = (artist: ArtistRef) =>
-    Boolean(artist.id) && selectedArtists.some((entry) => entry.id === artist.id);
+    Boolean(artist.id || artist.name) &&
+    selectedArtists.some(
+      (entry) =>
+        (artist.id && entry.id === artist.id) ||
+        (artist.name && entry.name.toLowerCase() === artist.name.toLowerCase()),
+    );
   const toggleArtist = (artist: ArtistRef) => {
-    if (!artist.id) return;
+    if (!artist.id && !artist.name) return;
     setSelectedArtists((prev) => (isArtistSelected(artist)
-      ? prev.filter((entry) => entry.id !== artist.id)
+      ? prev.filter(
+          (entry) =>
+            !(
+              (artist.id && entry.id === artist.id) ||
+              (artist.name && entry.name.toLowerCase() === artist.name.toLowerCase())
+            ),
+        )
       : [...prev, {
-          id: artist.id,
+          id: artist.id || `catalog:${artist.name.toLowerCase()}`,
           name: artist.name,
           thumbnail: artist.thumbnail || getResolvedArtistArt(artist.name).thumbnail,
         }]));
@@ -200,10 +226,10 @@ export function Onboarding({ onComplete, editing = false }: OnboardingProps) {
   };
 
   const goNext = () => {
+    if (!canNext) return;
     if (step === 1) {
       setStep(2);
     } else if (step === 2) {
-      if (selectedGenres.length < MIN_GENRES) return;
       setStep(3);
     } else {
       complete();
@@ -211,7 +237,7 @@ export function Onboarding({ onComplete, editing = false }: OnboardingProps) {
   };
 
   const skipArtists = () => {
-    if (step !== 3) return;
+    if (step !== 3 || !editing) return;
     complete();
   };
 
@@ -226,13 +252,32 @@ export function Onboarding({ onComplete, editing = false }: OnboardingProps) {
       curateTimer.current = window.setTimeout(() => {
         void (async () => {
           try {
+            const favoriteArtists = await Promise.all(
+              selectedArtists.map(async (artist): Promise<ArtistRef> => {
+                const isPlaceholder = !artist.id || artist.id.startsWith('catalog:');
+                const lookup: { browseId?: string; thumbnail?: string } =
+                  isPlaceholder || !artist.thumbnail
+                    ? await resolveArtistArt(artist.name)
+                    : {};
+                const id = isPlaceholder ? lookup.browseId : artist.id;
+                return {
+                  ...(id ? { id } : {}),
+                  name: artist.name,
+                  thumbnail: artist.thumbnail || lookup.thumbnail,
+                };
+              }),
+            );
             const prefs = {
               onboardingCompleted: true,
+              preferredLanguages: [...selectedLanguages],
               preferredGenres: selectedGenres,
-              favoriteArtists: selectedArtists.filter((artist) => artist.id),
+              favoriteArtists: favoriteArtists.filter((artist) => artist.name),
               uiLanguage: primaryLanguage,
             };
-            await update({ personalization: prefs });
+            await update({
+              personalization: prefs,
+              personalizationOwnerUid: authUid || useCloudStore.getState().uid || '',
+            });
             void useCloudStore.getState().syncPersonalization(prefs).catch(() => {});
             onComplete();
           } catch (error: any) {
@@ -248,7 +293,11 @@ export function Onboarding({ onComplete, editing = false }: OnboardingProps) {
     }
   };
 
-  const canNext = step === 2 ? selectedGenres.length >= MIN_GENRES : true;
+  const canNext = step === 1
+    ? selectedLanguages.length > 0
+    : step === 2
+      ? selectedGenres.length >= MIN_GENRES
+      : editing || selectedArtists.length > 0;
 
   // Merge catalog matches with live search results (deduped by name). Catalog
   // entries carry their resolved browse id / thumbnail when available.
@@ -367,6 +416,11 @@ export function Onboarding({ onComplete, editing = false }: OnboardingProps) {
                   );
                 })}
               </div>
+              <p className={`onboarding-hint ${selectedLanguages.length > 0 ? 'is-ready' : ''}`}>
+                {selectedLanguages.length > 0
+                  ? `${selectedLanguages.length} ${t('onboarding.language.selected', primaryLanguage)}`
+                  : t('onboarding.language.minimum', primaryLanguage)}
+              </p>
             </>
           )}
           {step === 2 && (
@@ -495,6 +549,10 @@ export function Onboarding({ onComplete, editing = false }: OnboardingProps) {
                 <p className="onboarding-hint onboarding-artist-hint">
                   {selectedArtists.length} {t('onboarding.artists.selected', primaryLanguage)}
                 </p>
+              ) : !editing ? (
+                <p className="onboarding-hint onboarding-artist-hint">
+                  {t('onboarding.artists.minimum', primaryLanguage)}
+                </p>
               ) : null}
             </>
           )}
@@ -514,7 +572,7 @@ export function Onboarding({ onComplete, editing = false }: OnboardingProps) {
               <ArrowLeft size={15} />
               <span>{t('onboarding.button.back', primaryLanguage)}</span>
             </button>
-            {step === 3 ? (
+            {step === 3 && editing ? (
               <button
                 type="button"
                 className="onboarding-nav onboarding-nav-skip"

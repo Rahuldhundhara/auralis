@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
+import type { PersonalizationPreferences } from '@shared/types';
 import type { Route } from './stores/nav';
 import { useNavStore } from './stores/nav';
 import { useAppStore } from './stores/app';
@@ -202,6 +203,33 @@ function rememberRoute(
 /* App shell                                                           */
 /* ------------------------------------------------------------------ */
 
+function freshPersonalization(): PersonalizationPreferences {
+  return {
+    onboardingCompleted: false,
+    preferredLanguages: [],
+    preferredGenres: [],
+    favoriteArtists: [],
+    uiLanguage: 'en',
+  };
+}
+
+function samePersonalization(a: PersonalizationPreferences, b: PersonalizationPreferences): boolean {
+  return (
+    a.onboardingCompleted === b.onboardingCompleted &&
+    a.uiLanguage === b.uiLanguage &&
+    a.preferredLanguages.length === b.preferredLanguages.length &&
+    a.preferredLanguages.every((code, index) => code === b.preferredLanguages[index]) &&
+    a.preferredGenres.length === b.preferredGenres.length &&
+    a.preferredGenres.every((genre, index) => genre === b.preferredGenres[index]) &&
+    a.favoriteArtists.length === b.favoriteArtists.length &&
+    a.favoriteArtists.every((artist, index) => (
+      artist.id === b.favoriteArtists[index]?.id &&
+      artist.name === b.favoriteArtists[index]?.name &&
+      (artist.thumbnail || '') === (b.favoriteArtists[index]?.thumbnail || '')
+    ))
+  );
+}
+
 export default function App() {
   const ready = useAppStore((state) => state.ready);
   const startPage = useAppStore((state) => state.settings.startPage);
@@ -227,16 +255,35 @@ export default function App() {
   const pendingScroll = useRef<{ key: string; top: number }>({ key, top: 0 });
   const startApplied = useRef(false);
   const [splashDone, setSplashDone] = useState(false);
-  const localOnboardingCompleted = useAppStore((state) => state.settings.personalization.onboardingCompleted);
+  const localPersonalization = useAppStore((state) => state.settings.personalization);
+  const localPersonalizationOwner = useAppStore((state) => state.settings.personalizationOwnerUid) || '';
   const cloudPersonalization = useCloudStore((state) => state.personalization);
-  const onboardingCompleted = localOnboardingCompleted || Boolean(cloudPersonalization?.onboardingCompleted);
+  const cloudPersonalizationLoaded = useCloudStore((state) => state.personalizationLoaded);
   const onboardingOpen = useUiStore((state) => state.onboardingOpen);
   const authInitializing = useAuthStore((state) => state.initializing);
   const authUser = useAuthStore((state) => state.user);
   const authConfigured = useAuthStore((state) => state.configured);
   const subscribeAuth = useAuthStore((state) => state.subscribe);
+  const authUid = authUser?.uid || '';
+  const localOnboardingCompleted = localPersonalization.onboardingCompleted;
+  const localOwnedByUser = Boolean(authUid) && (
+    localPersonalizationOwner === authUid ||
+    (!localPersonalizationOwner && localOnboardingCompleted)
+  );
+  const localCompletedForUser = localOnboardingCompleted && localOwnedByUser;
+  const cloudCompletedForUser = Boolean(cloudPersonalization?.onboardingCompleted);
+  const onboardingCompleted = cloudCompletedForUser || localCompletedForUser;
+  // Wait for the account's preferences before deciding whether to show
+  // onboarding, so a returning user on a new device never sees a flash of
+  // the onboarding flow while Firestore is still loading.
+  const preferencesReady = Boolean(authUser) && (cloudPersonalizationLoaded || localOwnedByUser);
+  const waitingForCloudCacheSync = cloudCompletedForUser && !localCompletedForUser;
   const postSplash = ready && splashDone;
-  const showApp = postSplash && Boolean(authUser) && onboardingCompleted;
+  // If Firestore has completed preferences for this account, only show the
+  // app once this device's cache belongs to that same completed account.
+  // This prevents a one-frame flash of another account's local cache after
+  // switching users while the cloud snapshot is copied down.
+  const showApp = postSplash && Boolean(authUser) && localCompletedForUser;
 
   useEffect(() => subscribeAuth(), [subscribeAuth]);
 
@@ -244,13 +291,45 @@ export default function App() {
     useCloudStore.getState().subscribe(authUser);
   }, [authUser]);
 
-  // Returning user on a new device: adopt the account's saved taste
-  // preferences locally so onboarding is skipped and Home personalizes.
+  // Keep the on-device preference cache tied to the signed-in account.
+  // A returning user's Firestore preferences win; otherwise this account's
+  // own local cache is reused and pushed back if a previous sync failed.
   useEffect(() => {
-    if (cloudPersonalization?.onboardingCompleted && !localOnboardingCompleted) {
-      void useAppStore.getState().updateSettings({ personalization: cloudPersonalization }).catch(() => {});
+    if (!authUid || !cloudPersonalizationLoaded) return;
+    const state = useAppStore.getState();
+    const current = state.settings.personalization;
+    const owner = state.settings.personalizationOwnerUid || '';
+    const belongsToUser = owner === authUid || (!owner && current.onboardingCompleted);
+    if (cloudPersonalization?.onboardingCompleted) {
+      if (owner !== authUid || !belongsToUser || !samePersonalization(current, cloudPersonalization)) {
+        void state
+          .updateSettings({ personalization: cloudPersonalization, personalizationOwnerUid: authUid })
+          .catch(() => {});
+      }
+      return;
     }
-  }, [cloudPersonalization, localOnboardingCompleted]);
+    if (belongsToUser && current.onboardingCompleted) {
+      if (owner !== authUid) {
+        void state.updateSettings({ personalizationOwnerUid: authUid }).catch(() => {});
+      }
+      void useCloudStore.getState().syncPersonalization(current).catch(() => {});
+      return;
+    }
+    // Different account (or stale data from a previous profile): start this
+    // account with a clean slate so its own three-step onboarding runs.
+    if (
+      owner !== authUid ||
+      current.onboardingCompleted ||
+      current.preferredLanguages.length ||
+      current.preferredGenres.length ||
+      current.favoriteArtists.length ||
+      current.uiLanguage !== 'en'
+    ) {
+      void state
+        .updateSettings({ personalization: freshPersonalization(), personalizationOwnerUid: authUid })
+        .catch(() => {});
+    }
+  }, [authUid, cloudPersonalization, cloudPersonalizationLoaded]);
 
   // Account switch hygiene: stop playback when the account goes away, and
   // adopt any legacy local library rows into the account that signs in.
@@ -504,8 +583,14 @@ export default function App() {
             </main>
           </div>
         </div>
+      ) : preferencesReady && !waitingForCloudCacheSync ? (
+        <Onboarding
+          key={authUid}
+          onComplete={() => useUiStore.getState().closeOnboarding()}
+          editing={onboardingCompleted}
+        />
       ) : (
-        <Onboarding onComplete={() => useUiStore.getState().closeOnboarding()} editing={onboardingCompleted} />
+        <Splash />
       )}
       {showApp && onboardingOpen ? (
         <Onboarding onComplete={() => useUiStore.getState().closeOnboarding()} editing />

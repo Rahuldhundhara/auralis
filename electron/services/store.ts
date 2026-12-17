@@ -119,10 +119,12 @@ export const DEFAULT_SETTINGS: Settings = {
   sidebarCollapsed: false,
   personalization: {
     onboardingCompleted: false,
+    preferredLanguages: [],
     preferredGenres: [],
     favoriteArtists: [],
     uiLanguage: 'en',
   },
+  personalizationOwnerUid: '',
 };
 
 const DEFAULT_LIBRARY: LibraryData = {
@@ -257,6 +259,24 @@ export const settingsStore = new JsonFile<Settings>(path.join(userDataDir(), 'se
   }
   merged.volume = Math.min(1, Math.max(0, Number(merged.volume) || 0));
   merged.playbackRate = Math.min(2, Math.max(0.5, Number(merged.playbackRate) || 1));
+  if (!merged.personalization || typeof merged.personalization !== 'object') {
+    merged.personalization = { ...DEFAULT_SETTINGS.personalization };
+  } else {
+    const prefs = merged.personalization;
+    if (!Array.isArray(prefs.preferredGenres)) prefs.preferredGenres = [];
+    if (!Array.isArray(prefs.favoriteArtists)) prefs.favoriteArtists = [];
+    const languages = Array.isArray(prefs.preferredLanguages)
+      ? prefs.preferredLanguages.filter((code: unknown): code is string => typeof code === 'string' && Boolean(code))
+      : [];
+    // Existing profiles predate the separate language list: keep their
+    // interface language as the first preferred music language.
+    if (!languages.length && prefs.onboardingCompleted && prefs.uiLanguage) {
+      languages.push(prefs.uiLanguage);
+    }
+    prefs.preferredLanguages = languages;
+    if (!prefs.uiLanguage) prefs.uiLanguage = languages[0] || 'en';
+  }
+  if (typeof merged.personalizationOwnerUid !== 'string') merged.personalizationOwnerUid = '';
   // TESTING MODE (see ALWAYS_SHOW_ONBOARDING): always present the onboarding
   // flow on launch so preferences can be re-tested. Library, history,
   // playlists and downloads are never touched by this.

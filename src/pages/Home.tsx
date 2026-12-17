@@ -17,6 +17,7 @@ import { artworkBackground, trackThumbnail } from '../lib/image';
 import { Shelf } from '../components/MediaCard';
 import { useTranslation } from '../lib/i18n';
 import {
+  fetchPersonalizedAlbums,
   fetchPersonalizedArtists,
   fetchPersonalizedTracks,
   fetchSimilarArtists,
@@ -282,9 +283,17 @@ export function HomePage() {
   } = useAsync(
     () =>
       personalization.onboardingCompleted
-        ? fetchPersonalizedTracks(personalization.preferredGenres, [])
+        ? fetchPersonalizedTracks(
+            personalization.preferredGenres,
+            [],
+            personalization.preferredLanguages,
+          )
         : Promise.resolve<Track[]>([]),
-    [personalization.onboardingCompleted, personalization.preferredGenres],
+    [
+      personalization.onboardingCompleted,
+      personalization.preferredGenres,
+      personalization.preferredLanguages,
+    ],
   );
   const {
     data: similarArtistsCards,
@@ -292,9 +301,18 @@ export function HomePage() {
   } = useAsync(
     () =>
       personalization.onboardingCompleted
-        ? fetchSimilarArtists(personalization.preferredGenres, personalization.favoriteArtists)
+        ? fetchSimilarArtists(
+            personalization.preferredGenres,
+            personalization.favoriteArtists,
+            personalization.preferredLanguages,
+          )
         : Promise.resolve<Card[]>([]),
-    [personalization.onboardingCompleted, personalization.preferredGenres, personalization.favoriteArtists],
+    [
+      personalization.onboardingCompleted,
+      personalization.preferredGenres,
+      personalization.preferredLanguages,
+      personalization.favoriteArtists,
+    ],
   );
   const {
     data: recommendedTracks,
@@ -302,9 +320,18 @@ export function HomePage() {
   } = useAsync(
     () =>
       personalization.onboardingCompleted
-        ? fetchPersonalizedTracks([], personalization.favoriteArtists)
+        ? fetchPersonalizedTracks(
+            personalization.preferredGenres,
+            personalization.favoriteArtists,
+            personalization.preferredLanguages,
+          )
         : Promise.resolve<Track[]>([]),
-    [personalization.onboardingCompleted, personalization.favoriteArtists],
+    [
+      personalization.onboardingCompleted,
+      personalization.preferredGenres,
+      personalization.preferredLanguages,
+      personalization.favoriteArtists,
+    ],
   );
   const {
     data: trendingTracks,
@@ -313,9 +340,35 @@ export function HomePage() {
   } = useAsync(
     () =>
       personalization.onboardingCompleted
-        ? fetchTrendingInGenres(personalization.preferredGenres)
+        ? fetchTrendingInGenres(
+            personalization.preferredGenres,
+            personalization.preferredLanguages,
+          )
         : Promise.resolve<Track[]>([]),
-    [personalization.onboardingCompleted, personalization.preferredGenres],
+    [
+      personalization.onboardingCompleted,
+      personalization.preferredGenres,
+      personalization.preferredLanguages,
+    ],
+  );
+  const {
+    data: personalizedReleases,
+    loading: releasesLoading,
+  } = useAsync(
+    () =>
+      personalization.onboardingCompleted
+        ? fetchPersonalizedAlbums(
+            personalization.preferredGenres,
+            personalization.favoriteArtists,
+            personalization.preferredLanguages,
+          )
+        : Promise.resolve<Card[]>([]),
+    [
+      personalization.onboardingCompleted,
+      personalization.preferredGenres,
+      personalization.preferredLanguages,
+      personalization.favoriteArtists,
+    ],
   );
   const {
     data: trendingNow,
@@ -356,7 +409,13 @@ export function HomePage() {
     return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, [trendingNow]);
 
-  const personalizedLoading = artistsLoading || tasteLoading || similarLoading || recommendedLoading || trendingLoading;
+  const personalizedLoading =
+    artistsLoading ||
+    tasteLoading ||
+    similarLoading ||
+    recommendedLoading ||
+    trendingLoading ||
+    releasesLoading;
 
   const tracks = useMemo(
     () => tracksFromPage(data).filter((track) => !track.isVideo && track.type !== 'video'),
@@ -453,6 +512,16 @@ export function HomePage() {
               />
             ) : null}
             <TrackShelf title={t('home.recommendedForYou')} tracks={recommendedTracks || []} />
+            {personalizedReleases?.length ? (
+              <Shelf
+                shelf={{
+                  title: t('home.newReleasesForYou'),
+                  subtitle: 'Fresh releases from your artists, languages and genres',
+                  items: personalizedReleases,
+                  style: 'carousel',
+                }}
+              />
+            ) : null}
             <TrackShelf title={t('home.trendingInYourGenres')} tracks={trendingTracks || []} />
             {personalizedLoading && (
               <div className="shelf-row" style={{ opacity: 0.5, pointerEvents: 'none' }}>
