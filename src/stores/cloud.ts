@@ -9,6 +9,8 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  Timestamp,
+  writeBatch,
   type Firestore,
   type Unsubscribe,
 } from 'firebase/firestore';
@@ -62,6 +64,7 @@ interface CloudState {
   recordSkipped: (track: Track) => Promise<void>;
   createPlaylist: (name: string, cover?: string, description?: string, id?: string) => Promise<CloudPlaylist>;
   addToPlaylist: (playlistId: string, track: Track) => Promise<void>;
+  addTracksToPlaylist: (playlistId: string, tracks: Track[]) => Promise<void>;
   removeFromPlaylist: (playlistId: string, songId: string) => Promise<void>;
   deletePlaylist: (playlistId: string) => Promise<void>;
 }
@@ -302,6 +305,27 @@ export const useCloudStore = create<CloudState>((set, get) => ({
     const uid = get().uid;
     if (!uid || !db) return;
     await setDoc(doc(db, `users/${uid}/playlists/${playlistId}/songs`, track.id), songFields(track, 'addedAt'));
+  },
+
+  addTracksToPlaylist: async (playlistId, tracks) => {
+    const uid = get().uid;
+    if (!uid || !db || !tracks.length) return;
+    const firestore: Firestore = db;
+    // Firestore caps a batch at 500 writes; keep a margin and mirror the
+    // whole imported playlist in a handful of round-trips. Each song gets a
+    // strictly increasing timestamp so the cloud copy keeps playlist order.
+    const base = Date.now();
+    for (let start = 0; start < tracks.length; start += 400) {
+      const batch = writeBatch(firestore);
+      for (let index = start; index < Math.min(start + 400, tracks.length); index += 1) {
+        const track = tracks[index];
+        batch.set(
+          doc(firestore, `users/${uid}/playlists/${playlistId}/songs`, track.id),
+          { ...songFields(track, 'addedAt'), addedAt: Timestamp.fromMillis(base + index) },
+        );
+      }
+      await batch.commit();
+    }
   },
 
   removeFromPlaylist: async (playlistId, songId) => {

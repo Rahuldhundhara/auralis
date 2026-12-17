@@ -8,6 +8,7 @@ import type {
   LocalPlaylist,
   SessionState,
   Settings,
+  TasteArtist,
   Track,
 } from '@shared/types';
 import { toast } from './ui';
@@ -15,6 +16,8 @@ import { useCloudStore, type CloudPlaylist, type CloudTaste } from './cloud';
 
 interface AppState {
   ready: boolean;
+  /** False while the signed-in account's taste preferences are being resolved. */
+  tasteReady: boolean;
   settings: Settings;
   library: LibraryData;
   session: SessionState;
@@ -24,6 +27,7 @@ interface AppState {
   switchIdentity: (uid: string | null) => Promise<boolean>;
   /** Applies taste preferences hydrated from this user's Firestore doc. */
   applyCloudTaste: (taste: CloudTaste | null) => void;
+  setTasteReady: (ready: boolean) => void;
   refreshLibrary: () => Promise<void>;
   refreshSession: () => Promise<void>;
   updateSettings: (patch: Partial<Settings>) => Promise<void>;
@@ -116,6 +120,49 @@ const EMPTY_SESSION: SessionState = { hasCookies: false, authUser: '0' };
 
 /** Remembers which account owns the device-local library. */
 const IDENTITY_KEY = 'auralis.identity.v1';
+/** Per-account taste cache so a returning account never sees onboarding flash. */
+const TASTE_CACHE_PREFIX = 'auralis.taste.v1.';
+
+interface CachedTaste {
+  languages: string[];
+  artists: TasteArtist[];
+  onboardingComplete: boolean;
+}
+
+function readTasteCache(uid: string | null): CachedTaste | null {
+  if (!uid) return null;
+  try {
+    const raw = localStorage.getItem(TASTE_CACHE_PREFIX + uid);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedTaste>;
+    return {
+      languages: Array.isArray(parsed.languages)
+        ? parsed.languages.filter((item): item is string => typeof item === 'string')
+        : [],
+      artists: Array.isArray(parsed.artists) ? (parsed.artists as TasteArtist[]) : [],
+      onboardingComplete: Boolean(parsed.onboardingComplete),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeTasteCache(uid: string | null, taste: CachedTaste): void {
+  if (!uid) return;
+  try {
+    localStorage.setItem(TASTE_CACHE_PREFIX + uid, JSON.stringify(taste));
+  } catch {
+    // Storage may be blocked; Firestore is still the source of truth.
+  }
+}
+
+function tasteOf(settings: Settings): CachedTaste {
+  return {
+    languages: [...(settings.tasteLanguages || [])],
+    artists: [...(settings.tasteArtists || [])],
+    onboardingComplete: Boolean(settings.onboardingComplete),
+  };
+}
 
 function playlistFromCloud(playlist: CloudPlaylist): LocalPlaylist {
   return {
@@ -176,9 +223,28 @@ let initialized = false;
 let eventsBound = false;
 let cloudMirrorBound = false;
 let systemThemeListener: (() => void) | null = null;
+/** Bumped whenever switchIdentity runs, so a staggered init() never restores old taste. */
+let identityRevision = 0;
+
+function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    promise.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      },
+    );
+  });
+}
 
 export const useAppStore = create<AppState>((set, get) => ({
   ready: false,
+  tasteReady: true,
   settings: EMPTY_SETTINGS,
   library: EMPTY_LIBRARY,
   session: EMPTY_SESSION,
@@ -187,6 +253,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   init: async () => {
     if (initialized) return;
     initialized = true;
+    const revisionAtStart = identityRevision;
     const [settingsResult, libraryResult, sessionResult, infoResult] = await Promise.allSettled([
       window.auralis.settings.get(),
       window.auralis.library.get(),
@@ -194,7 +261,24 @@ export const useAppStore = create<AppState>((set, get) => ({
       window.auralis.app.info(),
     ]);
     const failures: string[] = [];
-    const settings = settingsResult.status === 'fulfilled' ? settingsResult.value : get().settings;
+    const loadedSettings: Settings = settingsResult.status === 'fulfilled' ? settingsResult.value : get().settings;
+    // If auth hydration/switchIdentity already resolved this account's taste
+    // while init() was loading, never overwrite it with a stale disk copy
+    // (including the previous account's taste if identity switched).
+    const currentSettings = get().settings;
+    const currentHasTaste =
+      currentSettings.onboardingComplete ||
+      currentSettings.tasteLanguages.length > 0 ||
+      currentSettings.tasteArtists.length > 0;
+    const keepCurrentTaste = currentHasTaste || identityRevision !== revisionAtStart;
+    const settings: Settings = keepCurrentTaste
+      ? {
+          ...loadedSettings,
+          tasteLanguages: currentSettings.tasteLanguages,
+          tasteArtists: currentSettings.tasteArtists,
+          onboardingComplete: currentSettings.onboardingComplete,
+        }
+      : loadedSettings;
     const library = libraryResult.status === 'fulfilled' ? libraryResult.value : get().library;
     const session = sessionResult.status === 'fulfilled' ? sessionResult.value : get().session;
     const appInfo = infoResult.status === 'fulfilled' ? infoResult.value : get().appInfo;
@@ -289,21 +373,48 @@ export const useAppStore = create<AppState>((set, get) => ({
       // Storage may be blocked; treat it as an identity change to stay safe.
     }
     if (previous === owner) return false;
+    identityRevision += 1;
+    // Keep the outgoing account's preferences in its own cache before clearing
+    // local state, so signing back in never asks onboarding again.
+    if (previous) {
+      const current = tasteOf(get().settings);
+      if (current.onboardingComplete || current.languages.length || current.artists.length) {
+        writeTasteCache(previous, current);
+      }
+    }
     try {
       localStorage.setItem(IDENTITY_KEY, owner);
     } catch {
       // Ignore; the in-memory reset still prevents cross-account leakage.
     }
+    set({ tasteReady: false });
     const empty: LibraryData = JSON.parse(JSON.stringify(EMPTY_LIBRARY)) as LibraryData;
     await window.auralis.library.replace(empty).catch(() => undefined);
     const tastePatch = { tasteLanguages: [], tasteArtists: [], onboardingComplete: false };
     set((state) => ({ library: empty, settings: { ...state.settings, ...tastePatch } }));
     await window.auralis.settings.set(tastePatch).catch(() => undefined);
+    const cached = readTasteCache(uid);
+    if (cached) {
+      const cachedPatch = {
+        tasteLanguages: cached.languages,
+        tasteArtists: cached.artists,
+        onboardingComplete: cached.onboardingComplete,
+      };
+      set((state) => ({
+        settings: { ...state.settings, ...cachedPatch },
+        // A completed cached taste is authoritative enough to skip the
+        // onboarding gate immediately; an incomplete cache still waits for
+        // the server answer from hydrateTaste().
+        tasteReady: cached.onboardingComplete ? true : state.tasteReady,
+      }));
+      await window.auralis.settings.set(cachedPatch).catch(() => undefined);
+    }
     return true;
   },
 
   applyCloudTaste: (taste) => {
     if (!taste) return;
+    writeTasteCache(useCloudStore.getState().uid, taste);
     const current = get().settings;
     const sameLanguages =
       current.tasteLanguages.length === taste.languages.length &&
@@ -319,6 +430,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     // Persist locally without calling updateSettings, which would write the
     // same preferences straight back to Firestore.
     void window.auralis.settings.set(patch).catch(() => undefined);
+  },
+
+  setTasteReady: (ready) => {
+    if (get().tasteReady === ready) return;
+    set({ tasteReady: ready });
   },
 
   refreshLibrary: async () => {
@@ -344,13 +460,19 @@ export const useAppStore = create<AppState>((set, get) => ({
         cloud.uid &&
         ('tasteLanguages' in patch || 'tasteArtists' in patch || 'onboardingComplete' in patch)
       ) {
-        void cloud
-          .saveTaste({
-            languages: settings.tasteLanguages,
-            artists: settings.tasteArtists,
-            onboardingComplete: settings.onboardingComplete,
-          })
-          .catch(() => undefined);
+        const taste = tasteOf(settings);
+        writeTasteCache(cloud.uid, taste);
+        try {
+          // Wait briefly for the Firestore write so a completed onboarding is
+          // stored on the account before the flow closes, but never trap the
+          // user in the dialog if the network is down.
+          await withTimeout(cloud.saveTaste(taste), 8000, 'cloud sync timed out');
+        } catch (error: any) {
+          toast(
+            `Saved on this device. Cloud sync failed (${error?.message || error}); it will retry next sign-in.`,
+            'info',
+          );
+        }
       }
     } catch (error: any) {
       toast(`Could not save settings: ${error?.message || error}`, 'error');
@@ -441,7 +563,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       const cloud = useCloudStore.getState();
       if (!cloud.uid) return;
       await cloud.createPlaylist(name, playlist.cover, description, playlist.id);
-      for (const track of tracks) await cloud.addToPlaylist(playlist.id, track);
+      await cloud.addTracksToPlaylist(playlist.id, tracks);
     })().catch(() => undefined);
     return playlist;
   },

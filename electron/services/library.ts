@@ -131,6 +131,50 @@ export const libraryService = {
     return playlist;
   },
 
+  /**
+   * Copies an imported playlist into the local library in one write. Re-importing
+   * the same remoteId refreshes the existing playlist instead of duplicating it.
+   */
+  importPlaylist(name: string, tracks: Track[], description = '', remoteId = ''): LocalPlaylist {
+    const data = libraryStore.get();
+    const now = Date.now();
+    const seen = new Set<string>();
+    const clean = tracks
+      .filter((track) => {
+        if (!track?.id || seen.has(track.id)) return false;
+        seen.add(track.id);
+        return true;
+      })
+      .map((track) => ({ ...track }));
+    const existing = remoteId
+      ? data.playlists.find((playlist) => playlist.remoteId === remoteId)
+      : undefined;
+    const playlist: LocalPlaylist = existing
+      ? {
+          ...existing,
+          name: clip(name, 100) || existing.name,
+          description: clip(description, 500),
+          tracks: clean,
+          cover: clean.find((track) => track.thumbnail)?.thumbnail || existing.cover,
+          updatedAt: now,
+        }
+      : {
+          id: newId('pl'),
+          name: clip(name, 100) || 'Imported playlist',
+          description: clip(description, 500),
+          createdAt: now,
+          updatedAt: now,
+          tracks: clean,
+          cover: clean.find((track) => track.thumbnail)?.thumbnail,
+          remoteId: remoteId || undefined,
+        };
+    const playlists = existing
+      ? data.playlists.map((item) => (item.id === existing.id ? playlist : item))
+      : [playlist, ...data.playlists];
+    commit({ ...data, playlists });
+    return playlist;
+  },
+
   renamePlaylist(id: string, name: string, description?: string): LocalPlaylist {
     const data = libraryStore.get();
     let output: LocalPlaylist | undefined;

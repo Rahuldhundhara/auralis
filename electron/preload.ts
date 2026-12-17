@@ -39,6 +39,8 @@ const api: AuralisApi = {
     addRecent: (track) => invoke('library:add-recent', track),
     recordEvent: (event) => invoke('library:record-event', event),
     createPlaylist: (name, description) => invoke('library:create-playlist', name, description),
+    importPlaylist: (name, tracks, description, remoteId) =>
+      invoke('library:import-playlist', name, tracks, description, remoteId),
     renamePlaylist: (id, name, description) => invoke('library:rename-playlist', id, name, description),
     deletePlaylist: (id) => invoke('library:delete-playlist', id),
     addToPlaylist: (id, track) => invoke('library:add-to-playlist', id, track),

@@ -102,6 +102,126 @@ function notConfigured(): void {
   toast('Firebase is not configured. Fill in the VITE_FIREBASE_* values in .env.local and restart.', 'error');
 }
 
+/**
+ * Last UID reported by onAuthStateChanged. Kept outside the store because
+ * signIn()/signInGoogle() update the store's user optimistically before the
+ * listener runs; comparing store values would make them look like the same
+ * account and skip taste hydration.
+ */
+let activeUid: string | null = null;
+/** Incremented on every auth event so stale async work can detect it is obsolete. */
+let tasteRun = 0;
+/** Serializes identity switches so rapid auth changes cannot interleave clears. */
+let identitySwitchQueue: Promise<unknown> = Promise.resolve();
+const TASTE_LOAD_TIMEOUT_MS = 5000;
+
+function switchIdentityQueued(uid: string | null): Promise<boolean> {
+  const next = identitySwitchQueue.then(
+    () => useAppStore.getState().switchIdentity(uid),
+    () => useAppStore.getState().switchIdentity(uid),
+  );
+  identitySwitchQueue = next.catch(() => undefined);
+  return next;
+}
+
+function hasTaste(taste: { languages: string[]; artists: unknown[]; onboardingComplete: boolean }): boolean {
+  return taste.onboardingComplete || taste.languages.length > 0 || taste.artists.length > 0;
+}
+
+/**
+ * Loads the account's taste from Firestore and reconciles it with the
+ * device-local copy (which is hydrated from the per-UID cache first).
+ * Firestore is the cross-device source of truth; a completed local taste is
+ * uploaded when the server doc is missing or still incomplete.
+ */
+async function hydrateTaste(uid: string, run: number): Promise<void> {
+  const cloud = useCloudStore.getState();
+  const storeTaste = {
+    languages: [...(useAppStore.getState().settings.tasteLanguages || [])],
+    artists: [...(useAppStore.getState().settings.tasteArtists || [])],
+    onboardingComplete: Boolean(useAppStore.getState().settings.onboardingComplete),
+  };
+  let localTaste = storeTaste;
+  // On a cold start init() may still be reading settings from disk. Read them
+  // directly too, so local preferences are never missed by that race.
+  if (!useAppStore.getState().ready) {
+    try {
+      const disk = await window.auralis.settings.get();
+      const diskTaste = {
+        languages: [...(disk.tasteLanguages || [])],
+        artists: [...(disk.tasteArtists || [])],
+        onboardingComplete: Boolean(disk.onboardingComplete),
+      };
+      localTaste = {
+        languages: storeTaste.languages.length ? storeTaste.languages : diskTaste.languages,
+        artists: storeTaste.artists.length ? storeTaste.artists : diskTaste.artists,
+        onboardingComplete: storeTaste.onboardingComplete || diskTaste.onboardingComplete,
+      };
+    } catch {
+      // Keep the in-memory copy.
+    }
+  }
+  if (run !== tasteRun || activeUid !== uid) return;
+
+  const reconcile = (server: Awaited<ReturnType<typeof cloud.loadTaste>>): void => {
+    if (run !== tasteRun || activeUid !== uid) return;
+    const app = useAppStore.getState();
+    if (server) {
+      const merged = {
+        languages: server.languages.length ? server.languages : localTaste.languages,
+        artists: server.artists.length ? server.artists : localTaste.artists,
+        onboardingComplete: server.onboardingComplete || localTaste.onboardingComplete,
+      };
+      app.applyCloudTaste(merged);
+      const serverMissingData =
+        (server.languages.length === 0 && localTaste.languages.length > 0) ||
+        (server.artists.length === 0 && localTaste.artists.length > 0) ||
+        (!server.onboardingComplete && localTaste.onboardingComplete);
+      // Best-effort backfill. Never block the gate on a slow/offline write.
+      if (serverMissingData) void cloud.saveTaste(merged).catch(() => undefined);
+    } else if (hasTaste(localTaste)) {
+      // No Firestore doc (or unreadable server): keep this device's saved
+      // preferences visible and publish them for other devices. If the write
+      // fails, the cache/disk copy makes the next sign-in retry it.
+      app.applyCloudTaste(localTaste);
+      void cloud.saveTaste(localTaste).catch(() => undefined);
+    }
+  };
+
+  const loaded = cloud.loadTaste().catch(() => null);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<{ timedOut: true }>((resolve) => {
+    timer = setTimeout(() => resolve({ timedOut: true }), TASTE_LOAD_TIMEOUT_MS);
+  });
+  let outcome: { timedOut: false; taste: Awaited<ReturnType<typeof cloud.loadTaste>> } | { timedOut: true };
+  try {
+    outcome = await Promise.race([
+      loaded.then((taste) => ({ timedOut: false as const, taste })),
+      timeout,
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+  if (run !== tasteRun || activeUid !== uid) return;
+
+  if (outcome.timedOut) {
+    // Open the gate with local/cached state immediately. If a definitive
+    // server answer arrives later, reconcile it then — never leave the user
+    // stuck on a loading state because Firestore is slow.
+    if (hasTaste(localTaste)) useAppStore.getState().applyCloudTaste(localTaste);
+    useAppStore.getState().setTasteReady(true);
+    void loaded.then((taste) => {
+      if (!taste) return;
+      if (run !== tasteRun || activeUid !== uid) return;
+      reconcile(taste);
+    });
+    return;
+  }
+
+  reconcile(outcome.taste);
+  if (run === tasteRun && activeUid === uid) useAppStore.getState().setTasteReady(true);
+}
+
 /** Google sign-in bypasses our signup form, so make sure its profile exists too. */
 async function ensureProfile(user: User): Promise<void> {
   if (!db) return;
@@ -132,8 +252,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const unsubscribe = onAuthStateChanged(
       auth,
       (next) => {
-        const previousUid = get().user?.uid ?? null;
+        const previousUid = activeUid;
         const nextUid = next?.uid ?? null;
+        const identityChanged = previousUid !== nextUid;
+        activeUid = nextUid;
+        tasteRun += 1;
+        const run = tasteRun;
+        if (identityChanged && nextUid) useAppStore.getState().setTasteReady(false);
         set({
           user: next ? profile(next) : null,
           emailVerified: next ? next.emailVerified : false,
@@ -141,26 +266,34 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           busy: false,
         });
         void (async () => {
-          if (previousUid === nextUid) {
-            useCloudStore.getState().connect(nextUid);
-          } else {
+          if (identityChanged) {
             // Stop old listeners before touching the library so a late
             // snapshot from the previous UID can never repopulate it.
             useCloudStore.getState().connect(null);
-            const switched = await useAppStore.getState().switchIdentity(nextUid);
+            const switched = await switchIdentityQueued(nextUid);
+            // A newer auth event owns the state if this one was superseded.
+            if (run !== tasteRun) return;
             // A cold start with the same stored account keeps its restored
             // queue; a real sign-in/sign-out always stops playback.
             if (switched || previousUid) usePlayerStore.getState().resetForIdentity();
             useCloudStore.getState().connect(nextUid);
-            if (nextUid) {
-              const taste = await useCloudStore.getState().loadTaste();
-              if (taste) useAppStore.getState().applyCloudTaste(taste);
-            }
+            if (nextUid) await hydrateTaste(nextUid, run);
+            else useAppStore.getState().setTasteReady(true);
+            if (run !== tasteRun) return;
+          } else {
+            await identitySwitchQueue;
+            if (run !== tasteRun) return;
+            useCloudStore.getState().connect(nextUid);
+            if (nextUid && !useAppStore.getState().tasteReady) await hydrateTaste(nextUid, run);
+            if (run !== tasteRun) return;
           }
           if (next) void ensureProfile(next).catch(() => undefined);
         })();
       },
       () => {
+        activeUid = null;
+        tasteRun += 1;
+        useAppStore.getState().setTasteReady(true);
         set({ ready: true, user: null });
         toast('Could not restore your sign-in session.', 'error');
       },
@@ -176,6 +309,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     const offToken = window.auralis?.events?.onGoogleToken?.((token: string) => {
       void signInWithCredential(authInstance, GoogleAuthProvider.credential(token))
         .then((credential) => {
+          if (get().user?.uid !== credential.user.uid) {
+            useAppStore.getState().setTasteReady(false);
+          }
           set({
             user: profile(credential.user),
             emailVerified: credential.user.emailVerified,
@@ -261,6 +397,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ busy: true });
     try {
       const credential = await signInWithEmailAndPassword(auth, cleanEmail, password);
+      if (get().user?.uid !== credential.user.uid) {
+        useAppStore.getState().setTasteReady(false);
+      }
       set({ user: profile(credential.user), emailVerified: credential.user.emailVerified, busy: false });
       if (!credential.user.emailVerified) toast('Please verify your email before continuing.', 'info');
       else toast(`Welcome back, ${profile(credential.user).displayName}.`, 'success');
@@ -293,6 +432,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       // the saved Gmail accounts and closes itself once one is chosen — no
       // full browser window is opened.
       const credential = await signInWithPopup(auth, provider);
+      if (get().user?.uid !== credential.user.uid) {
+        useAppStore.getState().setTasteReady(false);
+      }
       set({
         user: profile(credential.user),
         emailVerified: credential.user.emailVerified,
@@ -368,13 +510,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     // Stop the audio and clear the restored queue the moment sign-out starts.
     usePlayerStore.getState().resetForIdentity();
     useCloudStore.getState().connect(null);
-    await useAppStore.getState().switchIdentity(null);
     try {
+      // onAuthStateChanged clears the local library/taste and swaps identity.
       await signOut(auth);
-      useCloudStore.getState().connect(null);
       set({ user: null, emailVerified: false, busy: false, mode: 'login' });
       toast('Signed out.', 'info');
     } catch (error) {
+      useCloudStore.getState().connect(auth.currentUser?.uid ?? null);
       set({ busy: false });
       toast(friendlyError(error), 'error');
     }
