@@ -13,12 +13,15 @@ Every path is scoped to `users/{uid}`, so one user can never read or write anoth
 | `users/{uid}/skippedSongs/{songId}` | Next pressed within 3 seconds | `songId`, `songName`, `artist`, `imageUrl`, `track`, `timestamp` |
 | `users/{uid}/playlists/{playlistId}` | Playlist created | `name`, `cover`, `description`, `createdAt` |
 | `users/{uid}/playlists/{playlistId}/songs/{songId}` | Song added to a cloud playlist | `songId`, `songName`, `artist`, `imageUrl`, `track`, `addedAt` |
+| `users/{uid}/preferences/taste` | Onboarding preferences saved (languages, artists, onboarding flag) | `languages`, `artists`, `onboardingComplete`, `updatedAt` |
 
 `track` is the serialized `Track` object so the app restores full playback metadata; the flat fields mirror it
 for other clients and for easy inspection in the console.
 
 Liking a song toggles: clicking Heart on an already-liked song **deletes** the Firestore document.
 All lists use real-time `onSnapshot` listeners, so likes and playlist changes from another device update instantly.
+Taste onboarding is stored in `preferences/taste`; once `onboardingComplete` is `true` the app never asks again,
+even after signing out, signing back in, or moving to another device.
 
 ## Setup
 

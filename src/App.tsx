@@ -150,6 +150,7 @@ export default function App() {
   const startPage = useAppStore((state) => state.settings.startPage);
   const sidebarSetting = useAppStore((state) => state.settings.sidebarCollapsed);
   const onboardingComplete = useAppStore((state) => state.settings.onboardingComplete);
+  const tasteReady = useAppStore((state) => state.tasteReady);
   const onboardingOpen = useUiStore((state) => state.onboardingOpen);
   const entries = useNavStore((state) => state.entries);
   const index = useNavStore((state) => state.index);
@@ -171,7 +172,7 @@ export default function App() {
   const showVerify = showApp && authReady && Boolean(authUser) && !authVerified;
   const showShell = showApp && authReady && Boolean(authUser) && authVerified;
   const showOnboarding =
-    showShell && (onboardingOpen || (!onboardingComplete && !appInfo?.skipLogin));
+    showShell && tasteReady && (onboardingOpen || (!onboardingComplete && !appInfo?.skipLogin));
   const key = routeKey(route);
 
   useEffect(() => initAuth(), [initAuth]);

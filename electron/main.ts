@@ -918,6 +918,11 @@ function registerIpc() {
   ipcMain.handle('library:create-playlist', (_event, name: string, description?: string) =>
     libraryService.createPlaylist(name, description),
   );
+  ipcMain.handle(
+    'library:import-playlist',
+    (_event, name: string, tracks: Track[], description?: string, remoteId?: string) =>
+      libraryService.importPlaylist(name, tracks, description, remoteId),
+  );
   ipcMain.handle('library:rename-playlist', (_event, id: string, name: string, description?: string) =>
     libraryService.renamePlaylist(id, name, description),
   );
