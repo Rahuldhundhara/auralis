@@ -277,7 +277,17 @@ export interface Settings {
   personalizationOwnerUid?: string;
 }
 
-export interface LocalPlaylist {
+export interface PlaylistCoverFields {
+  /** Uploaded custom cover image URL (Firebase Storage download URL). */
+  customCover?: string;
+  /** Storage object path so replacing/removing can clean up unused files. */
+  customCoverPath?: string;
+  customCoverHash?: string;
+  customCoverType?: string;
+  customCoverUpdatedAt?: number;
+}
+
+export interface LocalPlaylist extends PlaylistCoverFields {
   id: string;
   name: string;
   description: string;
@@ -291,11 +301,33 @@ export interface LocalPlaylist {
   ownerUid?: string;
 }
 
+export interface PlaylistImportFailure {
+  title: string;
+  artist: string;
+  reason?: string;
+  /** Original source position (0-based) so retries can be merged back in order. */
+  index?: number;
+  /** Neighboring imported tracks used to restore source order on retry. */
+  beforeTrackId?: string;
+  afterTrackId?: string;
+}
+
+export interface PlaylistImportProgress {
+  stage: 'fetching' | 'matching' | 'saving' | 'complete' | 'error';
+  playlistName?: string;
+  processed: number;
+  total?: number;
+  imported?: number;
+  failed?: number;
+  message?: string;
+}
+
 export interface PlaylistImportResult {
   playlist: LocalPlaylist;
   imported: number;
   skipped: number;
   total: number;
+  failed: PlaylistImportFailure[];
 }
 
 export interface DownloadItem {

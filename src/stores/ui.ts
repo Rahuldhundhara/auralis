@@ -17,6 +17,7 @@ export type DialogState =
   | { type: 'create-playlist'; track?: Track }
   | { type: 'import-playlist' }
   | { type: 'rename-playlist'; playlist: LocalPlaylist }
+  | { type: 'edit-playlist-cover'; playlistId: string; name: string; kind: 'local' | 'cloud' }
   | { type: 'add-to-playlist'; track: Track }
   | {
       type: 'confirm';
@@ -26,6 +27,12 @@ export type DialogState =
       danger?: boolean;
       onConfirm: () => void | Promise<void>;
     };
+
+export interface WelcomeState {
+  kind: 'returning' | 'new-user';
+  name: string;
+  uid: string;
+}
 
 export interface Toast {
   id: string;
@@ -46,6 +53,10 @@ interface UiState {
   onboardingOpen: boolean;
   openOnboarding: () => void;
   closeOnboarding: () => void;
+
+  welcome: WelcomeState | null;
+  showWelcome: (welcome: WelcomeState) => void;
+  clearWelcome: () => void;
 
   toasts: Toast[];
   toast: (message: string, kind?: Toast['kind'], action?: Toast['action']) => void;
@@ -74,6 +85,14 @@ export const useUiStore = create<UiState>((set, get) => ({
   onboardingOpen: false,
   openOnboarding: () => set({ onboardingOpen: true }),
   closeOnboarding: () => set({ onboardingOpen: false }),
+
+  welcome: null,
+  showWelcome: (welcome) => {
+    const current = get().welcome;
+    if (current && current.uid === welcome.uid && current.kind === welcome.kind) return;
+    set({ welcome });
+  },
+  clearWelcome: () => set({ welcome: null }),
 
   toasts: [],
   toast: (message, kind = 'info', action) => {

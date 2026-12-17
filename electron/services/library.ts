@@ -5,6 +5,7 @@ import type {
   LibraryData,
   LocalPlaylist,
   PlayEvent,
+  PlaylistCoverFields,
   Track,
 } from '../../shared/types';
 import { libraryStore, newId } from './store';
@@ -133,7 +134,19 @@ export const libraryService = {
     return playlist;
   },
 
-  importPlaylist(name: string, tracks: Track[], remoteId: string, description = '', ownerUid?: string): LocalPlaylist {
+  importPlaylist(
+    name: string,
+    tracks: Track[],
+    remoteId: string,
+    description = '',
+    ownerUid?: string,
+    entries?: Array<{
+      track: Track;
+      index?: number;
+      beforeTrackId?: string;
+      afterTrackId?: string;
+    }>,
+  ): LocalPlaylist {
     const data = libraryStore.get();
     const now = Date.now();
     const seen = new Set<string>();
@@ -142,15 +155,57 @@ export const libraryService = {
       seen.add(track.id);
       return true;
     });
-    const existing = data.playlists.find((playlist) => playlist.remoteId === remoteId);
+    const existing = data.playlists.find(
+      (playlist) =>
+        playlist.remoteId === remoteId &&
+        (!ownerUid ? !playlist.ownerUid : !playlist.ownerUid || playlist.ownerUid === ownerUid),
+    );
     if (existing) {
       const existingIds = new Set(existing.tracks.map((track) => track.id));
       const additions = unique.filter((track) => !existingIds.has(track.id));
+      let mergedTracks = [...existing.tracks, ...additions];
+      if (entries?.length) {
+        // Retried songs are merged next to the original source neighbors
+        // rather than appended, so the playlist keeps the source order.
+        const entryById = new Map(entries.map((entry) => [entry.track.id, entry]));
+        const ordered = additions
+          .map((track, order) => ({ track, order, entry: entryById.get(track.id) }))
+          .sort((a, b) => {
+            const aIndex = Number.isFinite(a.entry?.index) ? Number(a.entry?.index) : a.order;
+            const bIndex = Number.isFinite(b.entry?.index) ? Number(b.entry?.index) : b.order;
+            return aIndex - bIndex;
+          });
+        mergedTracks = existing.tracks.filter((track) => track?.id);
+        const insertedIds = new Set<string>();
+        for (const addition of ordered) {
+          const beforeIndex = addition.entry?.beforeTrackId
+            ? mergedTracks.findIndex((track) => track.id === addition.entry?.beforeTrackId)
+            : -1;
+          if (beforeIndex >= 0) {
+            mergedTracks.splice(beforeIndex, 0, addition.track);
+            insertedIds.add(addition.track.id);
+            continue;
+          }
+          let afterIndex = addition.entry?.afterTrackId
+            ? mergedTracks.findIndex((track) => track.id === addition.entry?.afterTrackId)
+            : -1;
+          if (afterIndex >= 0) {
+            while (afterIndex + 1 < mergedTracks.length && insertedIds.has(mergedTracks[afterIndex + 1].id)) {
+              afterIndex++;
+            }
+            mergedTracks.splice(afterIndex + 1, 0, addition.track);
+            insertedIds.add(addition.track.id);
+            continue;
+          }
+          mergedTracks.push(addition.track);
+          insertedIds.add(addition.track.id);
+        }
+      }
       const updated: LocalPlaylist = {
         ...existing,
         name: existing.name || clip(name, 100) || 'Imported playlist',
         description: existing.description || clip(description, 500),
-        tracks: [...existing.tracks, ...additions],
+        tracks: mergedTracks,
         cover: existing.cover || unique[0]?.thumbnail,
         updatedAt: now,
       };
@@ -186,6 +241,122 @@ export const libraryService = {
         playlist.ownerUid ? playlist : { ...playlist, ownerUid: uid },
       ),
     });
+  },
+
+  /** Apply an uploaded custom cover, or pass null to restore the automatic cover. */
+  setPlaylistCover(
+    id: string,
+    fields: PlaylistCoverFields | null,
+    updatedAt?: number,
+  ): LocalPlaylist {
+    const data = libraryStore.get();
+    let output: LocalPlaylist | undefined;
+    const playlists = data.playlists.map((playlist) => {
+      if (playlist.id !== id) return playlist;
+      const next: LocalPlaylist = {
+        ...playlist,
+        updatedAt: Math.max(Date.now(), Number(updatedAt) || 0, (playlist.updatedAt || 0) + 1),
+      };
+      delete next.customCover;
+      delete next.customCoverPath;
+      delete next.customCoverHash;
+      delete next.customCoverType;
+      delete next.customCoverUpdatedAt;
+      if (fields && typeof fields.customCover === 'string' && fields.customCover.trim()) {
+        next.customCover = clip(fields.customCover, 1600);
+        next.customCoverPath = clip(fields.customCoverPath, 500) || undefined;
+        next.customCoverHash = clip(fields.customCoverHash, 128) || undefined;
+        next.customCoverType = clip(fields.customCoverType, 80) || undefined;
+        next.customCoverUpdatedAt =
+          Number.isFinite(Number(fields.customCoverUpdatedAt)) && Number(fields.customCoverUpdatedAt) > 0
+            ? Number(fields.customCoverUpdatedAt)
+            : next.updatedAt;
+      }
+      output = next;
+      return next;
+    });
+    if (!output) throw new Error('Playlist not found.');
+    commit({ ...data, playlists });
+    return output;
+  },
+
+  /**
+   * Merge local cloud-backed playlists into the on-device library. Only newer
+   * remote records replace matching local rows, so an unsynced change made on
+   * this device is not clobbered by an older cloud snapshot.
+   */
+  mergeCloudPlaylists(incoming: LocalPlaylist[]): LibraryData {
+    const data = libraryStore.get();
+    if (!Array.isArray(incoming) || !incoming.length) return data;
+    const existingById = new Map(data.playlists.map((playlist) => [playlist.id, playlist]));
+    const incomingById = new Map<string, LocalPlaylist>();
+    for (const raw of incoming) {
+      if (!raw || typeof raw !== 'object') continue;
+      const id = typeof raw.id === 'string' ? raw.id.trim() : '';
+      const ownerUid = typeof raw.ownerUid === 'string' ? raw.ownerUid.trim() : '';
+      if (!id || !ownerUid) continue;
+      const tracks = Array.isArray(raw.tracks)
+        ? (() => {
+            const seen = new Set<string>();
+            return raw.tracks.filter((track) => {
+              if (!track?.id || seen.has(track.id)) return false;
+              seen.add(track.id);
+              return true;
+            });
+          })()
+        : [];
+      const createdAt = Number(raw.createdAt) || Date.now();
+      const updatedAt = Number(raw.updatedAt) || createdAt;
+      const remote: LocalPlaylist = {
+        id,
+        name: clip(raw.name, 100) || 'Imported playlist',
+        description: clip(raw.description, 500),
+        createdAt,
+        updatedAt,
+        tracks,
+        ownerUid,
+      };
+      if (typeof raw.cover === 'string' && raw.cover.trim()) remote.cover = clip(raw.cover, 1600);
+      if (typeof raw.remoteId === 'string' && raw.remoteId.trim()) remote.remoteId = clip(raw.remoteId, 120);
+      if (typeof raw.customCover === 'string' && raw.customCover.trim()) {
+        remote.customCover = clip(raw.customCover, 1600);
+        if (typeof raw.customCoverPath === 'string' && raw.customCoverPath.trim()) {
+          remote.customCoverPath = clip(raw.customCoverPath, 500);
+        }
+        if (typeof raw.customCoverHash === 'string' && raw.customCoverHash.trim()) {
+          remote.customCoverHash = clip(raw.customCoverHash, 128);
+        }
+        if (typeof raw.customCoverType === 'string' && raw.customCoverType.trim()) {
+          remote.customCoverType = clip(raw.customCoverType, 80);
+        }
+        remote.customCoverUpdatedAt = Number(raw.customCoverUpdatedAt) || updatedAt;
+      }
+      incomingById.set(id, remote);
+    }
+    if (!incomingById.size) return data;
+
+    let changed = false;
+    const additions: LocalPlaylist[] = [];
+    const playlists = data.playlists.map((playlist) => {
+      const remote = incomingById.get(playlist.id);
+      if (!remote) return playlist;
+      if (playlist.ownerUid && playlist.ownerUid !== remote.ownerUid) return playlist;
+      if (remote.updatedAt > (Number(playlist.updatedAt) || 0)) {
+        changed = true;
+        return remote;
+      }
+      return playlist;
+    });
+    const knownIds = new Set(playlists.map((playlist) => playlist.id));
+    for (const remote of incomingById.values()) {
+      if (knownIds.has(remote.id)) continue;
+      changed = true;
+      knownIds.add(remote.id);
+      additions.push(remote);
+    }
+    if (!changed) return data;
+    additions.sort((a, b) => b.createdAt - a.createdAt);
+    return commit({ ...data, playlists: [...additions, ...playlists] });
   },
 
   renamePlaylist(id: string, name: string, description?: string): LocalPlaylist {

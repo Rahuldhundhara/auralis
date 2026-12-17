@@ -496,18 +496,56 @@ export function parseGrid(renderer: Raw): Shelf | undefined {
   };
 }
 
-export function continuationOf(value: Raw): string | undefined {
-  const cont = value?.continuations;
-  if (!Array.isArray(cont)) return undefined;
-  for (const c of cont) {
-    const token =
-      c?.nextContinuationData?.continuation ||
-      c?.nextRadioContinuationData?.continuation ||
-      c?.reloadContinuationData?.continuation ||
-      c?.nextContinuationData?.clickTrackingParams;
-    if (typeof token === 'string' && token.length > 20) return token;
+function continuationTokenFromItem(item: Raw): string | undefined {
+  if (!item || typeof item !== 'object') return undefined;
+  const renderer = item.continuationItemRenderer;
+  if (renderer) {
+    const candidates = [
+      renderer?.continuationEndpoint?.continuationCommand?.token,
+      renderer?.button?.buttonRenderer?.command?.continuationCommand?.token,
+      renderer?.button?.buttonRenderer?.navigationEndpoint?.continuationCommand?.token,
+      renderer?.button?.buttonRenderer?.serviceEndpoint?.continuationCommand?.token,
+      renderer?.navigationEndpoint?.continuationCommand?.token,
+      renderer?.reloadContinuationData?.continuation,
+    ];
+    for (const token of candidates) {
+      if (typeof token === 'string' && token.length > 20) return token;
+    }
+  }
+  const direct = item?.continuationCommand?.token;
+  return typeof direct === 'string' && direct.length > 20 ? direct : undefined;
+}
+
+function continuationTokenFromContents(contents: unknown): string | undefined {
+  if (!Array.isArray(contents)) return undefined;
+  for (const item of contents) {
+    const token = continuationTokenFromItem(item);
+    if (token) return token;
   }
   return undefined;
+}
+
+export function continuationOf(value: Raw): string | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const cont = value?.continuations;
+  if (Array.isArray(cont)) {
+    for (const c of cont) {
+      const token =
+        c?.nextContinuationData?.continuation ||
+        c?.nextRadioContinuationData?.continuation ||
+        c?.reloadContinuationData?.continuation ||
+        c?.continuationCommand?.token ||
+        c?.nextContinuationData?.clickTrackingParams;
+      if (typeof token === 'string' && token.length > 20) return token;
+    }
+  }
+  const direct = continuationTokenFromItem(value);
+  if (direct) return direct;
+  return (
+    continuationTokenFromContents(value?.contents) ||
+    continuationTokenFromContents(value?.items) ||
+    continuationTokenFromContents(value?.continuationItems)
+  );
 }
 
 /** Every section list in the response, in visual order. */
@@ -1324,22 +1362,124 @@ export function parseSearchContinuation(json: Raw): SearchResults {
 }
 
 export function parseDetailContinuation(json: Raw): { tracks: Track[]; continuation?: string } {
-  const shelf =
-    json?.continuationContents?.musicPlaylistShelfContinuation ||
-    json?.continuationContents?.musicShelfContinuation ||
-    json?.continuationContents?.sectionListContinuation?.contents?.find(
-      (n: Raw) => n?.musicPlaylistShelfRenderer || n?.musicShelfRenderer,
-    );
-  const target = shelf?.musicPlaylistShelfRenderer || shelf?.musicShelfRenderer || shelf;
-  const tracks: Track[] = [];
-  for (const item of target?.contents || []) {
-    if (item?.musicResponsiveListItemRenderer) {
-      const track = parseResponsiveItem(item.musicResponsiveListItemRenderer);
-      if (track) tracks.push(track);
-    } else if (item?.musicMultiRowListItemRenderer) {
-      const track = parseMultiRowItem(item.musicMultiRowListItemRenderer);
-      if (track) tracks.push(track);
+  const contentLists: Raw[][] = [];
+  let continuation: string | undefined;
+
+  const addContentList = (items: unknown, source?: Raw) => {
+    if (!Array.isArray(items) || !items.length) return;
+    contentLists.push(items as Raw[]);
+    if (!continuation) continuation = continuationOf(source) || continuationTokenFromContents(items);
+  };
+
+  // Legacy continuation responses wrap the shelf under continuationContents.
+  const legacy = json?.continuationContents;
+  if (legacy) {
+    const shelf = legacy.musicPlaylistShelfContinuation || legacy.musicShelfContinuation;
+    if (shelf) {
+      addContentList(shelf.contents, shelf);
+    } else if (legacy.sectionListContinuation) {
+      const sectionList = legacy.sectionListContinuation;
+      addContentList(sectionList.contents, sectionList);
+      if (!continuation) continuation = continuationOf(legacy);
     }
   }
-  return { tracks, continuation: continuationOf(target) };
+
+  // Current YouTube Music responses return one or more continuation commands
+  // in onResponseReceivedActions/Endpoints. Their items contain the next page
+  // of musicResponsiveListItemRenderer rows plus the trailing token.
+  const actionLists = [
+    json?.onResponseReceivedActions,
+    json?.onResponseReceivedEndpoints,
+    json?.onResponseReceivedCommands,
+  ];
+  for (const actions of actionLists) {
+    if (!Array.isArray(actions)) continue;
+    for (const action of actions) {
+      const append =
+        action?.appendContinuationItemsAction?.continuationItems ||
+        action?.reloadContinuationItemsCommand?.continuationItems ||
+        action?.reloadContinuationItemsAction?.continuationItems;
+      if (Array.isArray(append)) addContentList(append, action);
+      const commandItems = action?.continuationCommand?.continuationItems;
+      if (Array.isArray(commandItems)) addContentList(commandItems, action);
+    }
+  }
+
+  // Defensive fallback for future/alternate nesting: locate a playlist shelf
+  // renderer directly instead of silently returning zero tracks.
+  if (!contentLists.length) {
+    const visit = (node: Raw, depth = 0) => {
+      if (!node || typeof node !== 'object' || depth > 10 || continuation) return;
+      if (node.musicPlaylistShelfRenderer?.contents) {
+        addContentList(node.musicPlaylistShelfRenderer.contents, node.musicPlaylistShelfRenderer);
+        return;
+      }
+      if (node.musicShelfRenderer?.contents) {
+        addContentList(node.musicShelfRenderer.contents, node.musicShelfRenderer);
+        return;
+      }
+      for (const [key, child] of Object.entries(node)) {
+        if (key === 'continuations' || key === 'responseContext') continue;
+        visit(child, depth + 1);
+        if (contentLists.length) return;
+      }
+    };
+    visit(json);
+  }
+
+  const tracks: Track[] = [];
+  const seen = new Set<string>();
+  let scannedContinuation = false;
+
+  const scanItems = (items: Raw[], depth = 0) => {
+    for (const item of items) {
+      if (!item || typeof item !== 'object' || depth > 5) continue;
+      const token = continuationTokenFromItem(item);
+      if (token) {
+        if (!continuation) continuation = token;
+        scannedContinuation = true;
+        continue;
+      }
+      if (item.musicResponsiveListItemRenderer) {
+        const track = parseResponsiveItem(item.musicResponsiveListItemRenderer);
+        if (track?.id && !seen.has(track.id)) {
+          seen.add(track.id);
+          tracks.push(track);
+        }
+        continue;
+      }
+      if (item.musicMultiRowListItemRenderer) {
+        const track = parseMultiRowItem(item.musicMultiRowListItemRenderer);
+        if (track?.id && !seen.has(track.id)) {
+          seen.add(track.id);
+          tracks.push(track);
+        }
+        continue;
+      }
+      const shelf = item.musicPlaylistShelfRenderer || item.musicShelfRenderer;
+      if (shelf) {
+        const token = continuationOf(shelf);
+        if (token && !continuation) continuation = token;
+        if (Array.isArray(shelf.contents)) scanItems(shelf.contents, depth + 1);
+        continue;
+      }
+      if (item.itemSectionRenderer && Array.isArray(item.itemSectionRenderer.contents)) {
+        scanItems(item.itemSectionRenderer.contents, depth + 1);
+        continue;
+      }
+      if (item.sectionListRenderer && Array.isArray(item.sectionListRenderer.contents)) {
+        scanItems(item.sectionListRenderer.contents, depth + 1);
+      }
+    }
+  };
+
+  for (const contents of contentLists) scanItems(contents);
+
+  if (!continuation) continuation = continuationOf(json);
+  // Avoid reusing the page's only token when there were no playable tracks and
+  // no trailing continuation item (a malformed/end-of-list response).
+  if (!tracks.length && !scannedContinuation && !continuationTokenFromContents(contentLists.flat())) {
+    return { tracks: [], continuation: undefined };
+  }
+  return { tracks, continuation };
 }

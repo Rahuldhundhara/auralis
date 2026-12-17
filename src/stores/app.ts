@@ -7,12 +7,15 @@ import type {
   DownloadProgress,
   LibraryData,
   LocalPlaylist,
+  PlaylistCoverFields,
+  PlaylistImportFailure,
   PlaylistImportResult,
   Settings,
   Track,
 } from '@shared/types';
 import { toast } from './ui';
 import { useCloudStore } from './cloud';
+import { cleanupUnusedPlaylistCover } from '../lib/playlistCoverStorage';
 
 interface AppState {
   ready: boolean;
@@ -30,12 +33,20 @@ interface AppState {
   addRecent: (track: Track) => Promise<void>;
   recordEvent: (track: Track, completed: boolean) => Promise<void>;
   createPlaylist: (name: string, description?: string) => Promise<LocalPlaylist>;
-  importPlaylist: (url: string) => Promise<PlaylistImportResult>;
+  importPlaylist: (
+    url: string,
+    retryItems?: PlaylistImportFailure[],
+  ) => Promise<PlaylistImportResult>;
   renamePlaylist: (id: string, name: string, description?: string) => Promise<LocalPlaylist>;
   deletePlaylist: (id: string) => Promise<void>;
   addToPlaylist: (id: string, track: Track) => Promise<LocalPlaylist>;
   removeFromPlaylist: (id: string, trackId: string) => Promise<void>;
   reorderPlaylist: (id: string, from: number, to: number) => Promise<void>;
+  setPlaylistCover: (
+    id: string,
+    fields: PlaylistCoverFields | null,
+    kind?: 'local' | 'cloud',
+  ) => Promise<void>;
   addSearchHistory: (query: string) => Promise<void>;
   removeSearchHistory: (query: string) => Promise<void>;
   clearSearchHistory: () => Promise<void>;
@@ -333,16 +344,32 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   createPlaylist: async (name, description) => {
-    const playlist = await window.auralis.library.createPlaylist(name, description, useCloudStore.getState().uid || undefined);
+    const uid = useCloudStore.getState().uid || undefined;
+    const playlist = await window.auralis.library.createPlaylist(name, description, uid);
     set((state) => ({
       library: { ...state.library, playlists: [playlist, ...state.library.playlists.filter((item) => item.id !== playlist.id)] },
     }));
+    if (uid) {
+      await useCloudStore
+        .getState()
+        .syncLocalPlaylistMetadata(playlist)
+        .catch((error) => console.warn('[playlists] metadata sync failed:', error));
+    }
     return playlist;
   },
 
-  importPlaylist: async (url) => {
-    const result = await window.auralis.library.importPlaylist(url, useCloudStore.getState().uid || undefined);
+  importPlaylist: async (url, retryItems) => {
+    const uid = useCloudStore.getState().uid || undefined;
+    const result = await window.auralis.library.importPlaylist(url, uid, retryItems);
     await get().refreshLibrary();
+    if (uid) {
+      try {
+        await useCloudStore.getState().syncLocalPlaylistFull(result.playlist);
+      } catch (error) {
+        console.warn('[playlists] cloud sync failed:', error);
+        toast('Imported on this device, but cloud sync failed. Check your connection.', 'error');
+      }
+    }
     return result;
   },
 
@@ -354,10 +381,27 @@ export const useAppStore = create<AppState>((set, get) => ({
         playlists: state.library.playlists.map((item) => (item.id === id ? playlist : item)),
       },
     }));
+    const cloud = useCloudStore.getState();
+    if (cloud.uid && (!playlist.ownerUid || cloud.uid === playlist.ownerUid)) {
+      await cloud
+        .syncLocalPlaylistMetadata(playlist)
+        .catch((error) => console.warn('[playlists] metadata sync failed:', error));
+    }
     return playlist;
   },
 
   deletePlaylist: async (id) => {
+    const cloud = useCloudStore.getState();
+    const playlist = get().library.playlists.find((item) => item.id === id);
+    if (
+      cloud.uid &&
+      playlist &&
+      (!playlist.ownerUid || playlist.ownerUid === cloud.uid)
+    ) {
+      // Remove the cloud metadata (and its cover references) before deleting
+      // locally, so a server snapshot cannot resurrect the playlist.
+      await cloud.deletePlaylist(id);
+    }
     const library = await window.auralis.library.deletePlaylist(id);
     set({ library });
   },
@@ -370,6 +414,12 @@ export const useAppStore = create<AppState>((set, get) => ({
         playlists: state.library.playlists.map((item) => (item.id === id ? playlist : item)),
       },
     }));
+    const cloud = useCloudStore.getState();
+    if (cloud.uid && (!playlist.ownerUid || cloud.uid === playlist.ownerUid)) {
+      await cloud
+        .syncLocalPlaylistFull(playlist)
+        .catch((error) => console.warn('[playlists] song sync failed:', error));
+    }
     return playlist;
   },
 
@@ -381,6 +431,12 @@ export const useAppStore = create<AppState>((set, get) => ({
         playlists: state.library.playlists.map((item) => (item.id === id ? playlist : item)),
       },
     }));
+    const cloud = useCloudStore.getState();
+    if (cloud.uid && (!playlist.ownerUid || cloud.uid === playlist.ownerUid)) {
+      await cloud
+        .syncLocalPlaylistFull(playlist)
+        .catch((error) => console.warn('[playlists] song sync failed:', error));
+    }
   },
 
   reorderPlaylist: async (id, from, to) => {
@@ -391,6 +447,62 @@ export const useAppStore = create<AppState>((set, get) => ({
         playlists: state.library.playlists.map((item) => (item.id === id ? playlist : item)),
       },
     }));
+    const cloud = useCloudStore.getState();
+    if (cloud.uid && (!playlist.ownerUid || cloud.uid === playlist.ownerUid)) {
+      await cloud
+        .syncLocalPlaylistFull(playlist)
+        .catch((error) => console.warn('[playlists] song sync failed:', error));
+    }
+  },
+
+  setPlaylistCover: async (id, fields, kind = 'local') => {
+    const cloud = useCloudStore.getState();
+    if (kind === 'cloud') {
+      try {
+        await cloud.updateCloudPlaylistCover(id, fields);
+      } catch (error) {
+        if (cloud.uid && fields?.customCoverPath) {
+          await cleanupUnusedPlaylistCover(cloud.uid, fields.customCoverPath);
+        }
+        throw error;
+      }
+      return;
+    }
+
+    const playlist = get().library.playlists.find((item) => item.id === id);
+    if (!playlist) throw new Error('Playlist not found.');
+    const updatedAt = Math.max(Date.now(), (playlist.updatedAt || 0) + 1);
+    const next: LocalPlaylist = { ...playlist, updatedAt };
+    delete next.customCover;
+    delete next.customCoverPath;
+    delete next.customCoverHash;
+    delete next.customCoverType;
+    delete next.customCoverUpdatedAt;
+    if (fields?.customCover) {
+      next.customCover = fields.customCover;
+      if (fields.customCoverPath) next.customCoverPath = fields.customCoverPath;
+      if (fields.customCoverHash) next.customCoverHash = fields.customCoverHash;
+      if (fields.customCoverType) next.customCoverType = fields.customCoverType;
+      next.customCoverUpdatedAt = fields.customCoverUpdatedAt || updatedAt;
+    }
+
+    try {
+      if (cloud.uid && (!playlist.ownerUid || cloud.uid === playlist.ownerUid)) {
+        await cloud.syncLocalPlaylistMetadata(next, playlist.customCoverPath);
+      }
+      const saved = await window.auralis.library.setPlaylistCover(id, fields, updatedAt);
+      set((state) => ({
+        library: {
+          ...state.library,
+          playlists: state.library.playlists.map((item) => (item.id === id ? saved : item)),
+        },
+      }));
+    } catch (error) {
+      if (cloud.uid && fields?.customCoverPath) {
+        await cleanupUnusedPlaylistCover(cloud.uid, fields.customCoverPath);
+      }
+      throw error;
+    }
   },
 
   addSearchHistory: async (query) => {

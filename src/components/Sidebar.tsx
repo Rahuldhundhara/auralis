@@ -3,6 +3,7 @@ import {
   Compass,
   Download,
   Home,
+  Image as ImageIcon,
   LibraryBig,
   ListMusic,
   PanelLeftClose,
@@ -22,6 +23,7 @@ import { EQ_FREQUENCIES } from '../lib/eqPresets';
 import { confirmDialog, toast } from '../stores/ui';
 import { platformName } from '../lib/platform';
 import { trackThumbnail } from '../lib/image';
+import { playlistCoverArtwork } from '../lib/playlistCover';
 import { Artwork, IconButton } from './primitives';
 import logo from '../assets/logo.png';
 
@@ -274,6 +276,17 @@ export function Sidebar() {
     event.preventDefault();
     openMenu(event.clientX, event.clientY, [
       { label: 'Open playlist', icon: ListMusic, onClick: () => navigate({ page: 'local', id: playlist.id }) },
+      {
+        label: 'Edit playlist cover',
+        icon: ImageIcon,
+        onClick: () =>
+          openDialog({
+            type: 'edit-playlist-cover',
+            playlistId: playlist.id,
+            name: playlist.name,
+            kind: 'local',
+          }),
+      },
       { label: 'Rename', icon: Pencil, onClick: () => openDialog({ type: 'rename-playlist', playlist }) },
       { separator: true },
       {
@@ -392,7 +405,7 @@ export function Sidebar() {
                   title={playlist.name}
                 >
                   <Artwork
-                    src={playlist.cover || trackThumbnail(playlist.tracks[0])}
+                    src={playlistCoverArtwork(playlist)}
                     alt={playlist.name}
                     className="sidebar-playlist-art"
                   />

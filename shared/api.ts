@@ -7,6 +7,9 @@ import type {
   DownloadProgress,
   LastFmState,
   LibraryData,
+  PlaylistCoverFields,
+  PlaylistImportFailure,
+  PlaylistImportProgress,
   PlaylistImportResult,
   LocalPlaylist,
   LyricsResult,
@@ -60,12 +63,22 @@ export interface AuralisApi {
     }): Promise<LibraryData>;
     createPlaylist(name: string, description?: string, ownerUid?: string): Promise<LocalPlaylist>;
     adoptPlaylists(uid: string): Promise<LibraryData>;
-    importPlaylist(url: string, ownerUid?: string): Promise<PlaylistImportResult>;
+    importPlaylist(
+      url: string,
+      ownerUid?: string,
+      retryItems?: PlaylistImportFailure[],
+    ): Promise<PlaylistImportResult>;
     renamePlaylist(id: string, name: string, description?: string): Promise<LocalPlaylist>;
     deletePlaylist(id: string): Promise<LibraryData>;
     addToPlaylist(id: string, track: Track): Promise<LocalPlaylist>;
     removeFromPlaylist(id: string, trackId: string): Promise<LocalPlaylist>;
     reorderPlaylist(id: string, from: number, to: number): Promise<LocalPlaylist>;
+    setPlaylistCover(
+      id: string,
+      fields: PlaylistCoverFields | null,
+      updatedAt?: number,
+    ): Promise<LocalPlaylist>;
+    mergeCloudPlaylists(playlists: LocalPlaylist[]): Promise<LibraryData>;
     addSearchHistory(query: string): Promise<LibraryData>;
     removeSearchHistory(query: string): Promise<LibraryData>;
     clearSearchHistory(): Promise<LibraryData>;
@@ -160,6 +173,7 @@ export interface AuralisApi {
     onMediaKey(cb: (key: string) => void): () => void;
     onNavigate(cb: (path: string) => void): () => void;
     onLyricsTranslation(cb: (payload: { lineIndex: number; text: string }) => void): () => void;
+    onPlaylistImportProgress(cb: (progress: PlaylistImportProgress) => void): () => void;
   };
   shell: {
     openPath(path: string): Promise<string>;

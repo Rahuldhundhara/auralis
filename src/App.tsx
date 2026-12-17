@@ -10,7 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { AlertTriangle, RefreshCw } from 'lucide-react';
-import type { PersonalizationPreferences } from '@shared/types';
+import type { LocalPlaylist, PersonalizationPreferences } from '@shared/types';
 import type { Route } from './stores/nav';
 import { useNavStore } from './stores/nav';
 import { useAppStore } from './stores/app';
@@ -23,6 +23,7 @@ import { TopBar } from './components/TopBar';
 import { PlayerBar } from './components/PlayerBar';
 import { NowPlaying } from './components/NowPlaying';
 import { DialogHost } from './components/Dialogs';
+import { WelcomeOverlay } from './components/WelcomeOverlay';
 import { Splash } from './components/Splash';
 import { HomePage } from './pages/Home';
 import { ExplorePage } from './pages/Explore';
@@ -37,7 +38,7 @@ import { LocalPlaylistPage } from './pages/LocalPlaylist';
 import { SettingsPage } from './pages/Settings';
 import { AuthPage } from './pages/Auth';
 import { useAuthStore } from './stores/auth';
-import { useCloudStore } from './stores/cloud';
+import { cloudPlaylistToLocal, useCloudStore } from './stores/cloud';
 import { UpdateGate } from './components/UpdateGate';
 import { useUpdateStore } from './stores/update';
 
@@ -259,37 +260,65 @@ export default function App() {
   const localPersonalizationOwner = useAppStore((state) => state.settings.personalizationOwnerUid) || '';
   const cloudPersonalization = useCloudStore((state) => state.personalization);
   const cloudPersonalizationLoaded = useCloudStore((state) => state.personalizationLoaded);
+  const cloudPersonalizationUnavailable = useCloudStore(
+    (state) => state.personalizationUnavailable,
+  );
+  const cloudPendingWelcome = useCloudStore((state) => state.newUserWelcomePending);
+  const cloudWelcomeShown = useCloudStore((state) => state.newUserWelcomeShown);
+  const cloudUid = useCloudStore((state) => state.uid);
+  const cloudPlaylists = useCloudStore((state) => state.playlists);
+  const cloudPlaylistsLoaded = useCloudStore((state) => state.playlistsLoaded);
   const onboardingOpen = useUiStore((state) => state.onboardingOpen);
   const authInitializing = useAuthStore((state) => state.initializing);
   const authUser = useAuthStore((state) => state.user);
+  const authProfile = useAuthStore((state) => state.profile);
   const authConfigured = useAuthStore((state) => state.configured);
+  const returningWelcomePending = useAuthStore((state) => state.returningWelcomePending);
   const subscribeAuth = useAuthStore((state) => state.subscribe);
   const authUid = authUser?.uid || '';
   const localOnboardingCompleted = localPersonalization.onboardingCompleted;
-  const localOwnedByUser = Boolean(authUid) && (
-    localPersonalizationOwner === authUid ||
-    (!localPersonalizationOwner && localOnboardingCompleted)
-  );
+  // Only preferences owned by the signed-in account count as that account's
+  // local mirror. An ownerless/previous-account cache never proves onboarding.
+  const localOwnedByUser = Boolean(authUid) && localPersonalizationOwner === authUid;
   const localCompletedForUser = localOnboardingCompleted && localOwnedByUser;
   const cloudCompletedForUser = Boolean(cloudPersonalization?.onboardingCompleted);
-  const onboardingCompleted = cloudCompletedForUser || localCompletedForUser;
-  // Wait for the account's preferences before deciding whether to show
-  // onboarding, so a returning user on a new device never sees a flash of
-  // the onboarding flow while Firestore is still loading.
-  const preferencesReady = Boolean(authUser) && (cloudPersonalizationLoaded || localOwnedByUser);
-  const waitingForCloudCacheSync = cloudCompletedForUser && !localCompletedForUser;
+  const offlineLocalFallback =
+    cloudPersonalizationLoaded &&
+    cloudPersonalizationUnavailable &&
+    localCompletedForUser;
+  const onboardingCompleted = cloudCompletedForUser || offlineLocalFallback;
+  // Wait for the account's authoritative Firestore snapshot before choosing
+  // between onboarding and Home, so a network/cache delay can never skip a new
+  // account's onboarding or flash it for a returning account.
+  const preferencesReady = Boolean(authUser) && cloudPersonalizationLoaded;
   const postSplash = ready && splashDone;
-  // If Firestore has completed preferences for this account, only show the
-  // app once this device's cache belongs to that same completed account.
-  // This prevents a one-frame flash of another account's local cache after
-  // switching users while the cloud snapshot is copied down.
-  const showApp = postSplash && Boolean(authUser) && localCompletedForUser;
+  const cloudPreferencesMirrored =
+    cloudCompletedForUser &&
+    localCompletedForUser &&
+    (!cloudPersonalization || samePersonalization(localPersonalization, cloudPersonalization));
+  const showApp =
+    postSplash &&
+    Boolean(authUser) &&
+    !returningWelcomePending &&
+    (cloudPreferencesMirrored || offlineLocalFallback);
+  const showOnboarding =
+    postSplash &&
+    Boolean(authUser) &&
+    preferencesReady &&
+    !onboardingCompleted &&
+    !cloudPersonalizationUnavailable;
+  const waitingForAccountData = postSplash && Boolean(authUser) && !showApp && !showOnboarding;
 
   useEffect(() => subscribeAuth(), [subscribeAuth]);
 
   useEffect(() => {
+    // Subscriptions are account-scoped, not profile-object-scoped. Re-running
+    // this effect for a refreshed User object tears down and rebuilds every
+    // Firestore listener, which can leave the new listener on a cache-only
+    // snapshot and strand the app on the splash screen.
     useCloudStore.getState().subscribe(authUser);
-  }, [authUser]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authUid]);
 
   // Keep the on-device preference cache tied to the signed-in account.
   // A returning user's Firestore preferences win; otherwise this account's
@@ -299,7 +328,7 @@ export default function App() {
     const state = useAppStore.getState();
     const current = state.settings.personalization;
     const owner = state.settings.personalizationOwnerUid || '';
-    const belongsToUser = owner === authUid || (!owner && current.onboardingCompleted);
+    const belongsToUser = owner === authUid;
     if (cloudPersonalization?.onboardingCompleted) {
       if (owner !== authUid || !belongsToUser || !samePersonalization(current, cloudPersonalization)) {
         void state
@@ -308,28 +337,93 @@ export default function App() {
       }
       return;
     }
-    if (belongsToUser && current.onboardingCompleted) {
-      if (owner !== authUid) {
-        void state.updateSettings({ personalizationOwnerUid: authUid }).catch(() => {});
-      }
-      void useCloudStore.getState().syncPersonalization(current).catch(() => {});
+    if (cloudPersonalizationUnavailable && belongsToUser && current.onboardingCompleted) {
+      // Offline/cache-only session: continue with this account's own local
+      // mirror. Do not write an unconfirmed completion flag back as authority.
       return;
     }
-    // Different account (or stale data from a previous profile): start this
-    // account with a clean slate so its own three-step onboarding runs.
-    if (
-      owner !== authUid ||
-      current.onboardingCompleted ||
-      current.preferredLanguages.length ||
-      current.preferredGenres.length ||
-      current.favoriteArtists.length ||
-      current.uiLanguage !== 'en'
-    ) {
+    // Authoritative account document says onboarding is incomplete (or the
+    // account document does not exist yet): reset any previous account's
+    // cached preferences and start this account with a clean slate.
+    const alreadyFresh =
+      belongsToUser &&
+      !current.onboardingCompleted &&
+      current.preferredLanguages.length === 0 &&
+      current.preferredGenres.length === 0 &&
+      current.favoriteArtists.length === 0 &&
+      current.uiLanguage === 'en';
+    if (!alreadyFresh) {
       void state
         .updateSettings({ personalization: freshPersonalization(), personalizationOwnerUid: authUid })
         .catch(() => {});
     }
-  }, [authUid, cloudPersonalization, cloudPersonalizationLoaded]);
+  }, [
+    authUid,
+    cloudPersonalization,
+    cloudPersonalizationLoaded,
+    cloudPersonalizationUnavailable,
+  ]);
+
+  // Hydrate the local playlist cache from authoritative cloud metadata
+  // (including custom covers and songs) after sign-in, account switches and
+  // fresh installations. Newer local rows win until their queued sync lands.
+  useEffect(() => {
+    if (!authUid || cloudUid !== authUid || !cloudPlaylistsLoaded) return;
+    const incoming: LocalPlaylist[] = cloudPlaylists
+      .filter((playlist) => playlist.kind === 'local' && playlist.songsLoaded)
+      .map((playlist) => cloudPlaylistToLocal(playlist, authUid));
+    if (!incoming.length) return;
+    let cancelled = false;
+    window.auralis.library
+      .mergeCloudPlaylists(incoming)
+      .then((library) => {
+        if (!cancelled) useAppStore.setState({ library });
+      })
+      .catch((error) => console.warn('[playlists] cloud hydration failed:', error));
+    return () => {
+      cancelled = true;
+    };
+  }, [authUid, cloudUid, cloudPlaylists, cloudPlaylistsLoaded]);
+
+  // One-time new-account celebration. The Firestore pending/ack fields are
+  // authoritative across devices; the per-uid local key protects against a
+  // network retry repeating the animation on this device before ack lands.
+  // Layout effect ensures the burst is mounted before Home's first paint.
+  useLayoutEffect(() => {
+    if (
+      !showApp ||
+      !authUid ||
+      !cloudPendingWelcome ||
+      cloudWelcomeShown ||
+      cloudPersonalizationUnavailable
+    ) {
+      return;
+    }
+    const cloud = useCloudStore.getState();
+    const localKey = `auralis.newUserWelcomeShown.${authUid}`;
+    try {
+      if (localStorage.getItem(localKey) === '1') {
+        void cloud.acknowledgeNewUserWelcome().catch(() => {});
+        return;
+      }
+      localStorage.setItem(localKey, '1');
+    } catch {}
+    const name =
+      authProfile?.name?.trim() ||
+      authUser?.displayName?.trim() ||
+      authUser?.email?.split('@')[0] ||
+      'Music Lover';
+    useUiStore.getState().showWelcome({ kind: 'new-user', name, uid: authUid });
+    void cloud.acknowledgeNewUserWelcome().catch(() => {});
+  }, [
+    showApp,
+    authUid,
+    cloudPendingWelcome,
+    cloudWelcomeShown,
+    cloudPersonalizationUnavailable,
+    authProfile?.name,
+    authUser,
+  ]);
 
   // Account switch hygiene: stop playback when the account goes away, and
   // adopt any legacy local library rows into the account that signs in.
@@ -583,12 +677,16 @@ export default function App() {
             </main>
           </div>
         </div>
-      ) : preferencesReady && !waitingForCloudCacheSync ? (
+      ) : showOnboarding ? (
         <Onboarding
           key={authUid}
           onComplete={() => useUiStore.getState().closeOnboarding()}
           editing={onboardingCompleted}
         />
+      ) : waitingForAccountData ? (
+        <Splash />
+      ) : preferencesReady && !onboardingCompleted ? (
+        <Splash />
       ) : (
         <Splash />
       )}
@@ -603,6 +701,7 @@ export default function App() {
       ) : null}
       <DialogHost />
       <UpdateGate />
+      <WelcomeOverlay />
       <Toasts />
       <ContextMenu />
     </div>

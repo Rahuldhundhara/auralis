@@ -4,6 +4,7 @@ import type { ArtistRef, Card } from '@shared/types';
 import { useAppStore } from '../stores/app';
 import { useAuthStore } from '../stores/auth';
 import { useCloudStore } from '../stores/cloud';
+import { toast } from '../stores/ui';
 import { LANGUAGE_NAMES, type LanguageCode, t, tStep } from '../lib/i18n';
 import { Artwork } from './primitives';
 import { GenreGrid } from './GenreSelector';
@@ -274,14 +275,18 @@ export function Onboarding({ onComplete, editing = false }: OnboardingProps) {
               favoriteArtists: favoriteArtists.filter((artist) => artist.name),
               uiLanguage: primaryLanguage,
             };
-            await update({
-              personalization: prefs,
-              personalizationOwnerUid: authUid || useCloudStore.getState().uid || '',
-            });
-            void useCloudStore.getState().syncPersonalization(prefs).catch(() => {});
+            const cloud = useCloudStore.getState();
+            const uid = authUid || cloud.uid || '';
+            await cloud.syncPersonalization(prefs, { firstOnboarding: !editing });
+            await update({ personalization: prefs, personalizationOwnerUid: uid });
             onComplete();
           } catch (error: any) {
             console.error('[onboarding] failed to save preferences:', error);
+            setCurating(false);
+            toast(
+              `Could not save your preferences: ${error?.message || error}. Check your connection and try again.`,
+              'error',
+            );
           } finally {
             setSaving(false);
           }

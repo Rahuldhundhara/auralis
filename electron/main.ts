@@ -21,7 +21,14 @@ import http from 'node:http';
 import https from 'node:https';
 import path from 'node:path';
 import { Readable } from 'node:stream';
-import type { PlaylistImportResult, Settings, Track } from '../shared/types';
+import type {
+  PlaylistCoverFields,
+  PlaylistImportFailure,
+  PlaylistImportProgress,
+  PlaylistImportResult,
+  Settings,
+  Track,
+} from '../shared/types';
 import { ytm } from './services/ytm';
 import { innertube } from './services/innertube';
 import {
@@ -60,6 +67,15 @@ import {
 const APP_ID = 'com.auralis.music';
 const isDev = !process.env.AURALIS_FORCE_PROD && (Boolean(process.env.AURALIS_DEV) || !app.isPackaged);
 const devUrl = 'http://localhost:5173';
+const authEmulatorOrigin =
+  process.env.AURALIS_FIREBASE_EMULATORS === '1' ? 'http://127.0.0.1:9099' : '';
+
+function isGoogleAuthUrl(url: string): boolean {
+  return (
+    /^https:\/\/(accounts\.google\.com|apis\.google\.com|auralis-b8a45\.firebaseapp\.com)/.test(url) ||
+    Boolean(authEmulatorOrigin && url.startsWith(`${authEmulatorOrigin}/`))
+  );
+}
 
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
@@ -362,9 +378,7 @@ function createWindow() {
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (
-      /^https:\/\/(accounts\.google\.com|apis\.google\.com|auralis-b8a45\.firebaseapp\.com)/.test(url)
-    ) {
+    if (isGoogleAuthUrl(url)) {
       return { action: 'allow', webPreferences: { sandbox: false, nodeIntegration: false } };
     }
     void openExternal(url);
@@ -377,7 +391,7 @@ function createWindow() {
       url.startsWith(devUrl) ||
       (rendererUrl && url.startsWith(rendererUrl)) ||
       url.startsWith('file://') ||
-      /^https:\/\/(accounts\.google\.com|apis\.google\.com|auralis-b8a45\.firebaseapp\.com)/.test(url);
+      isGoogleAuthUrl(url);
     if (!allowed) {
       event.preventDefault();
       void openExternal(url);
@@ -1258,65 +1272,265 @@ function registerIpc() {
     libraryService.createPlaylist(name, description, ownerUid),
   );
   ipcMain.handle('library:adopt-playlists', (_event, uid: string) => libraryService.adoptPlaylists(uid));
-  ipcMain.handle('library:import-playlist', async (_event, input: string, ownerUid?: string): Promise<PlaylistImportResult> => {
-    const external = parseExternalPlaylist(input);
-    if (external) {
-      const page = external.kind === 'spotify'
-        ? await fetchSpotifyPlaylist(external.id)
-        : await fetchJiosaavnPlaylist(external.id);
-      const tracks = await matchToTracks(page.items);
-      if (!tracks.length) {
-        throw new Error('None of those songs could be found on YouTube Music.');
+  ipcMain.handle(
+    'library:import-playlist',
+    async (
+      event,
+      input: string,
+      ownerUid?: string,
+      retryItems?: PlaylistImportFailure[],
+    ): Promise<PlaylistImportResult> => {
+      const sendProgress = (progress: PlaylistImportProgress) => {
+        if (event.sender.isDestroyed()) return;
+        event.sender.send('playlist-import-progress', progress);
+      };
+
+      const external = parseExternalPlaylist(input);
+      if (external) {
+        const remoteId = `${external.kind}:${external.id}`;
+        const existing = libraryService
+          .get()
+          .playlists.find(
+            (playlist) =>
+              playlist.remoteId === remoteId &&
+              (!ownerUid || !playlist.ownerUid || playlist.ownerUid === ownerUid),
+          );
+        const retrying = Array.isArray(retryItems) && retryItems.length > 0;
+        let title =
+          existing?.name || (external.kind === 'spotify' ? 'Spotify playlist' : 'JioSaavn playlist');
+        let items: Array<{
+          title: string;
+          artist: string;
+          index?: number;
+          beforeTrackId?: string;
+          afterTrackId?: string;
+        }> = [];
+
+        if (retrying) {
+          items = (retryItems || [])
+            .map((item) => ({
+              title: String(item?.title || '').trim(),
+              artist: String(item?.artist || '').trim(),
+              index: Number.isFinite(Number(item?.index)) ? Number(item.index) : undefined,
+              beforeTrackId:
+                typeof item?.beforeTrackId === 'string' && item.beforeTrackId
+                  ? item.beforeTrackId
+                  : undefined,
+              afterTrackId:
+                typeof item?.afterTrackId === 'string' && item.afterTrackId
+                  ? item.afterTrackId
+                  : undefined,
+            }))
+            .filter((item) => Boolean(item.title));
+          if (!items.length) throw new Error('There are no failed songs to retry.');
+          sendProgress({
+            stage: 'matching',
+            playlistName: title,
+            processed: 0,
+            total: items.length,
+            message: `Retrying ${items.length} ${items.length === 1 ? 'song' : 'songs'}…`,
+          });
+        } else {
+          sendProgress({
+            stage: 'fetching',
+            playlistName: title,
+            processed: 0,
+            message: 'Loading playlist…',
+          });
+          const reportFetch = (loaded: number, total: number) => {
+            if (!total) return;
+            sendProgress({
+              stage: 'fetching',
+              playlistName: title,
+              processed: loaded,
+              total,
+              message: `Loading songs ${loaded} of ${total}`,
+            });
+          };
+          const page =
+            external.kind === 'spotify'
+              ? await fetchSpotifyPlaylist(external.id, reportFetch)
+              : await fetchJiosaavnPlaylist(external.id, reportFetch);
+          title = page.title || title;
+          items = page.items;
+          sendProgress({
+            stage: 'fetching',
+            playlistName: title,
+            processed: items.length,
+            total: items.length,
+            message: `Found ${items.length} ${items.length === 1 ? 'song' : 'songs'}`,
+          });
+        }
+
+        sendProgress({
+          stage: 'matching',
+          playlistName: title,
+          processed: 0,
+          total: items.length,
+          message: `Matching songs 0 of ${items.length}`,
+        });
+        const match = await matchToTracks(items, (progress) => {
+          sendProgress({
+            stage: 'matching',
+            playlistName: title,
+            processed: progress.processed,
+            total: progress.total,
+            imported: progress.matched,
+            failed: progress.failed,
+            message: `Matching songs ${progress.processed} of ${progress.total}`,
+          });
+        });
+
+        const before = existing?.tracks.length || 0;
+        const playlist = libraryService.importPlaylist(
+          title,
+          match.tracks,
+          remoteId,
+          external.kind === 'spotify' ? 'Imported from Spotify' : 'Imported from JioSaavn',
+          ownerUid,
+          retrying ? match.matched : undefined,
+        );
+        const added = Math.max(0, playlist.tracks.length - before);
+        const result: PlaylistImportResult = {
+          playlist,
+          imported: added,
+          skipped: Math.max(0, items.length - added - match.failed.length),
+          total: items.length,
+          failed: match.failed,
+        };
+        sendProgress({
+          stage: 'complete',
+          playlistName: title,
+          processed: items.length,
+          total: items.length,
+          imported: added,
+          failed: match.failed.length,
+          message: match.failed.length
+            ? `Imported ${added}; ${match.failed.length} ${match.failed.length === 1 ? 'song needs' : 'songs need'} a retry`
+            : `Imported ${added} ${added === 1 ? 'song' : 'songs'}`,
+        });
+        return result;
       }
-      const remoteId = `${external.kind}:${external.id}`;
+
+      const remoteId = parsePlaylistId(input);
+      sendProgress({
+        stage: 'fetching',
+        processed: 0,
+        message: 'Opening playlist…',
+      });
+      const page = await ytm.playlist(remoteId);
+      const title = page.header?.title || 'Imported playlist';
+      const expectedTotal = Number(page.header?.trackCount) || 0;
+      const tracks = tracksFromBrowse(page);
+      const seenTracks = new Set<string>(tracks.map((track) => track.id));
+      let continuation = page.continuation;
+      let progressTotal = (continuation ? Math.max(expectedTotal, tracks.length) : tracks.length) || undefined;
+      sendProgress({
+        stage: 'fetching',
+        playlistName: title,
+        processed: tracks.length,
+        total: progressTotal,
+        message: continuation
+          ? expectedTotal
+            ? `Loading tracks ${tracks.length} of ${expectedTotal}`
+            : `Loading tracks ${tracks.length}`
+          : `Loaded ${tracks.length} tracks`,
+      });
+      const seenContinuations = new Set<string>();
+      while (continuation) {
+        if (seenContinuations.has(continuation)) break;
+        seenContinuations.add(continuation);
+        let next: Awaited<ReturnType<typeof ytm.detailContinuation>> | undefined;
+        let lastError: unknown;
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          try {
+            next = await ytm.detailContinuation(continuation);
+            lastError = undefined;
+            break;
+          } catch (error) {
+            lastError = error;
+            if (attempt < 3) {
+              await new Promise((resolve) => setTimeout(resolve, 300 * attempt));
+            }
+          }
+        }
+        if (!next) {
+          const reason = lastError instanceof Error ? lastError.message : 'network error';
+          throw new Error(
+            `Playlist import stopped after ${tracks.length} songs: could not load the next page (${reason}).`,
+          );
+        }
+        for (const track of next.tracks) {
+          if (!track?.id || seenTracks.has(track.id)) continue;
+          seenTracks.add(track.id);
+          tracks.push(track);
+        }
+        const rawNextContinuation = next.continuation;
+        const hasNext = Boolean(
+          rawNextContinuation &&
+            rawNextContinuation !== continuation &&
+            !seenContinuations.has(rawNextContinuation),
+        );
+        progressTotal = (hasNext ? Math.max(expectedTotal, tracks.length) : tracks.length) || undefined;
+        sendProgress({
+          stage: 'fetching',
+          playlistName: title,
+          processed: tracks.length,
+          total: progressTotal,
+          message: hasNext
+            ? expectedTotal
+              ? `Loading tracks ${tracks.length} of ${expectedTotal}`
+              : `Loading tracks ${tracks.length}`
+            : `Loaded ${tracks.length} tracks`,
+        });
+        if (!hasNext) break;
+        continuation = rawNextContinuation!;
+        if (seenContinuations.has(continuation)) break;
+      }
+
+      if (!tracks.length) throw new Error('That playlist did not contain any playable songs.');
       const existing = libraryService
         .get()
-        .playlists.find((playlist) => playlist.remoteId === remoteId);
+        .playlists.find(
+          (playlist) =>
+            playlist.remoteId === remoteId &&
+            (!ownerUid || !playlist.ownerUid || playlist.ownerUid === ownerUid),
+        );
       const before = existing?.tracks.length || 0;
+      sendProgress({
+        stage: 'saving',
+        playlistName: title,
+        processed: tracks.length,
+        total: tracks.length,
+        message: 'Saving your playlist…',
+      });
       const playlist = libraryService.importPlaylist(
-        page.title,
+        title,
         tracks,
         remoteId,
-        external.kind === 'spotify' ? 'Imported from Spotify' : 'Imported from JioSaavn',
+        `Imported from YouTube Music · ${remoteId}`,
         ownerUid,
       );
-      return {
+      const added = Math.max(0, playlist.tracks.length - before);
+      const result: PlaylistImportResult = {
         playlist,
-        imported: Math.max(0, playlist.tracks.length - before),
-        skipped: Math.max(0, tracks.length - (playlist.tracks.length - before)),
+        imported: added,
+        skipped: Math.max(0, tracks.length - added),
         total: tracks.length,
+        failed: [],
       };
-    }
-    const remoteId = parsePlaylistId(input);
-    const page = await ytm.playlist(remoteId);
-    const tracks = tracksFromBrowse(page);
-    let continuation = page.continuation;
-    let pages = 0;
-    while (continuation && pages < 80 && tracks.length < 5000) {
-      const next = await ytm.detailContinuation(continuation);
-      tracks.push(...next.tracks);
-      continuation = next.continuation;
-      pages++;
-    }
-    if (!tracks.length) throw new Error('That playlist did not contain any playable songs.');
-    const existing = libraryService
-      .get()
-      .playlists.find((playlist) => playlist.remoteId === remoteId);
-    const before = existing?.tracks.length || 0;
-    const playlist = libraryService.importPlaylist(
-      page.header?.title || 'Imported playlist',
-      tracks,
-      remoteId,
-      `Imported from YouTube Music · ${remoteId}`,
-      ownerUid,
-    );
-    return {
-      playlist,
-      imported: Math.max(0, playlist.tracks.length - before),
-      skipped: Math.max(0, tracks.length - (playlist.tracks.length - before)),
-      total: tracks.length,
-    };
-  });
+      sendProgress({
+        stage: 'complete',
+        playlistName: title,
+        processed: tracks.length,
+        total: tracks.length,
+        imported: added,
+        failed: 0,
+        message: `Imported ${added} ${added === 1 ? 'song' : 'songs'}`,
+      });
+      return result;
+    },
+  );
   ipcMain.handle('library:rename-playlist', (_event, id: string, name: string, description?: string) =>
     libraryService.renamePlaylist(id, name, description),
   );
@@ -1329,6 +1543,14 @@ function registerIpc() {
   );
   ipcMain.handle('library:reorder-playlist', (_event, id: string, from: number, to: number) =>
     libraryService.reorderPlaylist(id, from, to),
+  );
+  ipcMain.handle(
+    'library:set-playlist-cover',
+    (_event, id: string, fields: PlaylistCoverFields | null, updatedAt?: number) =>
+      libraryService.setPlaylistCover(id, fields, updatedAt),
+  );
+  ipcMain.handle('library:merge-cloud-playlists', (_event, playlists) =>
+    libraryService.mergeCloudPlaylists(playlists),
   );
   ipcMain.handle('library:add-search-history', (_event, query: string) => libraryService.addSearchHistory(query));
   ipcMain.handle('library:remove-search-history', (_event, query: string) => libraryService.removeSearchHistory(query));

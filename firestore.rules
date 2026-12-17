@@ -1,0 +1,56 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function ownAccount(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    // All account data lives under users/{uid}. Every nested collection is
+    // explicitly owner-scoped so playlists, songs, likes, history, taste and
+    // personalization cannot be read or modified by another account.
+    match /users/{uid} {
+      allow read, write: if ownAccount(uid);
+
+      match /likedSongs/{songId} {
+        allow read, write: if ownAccount(uid);
+      }
+
+      match /history/{songId} {
+        allow read, write: if ownAccount(uid);
+      }
+
+      match /recentSongs/{songId} {
+        allow read, write: if ownAccount(uid);
+      }
+
+      match /skippedSongs/{songId} {
+        allow read, write: if ownAccount(uid);
+      }
+
+      match /taste/{documentId} {
+        allow read, write: if ownAccount(uid);
+      }
+
+      match /playlists/{playlistId} {
+        allow read, write: if ownAccount(uid);
+
+        match /songs/{songId} {
+          allow read, write: if ownAccount(uid);
+        }
+      }
+
+      match /{document=**} {
+        allow read, write: if false;
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,4 +1,4 @@
-import { memo, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
+import { memo, useEffect, useMemo, useState, type CSSProperties, type FormEvent } from 'react';
 import { ArrowLeft, ArrowRight, Check, Eye, EyeOff, Loader2, Lock, Mail, UserRound } from 'lucide-react';
 import { useAuthStore } from '../stores/auth';
 import { toast } from '../stores/ui';
@@ -77,7 +77,8 @@ const AuthScene = memo(function AuthScene() {
 });
 
 export function AuthPage() {
-  const { signIn, signUp, signInWithGoogle, sendPasswordReset, configured } = useAuthStore();
+  const { signIn, signUp, signInWithGoogle, sendPasswordReset, configured, error } = useAuthStore();
+  const pendingGoogleLinkEmail = useAuthStore((state) => state.pendingGoogleLinkEmail);
   const [mode, setMode] = useState<Mode>('login');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -88,13 +89,28 @@ export function AuthPage() {
   const [forgot, setForgot] = useState(false);
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => {
+    if (!pendingGoogleLinkEmail) return;
+    setMode('login');
+    setForgot(false);
+    setEmail((current) => current || pendingGoogleLinkEmail);
+  }, [pendingGoogleLinkEmail]);
+
   const run = async (action: () => Promise<void>, success: string) => {
     setBusy(true);
     try {
       await action();
       toast(success, 'success');
     } catch (error) {
-      toast((error as Error).message, 'error');
+      const text = (error as Error).message;
+      // Signup with an existing address should move the user straight to the
+      // login form with their email intact instead of leaving them stuck.
+      if (/already exists/i.test(text)) {
+        setMode('login');
+        setPassword('');
+        setConfirm('');
+      }
+      toast(text, 'error');
     } finally {
       setBusy(false);
     }
@@ -194,6 +210,11 @@ export function AuthPage() {
           </form>
         ) : (
           <>
+            {error ? (
+              <p className="auth-error" role="alert">
+                {error}
+              </p>
+            ) : null}
             <form onSubmit={submitEmail} className="auth-form" noValidate>
               {mode === 'signup' ? (
                 <label className="auth-field">

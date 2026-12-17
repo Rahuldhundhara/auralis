@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Download, ListMusic, MoreHorizontal, Pencil, Play, Search, Shuffle, Trash2 } from 'lucide-react';
+import { Download, Image as ImageIcon, ListMusic, MoreHorizontal, Pencil, Play, Search, Shuffle, Trash2 } from 'lucide-react';
 import type { Track } from '@shared/types';
 import { useAppStore, useVisiblePlaylists } from '../stores/app';
 import { useNavStore } from '../stores/nav';
@@ -7,6 +7,7 @@ import { usePlayerStore } from '../stores/player';
 import { confirmDialog, toast, useUiStore } from '../stores/ui';
 import { formatLongDuration, shuffleArray, timeAgo } from '../lib/format';
 import { artworkBackground, trackThumbnail } from '../lib/image';
+import { playlistCoverArtwork } from '../lib/playlistCover';
 import { Artwork, Button, EmptyState, IconButton, Spinner } from '../components/primitives';
 import { TrackList } from '../components/TrackList';
 
@@ -24,7 +25,9 @@ export function LocalPlaylistPage({ id }: { id: string }) {
   const [downloading, setDownloading] = useState<string | undefined>();
 
   const tracks = playlist?.tracks || [];
+  const customCover = playlist?.customCover;
   const covers = useMemo(() => {
+    if (customCover) return [customCover];
     const seen = new Set<string>();
     const output: string[] = [];
     for (const track of tracks) {
@@ -35,7 +38,7 @@ export function LocalPlaylistPage({ id }: { id: string }) {
       if (output.length === 4) break;
     }
     return output;
-  }, [tracks]);
+  }, [tracks, customCover]);
   const totalDuration = tracks.reduce((sum, track) => sum + (track.duration || 0), 0);
 
   if (!playlist) {
@@ -133,6 +136,17 @@ export function LocalPlaylistPage({ id }: { id: string }) {
       { label: 'Shuffle', icon: Shuffle, onClick: () => play(true) },
       { separator: true },
       { label: 'Edit details', icon: Pencil, onClick: () => openDialog({ type: 'rename-playlist', playlist }) },
+      {
+        label: 'Edit playlist cover',
+        icon: ImageIcon,
+        onClick: () =>
+          openDialog({
+            type: 'edit-playlist-cover',
+            playlistId: playlist.id,
+            name: playlist.name,
+            kind: 'local',
+          }),
+      },
       { label: 'Download all', icon: Download, onClick: downloadAll },
       { separator: true },
       { label: 'Delete playlist', icon: Trash2, danger: true, onClick: deleteThisPlaylist },
@@ -148,15 +162,19 @@ export function LocalPlaylistPage({ id }: { id: string }) {
           aria-hidden="true"
         />
         <div className="detail-hero-inner">
-          <div className="detail-cover local-playlist-cover">
+          <div className={`detail-cover local-playlist-cover${customCover ? ' has-custom-cover' : ''}`}>
             {covers.length ? (
               <div className={`cover-mosaic count-${covers.length}`}>
                 {covers.map((src, index) => (
-                  <Artwork src={src} alt="Playlist cover" key={`${src}-${index}`} />
+                  <Artwork src={src} alt={`${playlist.name} cover`} key={`${src}-${index}`} />
                 ))}
               </div>
             ) : (
-              <Artwork src={playlist.cover} alt={playlist.name} className="detail-art" />
+              <Artwork
+                src={playlistCoverArtwork(playlist)}
+                alt={playlist.name}
+                className="detail-art"
+              />
             )}
           </div>
           <div className="detail-copy">

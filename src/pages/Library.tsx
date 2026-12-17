@@ -4,6 +4,7 @@ import {
   Disc3,
   Heart,
   History,
+  Image as ImageIcon,
   LibraryBig,
   ListMusic,
   Link2,
@@ -21,7 +22,8 @@ import {
 import type { LocalPlaylist, Track } from '@shared/types';
 import { trackThumbnail } from '../lib/image';
 import { useAppStore, useEffectiveLiked, useVisiblePlaylists } from '../stores/app';
-import { useCloudStore } from '../stores/cloud';
+import { useCloudStore, type CloudPlaylist } from '../stores/cloud';
+import { playlistCoverArtwork } from '../lib/playlistCover';
 import { useNavStore, type Route } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
 import { confirmDialog, toast, useUiStore } from '../stores/ui';
@@ -46,11 +48,6 @@ const TABS: Array<{ id: LibraryTab; label: string; icon: React.ReactNode }> = [
   { id: 'cloud-playlists', label: 'Cloud playlists', icon: <ListMusic size={15} /> },
 ];
 
-function playlistCover(playlist?: LocalPlaylist): string | undefined {
-  if (!playlist) return undefined;
-  return playlist.cover || playlist.tracks.map(trackThumbnail).find(Boolean);
-}
-
 function LocalPlaylistCard({ playlist }: { playlist: LocalPlaylist }) {
   const navigate = useNavStore((state) => state.navigate);
   const openMenu = useUiStore((state) => state.openMenu);
@@ -74,6 +71,17 @@ function LocalPlaylistCard({ playlist }: { playlist: LocalPlaylist }) {
       },
       { separator: true },
       { label: 'Edit details', icon: Pencil, onClick: () => openDialog({ type: 'rename-playlist', playlist }) },
+      {
+        label: 'Edit playlist cover',
+        icon: ImageIcon,
+        onClick: () =>
+          openDialog({
+            type: 'edit-playlist-cover',
+            playlistId: playlist.id,
+            name: playlist.name,
+            kind: 'local',
+          }),
+      },
       {
         label: 'Delete playlist',
         icon: Trash2,
@@ -106,7 +114,18 @@ function LocalPlaylistCard({ playlist }: { playlist: LocalPlaylist }) {
     <article className="library-playlist-card" onContextMenu={menu}>
       <div className="library-playlist-art">
         <button type="button" onClick={() => navigate({ page: 'local', id: playlist.id })} aria-label={`Open ${playlist.name}`}>
-          <Artwork src={playlistCover(playlist)} alt={playlist.name} className="library-playlist-art-img" />
+          <Artwork src={playlistCoverArtwork(playlist)} alt={playlist.name} className="library-playlist-art-img" />
+        </button>
+        <button
+          type="button"
+          className="library-playlist-more"
+          onClick={(event) => {
+            event.stopPropagation();
+            menu(event);
+          }}
+          aria-label={`More options for ${playlist.name}`}
+        >
+          <MoreHorizontal size={17} />
         </button>
         <button type="button" className="library-playlist-play" onClick={play} aria-label={`Play ${playlist.name}`}>
           <Play size={16} fill="currentColor" />
@@ -125,7 +144,46 @@ function LocalPlaylistCard({ playlist }: { playlist: LocalPlaylist }) {
 
 function LocalPlaylistListRow({ playlist, index }: { playlist: LocalPlaylist; index: number }) {
   const navigate = useNavStore((state) => state.navigate);
+  const openMenu = useUiStore((state) => state.openMenu);
+  const openDialog = useUiStore((state) => state.openDialog);
+  const deletePlaylist = useAppStore((state) => state.deletePlaylist);
   const duration = playlist.tracks.reduce((sum, track) => sum + (track.duration || 0), 0);
+
+  const menu = (event: React.MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    openMenu(event.clientX, event.clientY, [
+      { label: 'Open playlist', icon: ListMusic, onClick: () => navigate({ page: 'local', id: playlist.id }) },
+      {
+        label: 'Edit playlist cover',
+        icon: ImageIcon,
+        onClick: () =>
+          openDialog({
+            type: 'edit-playlist-cover',
+            playlistId: playlist.id,
+            name: playlist.name,
+            kind: 'local',
+          }),
+      },
+      { separator: true },
+      {
+        label: 'Delete playlist',
+        icon: Trash2,
+        danger: true,
+        onClick: () =>
+          confirmDialog({
+            title: 'Delete playlist?',
+            message: `“${playlist.name}” will be removed. This cannot be undone.`,
+            confirmLabel: 'Delete',
+            danger: true,
+            onConfirm: async () => {
+              await deletePlaylist(playlist.id);
+              toast('Playlist deleted.', 'success');
+            },
+          }),
+      },
+    ]);
+  };
 
   const play = (event: React.MouseEvent) => {
     event.stopPropagation();
@@ -137,13 +195,27 @@ function LocalPlaylistListRow({ playlist, index }: { playlist: LocalPlaylist; in
   };
 
   return (
-    <div className="library-list-row" role="button" tabIndex={0} onClick={() => navigate({ page: 'local', id: playlist.id })}>
+    <div
+      className="library-list-row"
+      role="button"
+      tabIndex={0}
+      onClick={() => navigate({ page: 'local', id: playlist.id })}
+      onContextMenu={menu}
+    >
       <span className="library-list-index">{index + 1}</span>
-      <Artwork src={playlistCover(playlist)} alt={playlist.name} className="library-list-art" />
+      <Artwork src={playlistCoverArtwork(playlist)} alt={playlist.name} className="library-list-art" />
       <div className="library-list-copy">
         <strong>{playlist.name}</strong>
         <span>Playlist · {playlist.tracks.length} songs{duration ? ` · ${formatLongDuration(duration)}` : ''}</span>
       </div>
+      <button
+        type="button"
+        className="library-list-more"
+        onClick={menu}
+        aria-label={`More options for ${playlist.name}`}
+      >
+        <MoreHorizontal size={16} />
+      </button>
       <button type="button" className="library-list-play" onClick={play} aria-label={`Play ${playlist.name}`}>
         <Play size={14} fill="currentColor" />
       </button>
@@ -239,8 +311,10 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
   const cloudRecent = useCloudStore((state) => state.recent);
   const cloudPlaylists = useCloudStore((state) => state.playlists);
   const createCloudPlaylist = useCloudStore((state) => state.createPlaylist);
+  const deleteCloudPlaylist = useCloudStore((state) => state.deletePlaylist);
   const navigate = useNavStore((state) => state.navigate);
   const openDialog = useUiStore((state) => state.openDialog);
+  const openMenu = useUiStore((state) => state.openMenu);
   const [filter, setFilter] = useState('');
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const [cloudName, setCloudName] = useState('');
@@ -272,7 +346,7 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
 
   const heroPlaylist = visiblePlaylists[0];
   const heroArtwork =
-    playlistCover(heroPlaylist) ||
+    playlistCoverArtwork(heroPlaylist) ||
     library.savedAlbums[0]?.thumbnail ||
     likedSongs.map(trackThumbnail).find(Boolean);
   const heroTitle = heroPlaylist?.name || 'YOUR MIX';
@@ -614,25 +688,89 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
             </div>
             {filteredCloudPlaylists.length ? (
               <div className="library-playlist-grid">
-                {filteredCloudPlaylists.map((playlist) => (
-                  <article className="library-playlist-card" key={playlist.id}>
-                    <div className="library-playlist-art">
-                      <Artwork src={playlist.cover || trackThumbnail(playlist.songs[0])} alt={playlist.name} className="library-playlist-art-img" />
-                      <button
-                        type="button"
-                        className="library-playlist-play"
-                        aria-label={`Play ${playlist.name}`}
-                        onClick={() => playlist.songs.length && usePlayerStore.getState().playQueue(playlist.songs, 0, { fromPlaylist: true })}
-                      >
-                        <Play size={16} fill="currentColor" />
-                      </button>
-                    </div>
-                    <div className="library-playlist-text">
-                      <strong>{playlist.name}</strong>
-                      <span>{playlist.songs.length} {playlist.songs.length === 1 ? 'song' : 'songs'}</span>
-                    </div>
-                  </article>
-                ))}
+                {filteredCloudPlaylists.map((playlist: CloudPlaylist) => {
+                  const openCloudMenu = (event: React.MouseEvent) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    openMenu(event.clientX, event.clientY, [
+                      {
+                        label: 'Play playlist',
+                        icon: Play,
+                        disabled: !playlist.songs.length,
+                        onClick: () =>
+                          usePlayerStore
+                            .getState()
+                            .playQueue(playlist.songs, 0, { fromPlaylist: true }),
+                      },
+                      {
+                        label: 'Edit playlist cover',
+                        icon: ImageIcon,
+                        onClick: () =>
+                          openDialog({
+                            type: 'edit-playlist-cover',
+                            playlistId: playlist.id,
+                            name: playlist.name,
+                            kind: 'cloud',
+                          }),
+                      },
+                      { separator: true },
+                      {
+                        label: 'Delete cloud playlist',
+                        icon: Trash2,
+                        danger: true,
+                        onClick: () =>
+                          confirmDialog({
+                            title: 'Delete cloud playlist?',
+                            message: `“${playlist.name}” will be removed from your Auralis account.`,
+                            confirmLabel: 'Delete',
+                            danger: true,
+                            onConfirm: async () => {
+                              await deleteCloudPlaylist(playlist.id);
+                              toast('Cloud playlist deleted.', 'success');
+                            },
+                          }),
+                      },
+                    ]);
+                  };
+                  return (
+                    <article
+                      className="library-playlist-card"
+                      key={playlist.id}
+                      onContextMenu={openCloudMenu}
+                    >
+                      <div className="library-playlist-art">
+                        <Artwork
+                          src={playlistCoverArtwork(playlist)}
+                          alt={playlist.name}
+                          className="library-playlist-art-img"
+                        />
+                        <button
+                          type="button"
+                          className="library-playlist-more"
+                          aria-label={`More options for ${playlist.name}`}
+                          onClick={openCloudMenu}
+                        >
+                          <MoreHorizontal size={17} />
+                        </button>
+                        <button
+                          type="button"
+                          className="library-playlist-play"
+                          aria-label={`Play ${playlist.name}`}
+                          onClick={() =>
+                            playlist.songs.length &&
+                            usePlayerStore.getState().playQueue(playlist.songs, 0, { fromPlaylist: true })
+                          }
+                        >
+                          <Play size={16} fill="currentColor" />
+                        </button>
+                      </div>
+                      <div className="library-playlist-text">
+                        <strong>{playlist.name}</strong>
+                        <span>{playlist.songs.length} {playlist.songs.length === 1 ? 'song' : 'songs'}</span>
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
             ) : (
               <EmptyState icon={<ListMusic size={27} />} title="No cloud playlists" message="Create a playlist and it will sync to your Auralis account." />
