@@ -1,4 +1,36 @@
 <p align="center">
+  <a href="https://github.com/Rahuldhundhara/auralis/releases/tag/v1.0.9-android">
+    <img src="docs/holiday/banner-1.0.9.png" alt="Merry Christmas and Happy New Year from Auralis — Auralis 1.0.9 for Android" width="100%" />
+  </a>
+</p>
+
+<h2 align="center">🎄 Merry Christmas &amp; Happy New Year from Auralis!</h2>
+
+<p align="center">
+  <strong>Android 1.0.9 is under the tree</strong> — a limited-edition holiday look with a snowy boot splash,<br />
+  Santa-hat launcher icon and festive icons across the app, plus faster playback, a drag-to-reorder<br />
+  queue, custom accent colours and editable playlist covers.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Rahuldhundhara/auralis/releases/download/v1.0.9-android/Auralis-1.0.9-android.apk"><strong>⬇ Download Auralis-1.0.9-android.apk</strong></a>
+  · <a href="https://github.com/Rahuldhundhara/auralis/releases/tag/v1.0.9-android">Release notes &amp; checksums</a>
+  · <a href="docs/RELEASE-1.0.9.md">Full 1.0.9 notes</a>
+</p>
+
+| Snowy boot splash | Holiday Home | About with Christmas icon |
+| --- | --- | --- |
+| ![Christmas boot splash](docs/holiday/screenshot-boot-splash.png) | ![Holiday Home](docs/holiday/screenshot-home.png) | ![About screen](docs/holiday/screenshot-about.png) |
+
+| Settings + holiday spinner | Christmas launcher icon | Update ready for 1.0.8 users |
+| --- | --- | --- |
+| ![Settings screen](docs/holiday/screenshot-settings.png) | ![Launcher icon](docs/holiday/screenshot-launcher.png) | ![Update dialog on Auralis 1.0.8](docs/holiday/screenshot-update-dialog.png) |
+
+> 🎁 **A temporary festive outfit:** the holiday look is active through **10 January 2027** and restores the classic Auralis logo, launcher icon and original splash automatically at **11 January 2027, 00:00 local time**. Every installed **Auralis 1.0.4–1.0.8** for Android is offered 1.0.9 by the built-in updater — the APK is downloaded inside the app, verified against its published SHA-256 and handed to the Android installer. See the [Android update guide](https://github.com/Rahuldhundhara/auralis/blob/release/1.0.4-android/docs/APP-UPDATES.md).
+
+---
+
+<p align="center">
   <img src="resources/logo.png" width="280" alt="Auralis logo" />
 </p>
 
@@ -10,7 +42,7 @@
 </p>
 
 <p align="center">
-  <strong>Windows 1.3.0</strong> · Android 1.0.3 · <strong>Linux 1.0.2</strong> · GPL-3.0-or-later
+  <strong>Windows 1.3.0</strong> · Android 1.0.9 · <strong>Linux 1.0.2</strong> · GPL-3.0-or-later
 </p>
 
 <p align="center">
@@ -55,6 +87,19 @@ Auralis is a complete desktop front end for YouTube Music. It talks to the same 
 | ![Moods and genres](docs/screenshots/moods.png) | ![Offline downloads](docs/screenshots/downloads.png) |
 
 ## Install
+
+### Android 1.0.9
+
+The Android release is a signed APK for `arm64-v8a` and `armeabi-v7a`, published with a limited-edition Christmas look for the 2026–27 season. Older 1.0.4–1.0.8 builds receive it through the in-app updater.
+
+| File | SHA-256 |
+| --- | --- |
+| [`Auralis-1.0.9-android.apk`](https://github.com/Rahuldhundhara/auralis/releases/download/v1.0.9-android/Auralis-1.0.9-android.apk) | `e98d081b4799f262bed8b579258074a9f680667b5fcce73d11d988dab225341d` |
+| [`Auralis-1.0.9-android.aab`](https://github.com/Rahuldhundhara/auralis/releases/download/v1.0.9-android/Auralis-1.0.9-android.aab) | `b5b461b31963cdb6c8ff3cd6bd3edc588252a907f2237b50690204e3ed27f31d` |
+
+See [docs/RELEASE-1.0.9.md](docs/RELEASE-1.0.9.md) for what's new, checksums and build verification. The holiday look reverts automatically on **11 January 2027 at 00:00 local time**.
+
+### Windows 1.3.0
 
 Download the latest Windows x64 build from the [GitHub Releases page](https://github.com/Rahuldhundhara/auralis/releases/latest):
 
@@ -389,7 +434,9 @@ release/             Versioned installer and portable output (generated)
 
 ## Android
 
-Auralis also ships as a native Android app. It uses the same React renderer inside a
+Auralis also ships as a native Android app — **version 1.0.9**
+([download](https://github.com/Rahuldhundhara/auralis/releases/tag/v1.0.9-android),
+[release notes](docs/RELEASE-1.0.9.md)). It uses the same React renderer inside a
 WebView shell, with a local HTTP bridge, a foreground playback service and bundled
 yt-dlp. The Android build lives in [`android/`](android/README.md); see that guide
 for prerequisites, signing and the exact Gradle commands.
