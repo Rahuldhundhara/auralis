@@ -14,7 +14,7 @@ import {
   type Firestore,
   type Unsubscribe,
 } from 'firebase/firestore';
-import type { LocalPlaylist, TasteArtist, Track } from '@shared/types';
+import type { LocalPlaylist, PlaylistUpdate, TasteArtist, Track } from '@shared/types';
 import { db } from '../lib/firebase';
 import { trackArtwork } from '../lib/artwork';
 
@@ -63,6 +63,7 @@ interface CloudState {
   recordRecent: (track: Track) => Promise<void>;
   recordSkipped: (track: Track) => Promise<void>;
   createPlaylist: (name: string, cover?: string, description?: string, id?: string) => Promise<CloudPlaylist>;
+  updatePlaylist: (playlistId: string, updates: PlaylistUpdate) => Promise<void>;
   addToPlaylist: (playlistId: string, track: Track) => Promise<void>;
   addTracksToPlaylist: (playlistId: string, tracks: Track[]) => Promise<void>;
   removeFromPlaylist: (playlistId: string, songId: string) => Promise<void>;
@@ -180,6 +181,10 @@ export const useCloudStore = create<CloudState>((set, get) => ({
       onSnapshot(
         collection(firestore, `users/${uid}/playlists`),
         (snapshot) => {
+          // Re-read playlists keep their already-loaded songs: this collection
+          // listener also fires when only a playlist's name/cover changes, and
+          // existing per-playlist song listeners will not fire again for that.
+          const previousSongs = new Map(get().playlists.map((item) => [item.id, item.songs]));
           const next = snapshot.docs.map((item) => {
             const data = item.data() as { name?: string; cover?: string; description?: string };
             return {
@@ -187,7 +192,7 @@ export const useCloudStore = create<CloudState>((set, get) => ({
               name: data.name || 'Untitled playlist',
               cover: data.cover,
               description: data.description,
-              songs: [] as Track[],
+              songs: previousSongs.get(item.id) || ([] as Track[]),
             };
           });
           const byId = new Map(next.map((item) => [item.id, item]));
@@ -299,6 +304,40 @@ export const useCloudStore = create<CloudState>((set, get) => ({
     });
     set((state) => ({ playlists: [playlist, ...state.playlists] }));
     return playlist;
+  },
+
+  updatePlaylist: async (playlistId, updates) => {
+    const uid = get().uid;
+    if (!uid || !db) throw new Error('Sign in to update a cloud playlist.');
+    const current = get().playlists.find((item) => item.id === playlistId);
+    if (!current) throw new Error('Playlist not found.');
+    const name =
+      updates.name === undefined ? current.name : updates.name.trim().slice(0, 100) || current.name;
+    const description =
+      updates.description === undefined
+        ? current.description || ''
+        : updates.description.trim().slice(0, 500);
+    let cover = current.cover;
+    if (updates.cover !== undefined) {
+      cover = updates.cover.trim();
+      if (cover.length > 900_000) throw new Error('Cover image is too large.');
+    }
+    // Update the mirror first so the cover/name changes instantly even when
+    // Firestore is slow or offline; the write below is acknowledged later.
+    set((state) => ({
+      playlists: state.playlists.map((item) =>
+        item.id === playlistId
+          ? { ...item, name, description, cover: cover || undefined }
+          : item,
+      ),
+    }));
+    const fields: Record<string, string> = {};
+    if (updates.name !== undefined) fields.name = name;
+    if (updates.description !== undefined) fields.description = description;
+    if (updates.cover !== undefined) fields.cover = cover || '';
+    if (Object.keys(fields).length) {
+      await setDoc(doc(db, `users/${uid}/playlists`, playlistId), fields, { merge: true });
+    }
   },
 
   addToPlaylist: async (playlistId, track) => {

@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import {
   BarChart3,
+  Camera,
   Clock3,
   Disc3,
   Download,
@@ -42,11 +43,25 @@ const TABS: Array<{ id: LibraryTab; label: string; icon: React.ReactNode }> = [
 function CloudPlaylistCard({ playlist }: { playlist: CloudPlaylist }) {
   const navigate = useNavStore((state) => state.navigate);
   const openMenu = useUiStore((state) => state.openMenu);
+  const openDialog = useUiStore((state) => state.openDialog);
   const deletePlaylist = useCloudStore((state) => state.deletePlaylist);
+  const editable: LocalPlaylist = {
+    id: playlist.id,
+    name: playlist.name,
+    description: playlist.description || '',
+    cover: playlist.cover,
+    tracks: playlist.songs,
+    createdAt: 0,
+    updatedAt: 0,
+  };
   const menu = (event: React.MouseEvent) => {
     event.preventDefault();
     openMenu(event.clientX, event.clientY, [
       { label: 'Play', icon: Play, onClick: () => playlist.songs.length && usePlayerStore.getState().playQueue(playlist.songs, 0) },
+      { separator: true },
+      { label: 'Edit details', icon: Pencil, onClick: () => openDialog({ type: 'rename-playlist', playlist: editable }) },
+      { label: 'Change cover', icon: Camera, onClick: () => openDialog({ type: 'rename-playlist', playlist: editable }) },
+      { separator: true },
       {
         label: 'Delete playlist',
         icon: Trash2,
@@ -101,6 +116,7 @@ function LocalPlaylistCard({ playlist }: { playlist: LocalPlaylist }) {
       { label: 'Shuffle', icon: Shuffle, onClick: () => playlist.tracks.length && usePlayerStore.getState().playQueue(shuffleArray(playlist.tracks), 0) },
       { separator: true },
       { label: 'Edit details', icon: Pencil, onClick: () => openDialog({ type: 'rename-playlist', playlist }) },
+      { label: 'Change cover', icon: Camera, onClick: () => openDialog({ type: 'rename-playlist', playlist }) },
       {
         label: 'Delete playlist',
         icon: Trash2,

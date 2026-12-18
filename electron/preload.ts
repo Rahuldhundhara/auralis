@@ -42,6 +42,7 @@ const api: AuralisApi = {
     importPlaylist: (name, tracks, description, remoteId) =>
       invoke('library:import-playlist', name, tracks, description, remoteId),
     renamePlaylist: (id, name, description) => invoke('library:rename-playlist', id, name, description),
+    updatePlaylist: (id, updates) => invoke('library:update-playlist', id, updates),
     deletePlaylist: (id) => invoke('library:delete-playlist', id),
     addToPlaylist: (id, track) => invoke('library:add-to-playlist', id, track),
     removeFromPlaylist: (id, trackId) => invoke('library:remove-from-playlist', id, trackId),

@@ -350,6 +350,13 @@ export interface LocalPlaylist {
   remoteId?: string;
 }
 
+/** Partial update for a playlist. `cover: ''` removes the custom cover image. */
+export interface PlaylistUpdate {
+  name?: string;
+  description?: string;
+  cover?: string;
+}
+
 export interface DownloadItem {
   id: string;
   track: Track;

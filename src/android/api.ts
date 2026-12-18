@@ -234,6 +234,7 @@ const api: AuralisApi = {
     importPlaylist: async (name, tracks, description, remoteId) =>
       libraryService.importPlaylist(name, tracks, description || '', remoteId || ''),
     renamePlaylist: async (id, name, description) => libraryService.renamePlaylist(id, name, description),
+    updatePlaylist: async (id, updates) => libraryService.updatePlaylist(id, updates),
     deletePlaylist: async (id) => libraryService.deletePlaylist(id),
     addToPlaylist: async (id, track) => libraryService.addToPlaylist(id, track),
     removeFromPlaylist: async (id, trackId) => libraryService.removeFromPlaylist(id, trackId),

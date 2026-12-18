@@ -2101,6 +2101,78 @@
   text-align: center;
 }
 
+/* Playlist cover editor in the Edit playlist dialog */
+
+.playlist-cover-editor {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.playlist-cover-preview {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  flex: 0 0 112px;
+  overflow: hidden;
+  border: 1px solid var(--glass-border);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+
+.playlist-cover-preview-art {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+
+.playlist-cover-preview-tag {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  padding: 3px 6px;
+  border-radius: 999px;
+  background: rgba(6, 9, 12, 0.72);
+  color: #fff;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  backdrop-filter: blur(8px);
+}
+
+.playlist-cover-fields {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.playlist-cover-label {
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.playlist-cover-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.playlist-cover-hint {
+  margin: 0;
+  color: var(--faint);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+@media (max-width: 460px) {
+  .playlist-cover-editor {
+    flex-direction: column;
+  }
+}
+
 .playlist-picker {
   display: flex;
   flex-direction: column;

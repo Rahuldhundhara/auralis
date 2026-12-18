@@ -4,6 +4,7 @@ import type {
   LibraryData,
   LocalPlaylist,
   PlayEvent,
+  PlaylistUpdate,
   Track,
 } from '../../shared/types';
 import { deleteLocalFile } from './http';
@@ -23,6 +24,16 @@ function commit(data: LibraryData): LibraryData {
 
 function clip(value: string | undefined, length = 300): string {
   return (value || '').trim().slice(0, length);
+}
+
+/** Firestore documents are capped at 1 MiB; keep cover payloads comfortably below it. */
+const MAX_COVER_LENGTH = 900_000;
+
+function normalizeCover(value: string | undefined): string | undefined {
+  const cover = (value || '').trim();
+  if (!cover) return undefined;
+  if (cover.length > MAX_COVER_LENGTH) throw new Error('Cover image is too large.');
+  return cover;
 }
 
 export const libraryService = {
@@ -159,7 +170,7 @@ export const libraryService = {
           name: clip(name, 100) || existing.name,
           description: clip(description, 500),
           tracks: clean,
-          cover: clean.find((track) => track.thumbnail)?.thumbnail || existing.cover,
+          cover: existing.cover,
           updatedAt: now,
         }
       : {
@@ -169,7 +180,6 @@ export const libraryService = {
           createdAt: now,
           updatedAt: now,
           tracks: clean,
-          cover: clean.find((track) => track.thumbnail)?.thumbnail,
           remoteId: remoteId || undefined,
         };
     const playlists = existing
@@ -180,14 +190,20 @@ export const libraryService = {
   },
 
   renamePlaylist(id: string, name: string, description?: string): LocalPlaylist {
+    return this.updatePlaylist(id, { name, description });
+  },
+
+  updatePlaylist(id: string, updates: PlaylistUpdate): LocalPlaylist {
     const data = libraryStore.get();
     let output: LocalPlaylist | undefined;
     const playlists = data.playlists.map((playlist) => {
       if (playlist.id !== id) return playlist;
       output = {
         ...playlist,
-        name: clip(name, 100) || playlist.name,
-        description: description === undefined ? playlist.description : clip(description, 500),
+        name: updates.name === undefined ? playlist.name : clip(updates.name, 100) || playlist.name,
+        description:
+          updates.description === undefined ? playlist.description : clip(updates.description, 500),
+        cover: updates.cover === undefined ? playlist.cover : normalizeCover(updates.cover),
         updatedAt: Date.now(),
       };
       return output;
@@ -213,7 +229,6 @@ export const libraryService = {
       }
       output = {
         ...playlist,
-        cover: playlist.cover || track.thumbnail,
         tracks: [...playlist.tracks, { ...track }],
         updatedAt: Date.now(),
       };
