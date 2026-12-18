@@ -11,7 +11,7 @@ Every path is scoped to `users/{uid}`, so one user can never read or write anoth
 | `users/{uid}/history/{songId}` | A song plays for more than 5 seconds | `songId`, `songName`, `artist`, `imageUrl`, `track`, `playedAt` |
 | `users/{uid}/recentSongs/{songId}` | A song starts playing (last 20 shown at once) | `songId`, `songName`, `artist`, `imageUrl`, `track`, `playedAt` |
 | `users/{uid}/skippedSongs/{songId}` | Next pressed within 3 seconds | `songId`, `songName`, `artist`, `imageUrl`, `track`, `timestamp` |
-| `users/{uid}/playlists/{playlistId}` | Playlist created | `name`, `cover`, `description`, `createdAt` |
+| `users/{uid}/playlists/{playlistId}` | Playlist created or edited (name, description, cover) | `name`, `cover`, `description`, `createdAt` |
 | `users/{uid}/playlists/{playlistId}/songs/{songId}` | Song added to a cloud playlist | `songId`, `songName`, `artist`, `imageUrl`, `track`, `addedAt` |
 | `users/{uid}/preferences/taste` | Onboarding preferences saved (languages, artists, onboarding flag) | `languages`, `artists`, `onboardingComplete`, `updatedAt` |
 

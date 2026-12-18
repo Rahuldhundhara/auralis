@@ -6,6 +6,7 @@ import type {
   DownloadProgress,
   LibraryData,
   LocalPlaylist,
+  PlaylistUpdate,
   SessionState,
   Settings,
   TasteArtist,
@@ -46,6 +47,7 @@ interface AppState {
     remoteId?: string,
   ) => Promise<LocalPlaylist>;
   renamePlaylist: (id: string, name: string, description?: string) => Promise<LocalPlaylist>;
+  updatePlaylist: (id: string, updates: PlaylistUpdate) => Promise<LocalPlaylist>;
   deletePlaylist: (id: string) => Promise<void>;
   addToPlaylist: (id: string, track: Track) => Promise<LocalPlaylist>;
   removeFromPlaylist: (id: string, trackId: string) => Promise<void>;
@@ -532,8 +534,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   createPlaylist: async (name, description, cover) => {
-    const playlist = await window.auralis.library.createPlaylist(name, description);
-    if (cover) playlist.cover = cover;
+    let playlist = await window.auralis.library.createPlaylist(name, description);
+    if (cover) playlist = await window.auralis.library.updatePlaylist(playlist.id, { cover });
     set((state) => ({
       library: { ...state.library, playlists: [playlist, ...state.library.playlists.filter((item) => item.id !== playlist.id)] },
     }));
@@ -568,15 +570,55 @@ export const useAppStore = create<AppState>((set, get) => ({
     return playlist;
   },
 
-  renamePlaylist: async (id, name, description) => {
-    const playlist = await window.auralis.library.renamePlaylist(id, name, description);
-    set((state) => ({
-      library: {
-        ...state.library,
-        playlists: state.library.playlists.map((item) => (item.id === id ? playlist : item)),
-      },
-    }));
-    return playlist;
+  renamePlaylist: async (id, name, description) => get().updatePlaylist(id, { name, description }),
+
+  updatePlaylist: async (id, updates) => {
+    if (updates.cover !== undefined && updates.cover.trim().length > 900_000) {
+      throw new Error('Cover image is too large.');
+    }
+    const cloud = useCloudStore.getState();
+    const cloudPlaylist = cloud.uid
+      ? cloud.playlists.find((item) => item.id === id)
+      : undefined;
+    let local: LocalPlaylist | undefined;
+    try {
+      local = await window.auralis.library.updatePlaylist(id, updates);
+    } catch (error: any) {
+      // Cloud playlists may live only in Firestore (another device created
+      // them), so a missing on-disk copy is fine as long as the cloud has it.
+      // Any other failure (e.g. cover too large) is a real error.
+      if (!cloudPlaylist || !/not found/i.test(error?.message || '')) throw error;
+    }
+    if (cloudPlaylist) {
+      // The cloud store applies the change optimistically. Sync in the
+      // background so slow/offline Firestore never keeps the dialog open.
+      const savedLocally = Boolean(local);
+      void withTimeout(
+        useCloudStore.getState().updatePlaylist(id, updates),
+        8000,
+        'cloud sync timed out',
+      ).catch((error: any) => {
+        const detail = error?.message || error;
+        toast(
+          savedLocally
+            ? `Saved on this device. Cloud sync failed (${detail}). Check your connection.`
+            : `Could not sync the playlist to the cloud (${detail}). Check your connection.`,
+          'info',
+        );
+      });
+    }
+    if (local) {
+      set((state) => ({
+        library: {
+          ...state.library,
+          playlists: state.library.playlists.map((item) => (item.id === id ? local! : item)),
+        },
+      }));
+      return local;
+    }
+    const updatedCloud = useCloudStore.getState().playlists.find((item) => item.id === id);
+    if (updatedCloud) return playlistFromCloud(updatedCloud);
+    throw new Error('Playlist not found.');
   },
 
   deletePlaylist: async (id) => {

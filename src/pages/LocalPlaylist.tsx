@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Download, MoreHorizontal, Pencil, Play, Plus, Search, Shuffle, Trash2 } from 'lucide-react';
+import { Camera, Download, MoreHorizontal, Pencil, Play, Plus, Search, Shuffle, Trash2 } from 'lucide-react';
 import type { Track } from '@shared/types';
 import { useAppStore } from '../stores/app';
 import { useCloudStore } from '../stores/cloud';
@@ -40,7 +40,9 @@ export function LocalPlaylistPage({ id }: { id: string }) {
   const [downloading, setDownloading] = useState<string | undefined>();
 
   const tracks = playlist?.tracks || [];
+  const customCover = playlist?.cover?.trim() || '';
   const covers = useMemo(() => {
+    if (customCover) return [];
     const seen = new Set<string>();
     const output: string[] = [];
     for (const track of tracks) {
@@ -50,7 +52,8 @@ export function LocalPlaylistPage({ id }: { id: string }) {
       if (output.length === 4) break;
     }
     return output;
-  }, [tracks]);
+  }, [tracks, customCover]);
+  const heroCover = customCover || covers[0];
   const totalDuration = tracks.reduce((sum, track) => sum + (track.duration || 0), 0);
 
   if (!playlist) {
@@ -147,6 +150,7 @@ export function LocalPlaylistPage({ id }: { id: string }) {
       { label: 'Shuffle', icon: Shuffle, onClick: () => play(true) },
       { separator: true },
       { label: 'Edit details', icon: Pencil, onClick: () => openDialog({ type: 'rename-playlist', playlist }) },
+      { label: 'Change cover', icon: Camera, onClick: () => openDialog({ type: 'rename-playlist', playlist }) },
       { label: 'Find more songs', icon: Plus, onClick: () => navigate({ page: 'search' }) },
       { label: 'Download all', icon: Download, onClick: downloadAll },
       { separator: true },
@@ -159,12 +163,14 @@ export function LocalPlaylistPage({ id }: { id: string }) {
       <section className="detail-hero detail-hero-playlist local-playlist-hero">
         <div
           className="detail-hero-bg"
-          style={covers[0] ? { backgroundImage: `url(${proxiedArtwork(covers[0])})` } : undefined}
+          style={heroCover ? { backgroundImage: `url(${proxiedArtwork(heroCover)})` } : undefined}
           aria-hidden="true"
         />
         <div className="detail-hero-inner">
           <div className="detail-cover local-playlist-cover">
-            {covers.length ? (
+            {customCover ? (
+              <Artwork src={customCover} alt={playlist.name} className="detail-art" />
+            ) : covers.length ? (
               <div className={`cover-mosaic count-${covers.length}`}>
                 {covers.map((src, index) => (
                   <img src={src} alt="" key={`${src}-${index}`} loading="lazy" />
@@ -173,6 +179,15 @@ export function LocalPlaylistPage({ id }: { id: string }) {
             ) : (
               <Artwork src={playlist.cover} alt={playlist.name} className="detail-art" />
             )}
+            <button
+              type="button"
+              className="playlist-cover-edit"
+              onClick={() => openDialog({ type: 'rename-playlist', playlist })}
+              title="Edit cover image"
+            >
+              <Camera size={15} />
+              <span>Edit cover</span>
+            </button>
           </div>
           <div className="detail-copy">
             <span className="eyebrow">Your playlist</span>

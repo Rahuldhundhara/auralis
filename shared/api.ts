@@ -12,6 +12,7 @@ import type {
   LyricsResult,
   NavEndpoint,
   NextResult,
+  PlaylistUpdate,
   RecognizeResult,
   SearchResults,
   SearchSuggestion,
@@ -75,6 +76,7 @@ export interface AuralisApi {
       remoteId?: string,
     ): Promise<LocalPlaylist>;
     renamePlaylist(id: string, name: string, description?: string): Promise<LocalPlaylist>;
+    updatePlaylist(id: string, updates: PlaylistUpdate): Promise<LocalPlaylist>;
     deletePlaylist(id: string): Promise<LibraryData>;
     addToPlaylist(id: string, track: Track): Promise<LocalPlaylist>;
     removeFromPlaylist(id: string, trackId: string): Promise<LocalPlaylist>;

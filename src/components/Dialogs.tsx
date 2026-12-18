@@ -14,10 +14,12 @@ import {
   Search,
   Sparkles,
   Square,
+  Trash2,
+  Upload,
   UserRound,
   CirclePlay,
 } from 'lucide-react';
-import type { Card, RecognizeResult } from '@shared/types';
+import type { Card, LocalPlaylist, RecognizeResult } from '@shared/types';
 import { useAppStore } from '../stores/app';
 import { useNavStore } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
@@ -199,16 +201,113 @@ function ImportPlaylistDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-function RenamePlaylistDialog({ playlist, onClose }: { playlist: import('@shared/types').LocalPlaylist; onClose: () => void }) {
-  const renamePlaylist = useAppStore((state) => state.renamePlaylist);
+const COVER_SIZE = 512;
+
+/**
+ * Center-crops the picked image into a compact square JPEG data URL. This
+ * keeps covers sharp in the UI while staying well under Firestore's 1 MiB
+ * document limit, even after the data URL overhead.
+ */
+async function squareCoverFromFile(file: File): Promise<string> {
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.decoding = 'async';
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = () => reject(new Error('Could not read that image.'));
+      image.src = objectUrl;
+    });
+    const side = Math.min(image.naturalWidth, image.naturalHeight);
+    if (!side) throw new Error('Could not read that image.');
+    const canvas = document.createElement('canvas');
+    canvas.width = COVER_SIZE;
+    canvas.height = COVER_SIZE;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error('Image editing is not available.');
+    // A dark matte keeps transparent PNGs looking intentional.
+    context.fillStyle = '#0b0f12';
+    context.fillRect(0, 0, COVER_SIZE, COVER_SIZE);
+    context.drawImage(
+      image,
+      (image.naturalWidth - side) / 2,
+      (image.naturalHeight - side) / 2,
+      side,
+      side,
+      0,
+      0,
+      COVER_SIZE,
+      COVER_SIZE,
+    );
+    return canvas.toDataURL('image/jpeg', 0.85);
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+function RenamePlaylistDialog({ playlist, onClose }: { playlist: LocalPlaylist; onClose: () => void }) {
+  const updatePlaylist = useAppStore((state) => state.updatePlaylist);
   const [name, setName] = useState(playlist.name);
   const [description, setDescription] = useState(playlist.description || '');
+  const [cover, setCover] = useState(playlist.cover || '');
   const [busy, setBusy] = useState(false);
+  const [processing, setProcessing] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const fallbackCover = playlist.tracks.find((track) => track.thumbnail)?.thumbnail;
+  const preview = cover.trim() || fallbackCover;
+  const initialCover = (playlist.cover || '').trim();
+
+  const pickCover = async (file: File | undefined) => {
+    if (!file) return;
+    const resetInput = () => {
+      if (fileInput.current) fileInput.current.value = '';
+    };
+    if (file.type && !file.type.startsWith('image/')) {
+      toast('Choose an image file (PNG, JPG or WebP).', 'error');
+      resetInput();
+      return;
+    }
+    if (file.size > 20 * 1024 * 1024) {
+      toast('That image is too large. Pick one under 20 MB.', 'error');
+      resetInput();
+      return;
+    }
+    setProcessing(true);
+    try {
+      setCover(await squareCoverFromFile(file));
+    } catch (error: any) {
+      toast(`Could not use that image: ${error?.message || error}`, 'error');
+    } finally {
+      setProcessing(false);
+      resetInput();
+    }
+  };
+
+  const save = async () => {
+    if (!name.trim() || busy || processing) return;
+    setBusy(true);
+    try {
+      const trimmedCover = cover.trim();
+      await updatePlaylist(playlist.id, {
+        name: name.trim(),
+        description: description.trim(),
+        ...(trimmedCover !== initialCover ? { cover: trimmedCover } : {}),
+      });
+      toast('Playlist updated.', 'success');
+      onClose();
+    } catch (error: any) {
+      toast(`Could not update the playlist: ${error?.message || error}`, 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <Modal
       open
       onClose={onClose}
       title="Edit playlist"
+      subtitle="Change the name, description or cover image."
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>
@@ -216,20 +315,9 @@ function RenamePlaylistDialog({ playlist, onClose }: { playlist: import('@shared
           </Button>
           <Button
             variant="primary"
-            disabled={!name.trim() || busy}
+            disabled={!name.trim() || busy || processing}
             icon={busy ? <Spinner size={16} /> : undefined}
-            onClick={async () => {
-              setBusy(true);
-              try {
-                await renamePlaylist(playlist.id, name, description);
-                toast('Playlist updated.', 'success');
-                onClose();
-              } catch (error: any) {
-                toast(`Could not update the playlist: ${error?.message || error}`, 'error');
-              } finally {
-                setBusy(false);
-              }
-            }}
+            onClick={() => void save()}
           >
             Save changes
           </Button>
@@ -237,6 +325,58 @@ function RenamePlaylistDialog({ playlist, onClose }: { playlist: import('@shared
       }
     >
       <div className="form-stack">
+        <div className="playlist-cover-editor">
+          <div className="playlist-cover-preview">
+            <Artwork src={preview} alt={playlist.name} className="playlist-cover-preview-art" />
+            <span className="playlist-cover-preview-tag">
+              {cover.trim() ? 'Custom cover' : fallbackCover ? 'Automatic' : 'No cover yet'}
+            </span>
+          </div>
+          <div className="playlist-cover-fields">
+            <span className="playlist-cover-label">Cover image</span>
+            <div className="playlist-cover-actions">
+              <Button
+                variant="outline"
+                size="sm"
+                icon={processing ? <Spinner size={14} /> : <Upload size={15} />}
+                disabled={processing}
+                onClick={() => fileInput.current?.click()}
+              >
+                {processing ? 'Preparing…' : 'Upload image'}
+              </Button>
+              {cover.trim() ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon={<Trash2 size={15} />}
+                  disabled={processing}
+                  onClick={() => setCover('')}
+                >
+                  Remove
+                </Button>
+              ) : null}
+            </div>
+            <input
+              ref={fileInput}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(event) => void pickCover(event.target.files?.[0])}
+            />
+            <label className="field">
+              <span>Or paste an image URL</span>
+              <input
+                value={cover.startsWith('data:') ? '' : cover}
+                maxLength={2048}
+                placeholder={cover.startsWith('data:') ? 'Uploaded image selected' : 'https://…'}
+                onChange={(event) => setCover(event.target.value)}
+              />
+            </label>
+            <p className="playlist-cover-hint">
+              Uploads are cropped square and compressed. Remove resets to the automatic cover from your songs.
+            </p>
+          </div>
+        </div>
         <label className="field">
           <span>Name</span>
           <input autoFocus value={name} maxLength={100} onChange={(event) => setName(event.target.value)} />

@@ -926,6 +926,11 @@ function registerIpc() {
   ipcMain.handle('library:rename-playlist', (_event, id: string, name: string, description?: string) =>
     libraryService.renamePlaylist(id, name, description),
   );
+  ipcMain.handle(
+    'library:update-playlist',
+    (_event, id: string, updates: Parameters<typeof libraryService.updatePlaylist>[1]) =>
+      libraryService.updatePlaylist(id, updates),
+  );
   ipcMain.handle('library:delete-playlist', (_event, id: string) => libraryService.deletePlaylist(id));
   ipcMain.handle('library:add-to-playlist', (_event, id: string, track: Track) =>
     libraryService.addToPlaylist(id, track),
