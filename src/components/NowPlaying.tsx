@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { ChevronLeft, Download, FolderCheck, Heart, ListMusic, MicVocal } from 'lucide-react';
+import { CheckCircle2, ChevronLeft, Download, Heart, ListMusic, MicVocal } from 'lucide-react';
 import { downloadForTrack, useAppStore, useEffectiveLiked } from '../stores/app';
 import { useNavStore } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
@@ -116,15 +116,19 @@ export function NowPlaying() {
                   <Heart size={17} fill={liked ? 'currentColor' : 'none'} />
                 </IconButton>
                 <IconButton
-                  label={downloaded ? 'Show downloaded file' : 'Download'}
+                  label={downloaded ? 'Available offline in Downloads' : 'Download'}
                   size="sm"
                   className={downloaded ? 'is-downloaded' : ''}
                   onClick={() => {
-                    if (downloaded?.path) void window.auralis.app.showItemInFolder(downloaded.path);
-                    else void downloadTrackAction(current);
+                    if (downloaded) {
+                      setOpen(false);
+                      navigate({ page: 'vault' });
+                    } else {
+                      void downloadTrackAction(current);
+                    }
                   }}
                 >
-                  {downloaded ? <FolderCheck size={17} /> : <Download size={17} />}
+                  {downloaded ? <CheckCircle2 size={17} /> : <Download size={17} />}
                 </IconButton>
               </div>
             </div>

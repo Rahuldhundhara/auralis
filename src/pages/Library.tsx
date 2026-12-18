@@ -4,7 +4,6 @@ import {
   Disc3,
   Heart,
   History,
-  Image as ImageIcon,
   LibraryBig,
   ListMusic,
   Link2,
@@ -33,6 +32,7 @@ import { useAsync } from '../lib/useAsync';
 import { withoutVideos } from '../lib/shelves';
 import { Artwork, Button, EmptyState, ErrorPanel, IconButton, PageSkeleton } from '../components/primitives';
 import { MediaCard, ShelfGrid } from '../components/MediaCard';
+import { PlaylistCoverEditButton } from '../components/PlaylistCoverEditButton';
 import { TrackList } from '../components/TrackList';
 
 type LibraryTab = 'playlists' | 'songs' | 'albums' | 'artists'  | 'history' | 'cloud-playlists' | 'recently';
@@ -71,17 +71,6 @@ function LocalPlaylistCard({ playlist }: { playlist: LocalPlaylist }) {
       },
       { separator: true },
       { label: 'Edit details', icon: Pencil, onClick: () => openDialog({ type: 'rename-playlist', playlist }) },
-      {
-        label: 'Edit playlist cover',
-        icon: ImageIcon,
-        onClick: () =>
-          openDialog({
-            type: 'edit-playlist-cover',
-            playlistId: playlist.id,
-            name: playlist.name,
-            kind: 'local',
-          }),
-      },
       {
         label: 'Delete playlist',
         icon: Trash2,
@@ -130,6 +119,7 @@ function LocalPlaylistCard({ playlist }: { playlist: LocalPlaylist }) {
         <button type="button" className="library-playlist-play" onClick={play} aria-label={`Play ${playlist.name}`}>
           <Play size={16} fill="currentColor" />
         </button>
+        <PlaylistCoverEditButton playlistId={playlist.id} name={playlist.name} kind="local" />
       </div>
       <button type="button" className="library-playlist-text" onClick={() => navigate({ page: 'local', id: playlist.id })}>
         <strong>{playlist.name}</strong>
@@ -154,17 +144,6 @@ function LocalPlaylistListRow({ playlist, index }: { playlist: LocalPlaylist; in
     event.stopPropagation();
     openMenu(event.clientX, event.clientY, [
       { label: 'Open playlist', icon: ListMusic, onClick: () => navigate({ page: 'local', id: playlist.id }) },
-      {
-        label: 'Edit playlist cover',
-        icon: ImageIcon,
-        onClick: () =>
-          openDialog({
-            type: 'edit-playlist-cover',
-            playlistId: playlist.id,
-            name: playlist.name,
-            kind: 'local',
-          }),
-      },
       { separator: true },
       {
         label: 'Delete playlist',
@@ -203,7 +182,10 @@ function LocalPlaylistListRow({ playlist, index }: { playlist: LocalPlaylist; in
       onContextMenu={menu}
     >
       <span className="library-list-index">{index + 1}</span>
-      <Artwork src={playlistCoverArtwork(playlist)} alt={playlist.name} className="library-list-art" />
+      <span className="library-list-art-wrap">
+        <Artwork src={playlistCoverArtwork(playlist)} alt={playlist.name} className="library-list-art" />
+        <PlaylistCoverEditButton playlistId={playlist.id} name={playlist.name} kind="local" />
+      </span>
       <div className="library-list-copy">
         <strong>{playlist.name}</strong>
         <span>Playlist · {playlist.tracks.length} songs{duration ? ` · ${formatLongDuration(duration)}` : ''}</span>
@@ -377,7 +359,7 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
 
   const stats = [
     { id: 'songs' as const, label: 'Liked', count: likedSongs.length, color: '#ff6b9d' },
-    { id: 'playlists' as const, label: 'Playlists', count: visiblePlaylists.length, color: '#38e58d' },
+    { id: 'playlists' as const, label: 'Playlists', count: visiblePlaylists.length, color: 'var(--accent)' },
     { id: 'albums' as const, label: 'Albums', count: library.savedAlbums.length, color: '#38bdf8' },
   ];
 
@@ -702,17 +684,6 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
                             .getState()
                             .playQueue(playlist.songs, 0, { fromPlaylist: true }),
                       },
-                      {
-                        label: 'Edit playlist cover',
-                        icon: ImageIcon,
-                        onClick: () =>
-                          openDialog({
-                            type: 'edit-playlist-cover',
-                            playlistId: playlist.id,
-                            name: playlist.name,
-                            kind: 'cloud',
-                          }),
-                      },
                       { separator: true },
                       {
                         label: 'Delete cloud playlist',
@@ -763,6 +734,7 @@ export function LibraryPage({ tab: initialTab }: { tab?: LibraryTab }) {
                         >
                           <Play size={16} fill="currentColor" />
                         </button>
+                        <PlaylistCoverEditButton playlistId={playlist.id} name={playlist.name} kind="cloud" />
                       </div>
                       <div className="library-playlist-text">
                         <strong>{playlist.name}</strong>

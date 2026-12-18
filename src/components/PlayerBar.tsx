@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
+  CircleCheck,
   Download,
-  FolderCheck,
   Heart,
   Loader2,
   MicVocal,
@@ -310,18 +310,19 @@ function PlayerLikeButton({ track }: { track: Track }) {
 
 function PlayerDownloadButton({ track }: { track: Track }) {
   const downloads = useAppStore((state) => state.library.downloads);
+  const navigate = useNavStore((state) => state.navigate);
   const item = downloads.find((entry) => entry.track.id === track.id && entry.status === 'done');
   return (
     <IconButton
-      label={item ? 'Show downloaded file' : 'Download'}
+      label={item ? 'Available offline in Downloads' : 'Download'}
       size="sm"
       className="player-download"
       onClick={() => {
-        if (item?.path) void window.auralis.app.showItemInFolder(item.path);
+        if (item) navigate({ page: 'vault' });
         else void downloadTrackAction(track);
       }}
     >
-      {item ? <FolderCheck size={18} /> : <Download size={18} />}
+      {item ? <CircleCheck size={18} /> : <Download size={18} />}
     </IconButton>
   );
 }

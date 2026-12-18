@@ -17,7 +17,6 @@ export type DialogState =
   | { type: 'create-playlist'; track?: Track }
   | { type: 'import-playlist' }
   | { type: 'rename-playlist'; playlist: LocalPlaylist }
-  | { type: 'edit-playlist-cover'; playlistId: string; name: string; kind: 'local' | 'cloud' }
   | { type: 'add-to-playlist'; track: Track }
   | {
       type: 'confirm';

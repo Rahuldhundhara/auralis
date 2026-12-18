@@ -8,7 +8,44 @@ import { toast } from '../stores/ui';
 import { fetchLyrics, onLyricsUpgrade, peekLyrics } from '../lib/lyricsCache';
 import { Button, EmptyState, IconButton, Spinner } from './primitives';
 
-type LyricState = 'past' | 'current' | 'upcoming';
+function activeLineIndex(lines: LyricsLine[], position: number): number {
+  if (!lines.length) return -1;
+  let active = -1;
+  for (let index = 0; index < lines.length; index += 1) {
+    const time = lines[index].time;
+    if (Number.isFinite(time) && time <= position) active = index;
+    else break;
+  }
+  return active;
+}
+
+/**
+ * Defence in depth for the panel: even if a stale or malformed cache entry
+ * says "synced", only highlight lines that actually carry a credible, ordered
+ * timeline for this song. Plain or untrusted lyrics always render static.
+ */
+function hasUsableSync(result: LyricsResult | null, duration: number): boolean {
+  if (!result?.synced) return false;
+  const meaningful = result.lines.filter((line) => line.text.trim());
+  if (meaningful.length < 2) return false;
+  let positive = 0;
+  let zero = 0;
+  let invalid = 0;
+  let maxTime = 0;
+  for (const line of meaningful) {
+    if (!Number.isFinite(line.time) || line.time < 0) invalid += 1;
+    else if (line.time > 0) {
+      positive += 1;
+      if (line.time > maxTime) maxTime = line.time;
+    } else zero += 1;
+  }
+  if (invalid > 1 || zero > 1 || positive < 1) return false;
+  if (positive / meaningful.length < 0.8) return false;
+  const distinct = new Set(meaningful.map((line) => Math.round(line.time * 100) / 100));
+  if (distinct.size < 2) return false;
+  if (duration > 30 && maxTime > duration + Math.max(12, duration * 0.08)) return false;
+  return true;
+}
 
 /**
  * During a seek the store holds an optimistic target while the stream catches
@@ -22,35 +59,27 @@ function currentLyricPosition(): number {
   return Number.isFinite(audio) && audio > 0 && Math.abs(audio - target) <= 0.35 ? audio : target;
 }
 
-function activeLineIndex(lines: LyricsLine[], position: number): number {
-  if (!lines.length) return -1;
-  let active = -1;
-  for (let index = 0; index < lines.length; index += 1) {
-    if (lines[index].time <= position + 0.005) active = index;
-    else break;
-  }
-  return active;
-}
-
-function lineStateAt(line: LyricsLine, nextTime: number, position: number): LyricState {
-  if (position < line.time) return 'upcoming';
-  if (Number.isFinite(nextTime) && nextTime > line.time && position >= nextTime) return 'past';
-  return 'current';
-}
-
 /**
  * Prefer the provider's real line end. Only fall back to the next line start
  * for sources that ship line-level LRC without explicit ends.
  */
 function lineEndTime(lines: LyricsLine[], index: number): number {
   const line = lines[index];
-  const nextTime = lines
-    .slice(index + 1)
-    .find((candidate) => candidate.time > line.time + 0.02 && !candidate.background && !candidate.agent)?.time;
+  // Find the next real lyric line without allocating a sliced array on every
+  // animation frame. Long lyrics are sampled at 60 Hz, so avoiding this
+  // garbage matters for keeping playback smooth.
+  let nextTime = Number.NaN;
+  for (let next = index + 1; next < lines.length; next += 1) {
+    const candidate = lines[next];
+    if (candidate.time > line.time + 0.02 && !candidate.background && !candidate.agent) {
+      nextTime = candidate.time;
+      break;
+    }
+  }
   const ownEnd = Number.isFinite(line.end as number) && (line.end as number) > line.time
     ? (line.end as number)
     : Number.NaN;
-  const fallback = Number.isFinite(nextTime as number) ? (nextTime as number) : line.time + 5;
+  const fallback = Number.isFinite(nextTime) ? nextTime : line.time + 5;
   const end = Number.isFinite(ownEnd) ? Math.min(ownEnd, fallback) : fallback;
   return end > line.time + 0.02 ? end : line.time + 5;
 }
@@ -67,12 +96,13 @@ function overlapRatio(a: LyricsResult | null, b: LyricsResult | null): number {
 }
 
 export function LyricsPanel({ track, active = true }: { track?: Track; active?: boolean }) {
-  const position = usePlayerStore((state) => state.position);
+  // Do not subscribe to `position` here. Playback writes it several times a
+  // second; re-rendering every lyric line on each tick made the UI compete
+  // with audio decoding. The animation-frame loop reads the media clock
+  // directly and only re-renders when the active line changes.
   const playing = usePlayerStore((state) => state.playing);
   const ended = usePlayerStore((state) => state.ended);
   const duration = usePlayerStore((state) => state.duration);
-  const positionRef = useRef(position);
-  positionRef.current = position;
   const endedRef = useRef(ended);
   endedRef.current = ended;
   const durationRef = useRef(duration);
@@ -173,7 +203,7 @@ export function LyricsPanel({ track, active = true }: { track?: Track; active?: 
    */
   const applyPosition = useCallback((position: number, force = false) => {
     const current = resultRef.current;
-    if (!current?.lines.length || !current.synced) return;
+    if (!current?.lines.length || !hasUsableSync(current, durationRef.current)) return;
     const lines = current.lines;
     const state = syncRef.current;
     const finished =
@@ -201,16 +231,14 @@ export function LyricsPanel({ track, active = true }: { track?: Track; active?: 
     // a dialog. Seeks and large jumps snap; normal line changes glide.
     const containerRect = container.getBoundingClientRect();
     const elementRect = element.getBoundingClientRect();
+    // Scroll exactly with the audio clock. Native smooth scrolling lags behind
+    // fast line changes, so the active line is centred immediately instead.
     const target =
       container.scrollTop +
       (elementRect.top - containerRect.top) -
       container.clientHeight * 0.4 +
       elementRect.height / 2;
-    const distance = Math.abs(target - container.scrollTop);
-    container.scrollTo({
-      top: Math.max(0, target),
-      behavior: jump || distance > container.clientHeight * 0.7 ? 'auto' : 'smooth',
-    });
+    container.scrollTo({ top: Math.max(0, target), behavior: 'auto' });
   }, []);
 
   useEffect(() => {
@@ -218,7 +246,10 @@ export function LyricsPanel({ track, active = true }: { track?: Track; active?: 
     setHighlight({ line: -1, gap: false, finished: false });
     lineRefs.current.length = result?.lines.length ?? 0;
     const next = currentLyricPosition();
-    applyPosition(Number.isFinite(next) && next > 0 ? next : positionRef.current, true);
+    applyPosition(
+      Number.isFinite(next) && next > 0 ? next : usePlayerStore.getState().position,
+      true,
+    );
   }, [result, view, translations, ended, duration, applyPosition]);
 
   // Seek/skip/pause write the store synchronously. Apply the same tick instead
@@ -227,8 +258,12 @@ export function LyricsPanel({ track, active = true }: { track?: Track; active?: 
     () =>
       usePlayerStore.subscribe((state, previous) => {
         if (state.position === previous.position && state.ended === previous.ended) return;
+        const jumped = Math.abs(state.position - previous.position) > 1.2;
+        // A seek should snap lyrics back into follow mode even if the user
+        // had scrolled away earlier.
+        if (jumped) setFollow(true);
         const next = currentLyricPosition();
-        applyPosition(next, Math.abs(state.position - previous.position) > 1.2 || state.ended !== previous.ended);
+        applyPosition(next, jumped || state.ended !== previous.ended);
       }),
     [applyPosition],
   );
@@ -242,15 +277,13 @@ export function LyricsPanel({ track, active = true }: { track?: Track; active?: 
   useEffect(() => {
     if (!active) return;
     let frame = 0;
-    let lastPaint = 0;
-    const tick = (now: number) => {
-      // 30Hz is indistinguishable from 60Hz for lyrics and halves the DOM
-      // work while the player is active. Seeks still apply via the store
-      // subscription on the same tick.
-      if (!document.hidden && (now - lastPaint >= 32 || Math.abs(currentLyricPosition() - syncRef.current.position) > 1.2)) {
-        lastPaint = now;
+    const tick = () => {
+      // Read the media clock every animation frame. State is only committed
+      // when the active line actually changes, so this is cheap and removes
+      // the extra 30Hz sampling lag.
+      if (!document.hidden) {
         const next = currentLyricPosition();
-        if (Math.abs(next - syncRef.current.position) >= 0.008) applyPosition(next, false);
+        if (Math.abs(next - syncRef.current.position) >= 0.004) applyPosition(next, false);
       }
       frame = window.requestAnimationFrame(tick);
     };
@@ -267,22 +300,12 @@ export function LyricsPanel({ track, active = true }: { track?: Track; active?: 
     };
   }, [active, applyPosition]);
 
-  const synced = Boolean(result?.synced);
+  const synced = hasUsableSync(result, duration);
   // Translations are requested by line text, not by a permanent index. If a
   // quality upgrade reflows the lines, keep each translation on its own line.
   const translationByText = new Map(
     result?.lines.map((line, index) => [line.text.trim().toLowerCase(), translations[index] || ''] as const) ?? [],
   );
-
-  // A seek is a large jump in the store position. Re-enable follow so the
-  // lyrics immediately snap back to the new timestamp even if the user had
-  // scrolled away earlier.
-  const lastPositionRef = useRef(position);
-  useEffect(() => {
-    const jump = Math.abs(position - lastPositionRef.current);
-    lastPositionRef.current = position;
-    if (jump > 1.2) setFollow(true);
-  }, [position]);
 
   const translate = async () => {
     if (!result || translating) return;
@@ -463,14 +486,15 @@ export function LyricsPanel({ track, active = true }: { track?: Track; active?: 
           {result.lines.map((line, lineIndex) => {
             const translation = line.translation || translationByText.get(line.text.trim().toLowerCase()) || '';
             const showOriginal = view !== 'translated' || !translation;
-            const lineState =
-              highlight.finished || lineIndex < highlight.line
+            const lineState = synced
+              ? highlight.finished || lineIndex < highlight.line
                 ? 'is-past'
                 : lineIndex === highlight.line
                   ? highlight.gap
                     ? 'is-past'
                     : 'is-current is-active'
-                  : 'is-upcoming';
+                  : 'is-upcoming'
+              : '';
             return (
               <div
                 key={`${line.time}-${lineIndex}`}
@@ -478,6 +502,7 @@ export function LyricsPanel({ track, active = true }: { track?: Track; active?: 
                   lineRefs.current[lineIndex] = element;
                 }}
                 className={`lyric-line ${lineState} ${line.background ? 'is-background' : ''} ${line.agent ? 'has-agent' : ''}`}
+                aria-current={synced && lineIndex === highlight.line && !highlight.gap ? 'true' : undefined}
                 onClick={() => {
                   if (synced) usePlayerStore.getState().seek(Math.max(0, line.time - 0.1));
                 }}

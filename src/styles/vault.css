@@ -199,19 +199,19 @@
 
 .vault-page .vault-actions .btn-primary {
   border-color: transparent;
-  background: linear-gradient(180deg, #54f3b7, #25d18f);
-  color: #04130d;
-  box-shadow: 0 10px 28px rgba(46, 227, 154, 0.28);
+  background: linear-gradient(180deg, var(--accent-light), var(--accent));
+  color: var(--accent-contrast);
+  box-shadow: 0 10px 28px rgba(var(--accent-rgb), 0.28);
 }
 
 .vault-page .vault-actions .btn-primary:hover:not(:disabled) {
-  background: linear-gradient(180deg, #6cf8c6, #32dd9b);
+  background: linear-gradient(180deg, var(--accent-light), var(--accent));
 }
 
 .vault-page .vault-actions .btn-secondary,
 .vault-page .vault-actions .btn-outline,
 .vault-page .vault-actions .btn-ghost {
-  border-color: rgba(35, 71, 58, 0.9);
+  border-color: rgba(var(--accent-dark-rgb), 0.9);
   background: rgba(9, 20, 16, 0.72);
   color: #e0eae5;
 }
@@ -219,7 +219,7 @@
 .vault-page .vault-actions .btn-secondary:hover:not(:disabled),
 .vault-page .vault-actions .btn-outline:hover:not(:disabled),
 .vault-page .vault-actions .btn-ghost:hover:not(:disabled) {
-  background: rgba(18, 38, 29, 0.85);
+  background: rgba(var(--accent-dark-rgb), 0.85);
 }
 
 .vault-page .download-list {

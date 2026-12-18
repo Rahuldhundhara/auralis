@@ -10,7 +10,7 @@
   padding: 32px;
   isolation: isolate;
   background:
-    radial-gradient(90% 72% at 50% 42%, rgba(var(--accent-rgb), 0.26), transparent 62%),
+    radial-gradient(90% 72% at 50% 42%, rgba(16, 185, 129, 0.26), transparent 62%),
     radial-gradient(120% 100% at 50% 100%, rgba(4, 8, 6, 0.78), rgba(4, 7, 5, 0.94));
   cursor: default;
 }
@@ -30,9 +30,9 @@
   pointer-events: none;
   background-image:
     radial-gradient(circle at 18% 22%, rgba(255, 255, 255, 0.55) 0 1px, transparent 1.6px),
-    radial-gradient(circle at 78% 16%, rgba(var(--accent-rgb), 0.8) 0 1.2px, transparent 2px),
+    radial-gradient(circle at 78% 16%, rgba(16, 185, 129, 0.8) 0 1.2px, transparent 2px),
     radial-gradient(circle at 66% 74%, rgba(255, 255, 255, 0.4) 0 1px, transparent 1.6px),
-    radial-gradient(circle at 28% 78%, rgba(var(--accent-rgb), 0.65) 0 1.1px, transparent 1.8px);
+    radial-gradient(circle at 28% 78%, rgba(16, 185, 129, 0.65) 0 1.1px, transparent 1.8px);
   background-size: 190px 190px, 260px 260px, 230px 230px, 310px 310px;
   opacity: 0.5;
 }
@@ -60,7 +60,7 @@
 .welcome-mark-ring {
   position: absolute;
   inset: -10px;
-  border: 1px solid rgba(var(--accent-rgb), 0.52);
+  border: 1px solid rgba(16, 185, 129, 0.52);
   border-radius: 50%;
 }
 
@@ -74,7 +74,7 @@
   background: rgba(5, 12, 8, 0.65);
   box-shadow:
     0 0 0 1px rgba(255, 255, 255, 0.1),
-    0 18px 55px rgba(var(--accent-rgb), 0.38);
+    0 18px 55px rgba(16, 185, 129, 0.38);
   animation: welcome-pop 800ms cubic-bezier(0.2, 0.85, 0.25, 1.25) both !important;
 }
 
@@ -85,7 +85,7 @@
 }
 
 .welcome-eyebrow {
-  color: var(--accent);
+  color: #34d399;
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.24em;
@@ -109,7 +109,7 @@
 
 .welcome-signature {
   margin-top: 10px;
-  color: var(--accent);
+  color: #34d399;
   font-size: 13px;
   font-weight: 750;
   letter-spacing: 0.01em;
@@ -129,7 +129,7 @@
   width: 100%;
   height: 100%;
   border-radius: inherit;
-  background: var(--accent);
+  background: #34d399;
   transform-origin: left center;
   animation: welcome-bar 1900ms linear forwards !important;
 }
@@ -156,8 +156,8 @@
   border-radius: 50%;
   background: radial-gradient(
     circle,
-    rgba(var(--accent-rgb), 0.34) 0%,
-    rgba(var(--accent-rgb), 0.15) 34%,
+    rgba(16, 185, 129, 0.34) 0%,
+    rgba(16, 185, 129, 0.15) 34%,
     transparent 68%
   );
   animation: welcome-halo 2600ms cubic-bezier(0.2, 0.75, 0.25, 1) both !important;
@@ -168,8 +168,8 @@
   width: 170px;
   height: 170px;
   border-radius: 50%;
-  border: 1px solid rgba(var(--accent-rgb), 0.58);
-  box-shadow: inset 0 0 32px rgba(var(--accent-rgb), 0.12);
+  border: 1px solid rgba(16, 185, 129, 0.58);
+  box-shadow: inset 0 0 32px rgba(16, 185, 129, 0.12);
   animation: welcome-ring-burst 1800ms cubic-bezier(0.16, 0.72, 0.24, 1) both !important;
 }
 
@@ -180,7 +180,7 @@
 
 .welcome-ring-three {
   animation-delay: 360ms !important;
-  border-color: rgba(var(--accent-rgb), 0.32);
+  border-color: rgba(16, 185, 129, 0.32);
 }
 
 .welcome-rays {
@@ -190,7 +190,7 @@
   border-radius: 50%;
   background: repeating-conic-gradient(
     from 0deg,
-    rgba(var(--accent-rgb), 0.15) 0deg 7deg,
+    rgba(16, 185, 129, 0.15) 0deg 7deg,
     transparent 7deg 20deg
   );
   -webkit-mask-image: radial-gradient(circle, transparent 0 16%, black 38%, transparent 72%);
@@ -205,7 +205,7 @@
   width: 170px;
   height: 170px;
   border-radius: 50%;
-  border: 1px solid rgba(var(--accent-rgb), 0.42);
+  border: 1px solid rgba(16, 185, 129, 0.42);
   animation: welcome-pulse 1400ms ease-out infinite !important;
 }
 
@@ -222,12 +222,12 @@
 
 .welcome-notes span {
   position: absolute;
-  color: color-mix(in srgb, var(--accent) 78%, white);
+  color: color-mix(in srgb, #34d399 78%, white);
   font-size: var(--size, 16px);
   font-weight: 800;
   line-height: 1;
   opacity: 0;
-  text-shadow: 0 0 16px rgba(var(--accent-rgb), 0.7);
+  text-shadow: 0 0 16px rgba(16, 185, 129, 0.7);
   animation: welcome-note 1700ms cubic-bezier(0.15, 0.7, 0.25, 1) both !important;
   animation-delay: var(--delay, 0ms) !important;
 }

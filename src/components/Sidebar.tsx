@@ -3,7 +3,6 @@ import {
   Compass,
   Download,
   Home,
-  Image as ImageIcon,
   LibraryBig,
   ListMusic,
   PanelLeftClose,
@@ -25,6 +24,7 @@ import { platformName } from '../lib/platform';
 import { trackThumbnail } from '../lib/image';
 import { playlistCoverArtwork } from '../lib/playlistCover';
 import { Artwork, IconButton } from './primitives';
+import { PlaylistCoverEditButton } from './PlaylistCoverEditButton';
 import logo from '../assets/logo.png';
 
 function NavItem({
@@ -276,17 +276,6 @@ export function Sidebar() {
     event.preventDefault();
     openMenu(event.clientX, event.clientY, [
       { label: 'Open playlist', icon: ListMusic, onClick: () => navigate({ page: 'local', id: playlist.id }) },
-      {
-        label: 'Edit playlist cover',
-        icon: ImageIcon,
-        onClick: () =>
-          openDialog({
-            type: 'edit-playlist-cover',
-            playlistId: playlist.id,
-            name: playlist.name,
-            kind: 'local',
-          }),
-      },
       { label: 'Rename', icon: Pencil, onClick: () => openDialog({ type: 'rename-playlist', playlist }) },
       { separator: true },
       {
@@ -389,33 +378,40 @@ export function Sidebar() {
           <div className="playlist-scroll">
             {visiblePlaylists.length ? (
               visiblePlaylists.map((playlist) => (
-                <button
-                  type="button"
-                  key={playlist.id}
-                  className={`sidebar-playlist ${route.page === 'local' && route.id === playlist.id ? 'is-active' : ''}`}
-                  onClick={() => navigate({ page: 'local', id: playlist.id })}
-                  onPointerEnter={() => schedulePrefetch(playlist.id)}
-                  onPointerLeave={cancelPrefetch}
-                  onPointerDown={() => {
-                    cancelPrefetch();
-                    prefetchRoute({ page: 'local', id: playlist.id });
-                  }}
-                  onFocus={() => prefetchRoute({ page: 'local', id: playlist.id })}
-                  onContextMenu={(event) => openPlaylistMenu(event, playlist)}
-                  title={playlist.name}
-                >
-                  <Artwork
-                    src={playlistCoverArtwork(playlist)}
-                    alt={playlist.name}
-                    className="sidebar-playlist-art"
-                  />
-                  <span className="sidebar-playlist-text">
-                    <span className="sidebar-playlist-name">{playlist.name}</span>
-                    <span className="sidebar-playlist-meta">
-                      {playlist.tracks.length} {playlist.tracks.length === 1 ? 'song' : 'songs'}
+                <div className="sidebar-playlist-wrap" key={playlist.id}>
+                  <button
+                    type="button"
+                    className={`sidebar-playlist ${route.page === 'local' && route.id === playlist.id ? 'is-active' : ''}`}
+                    onClick={() => navigate({ page: 'local', id: playlist.id })}
+                    onPointerEnter={() => schedulePrefetch(playlist.id)}
+                    onPointerLeave={cancelPrefetch}
+                    onPointerDown={() => {
+                      cancelPrefetch();
+                      prefetchRoute({ page: 'local', id: playlist.id });
+                    }}
+                    onFocus={() => prefetchRoute({ page: 'local', id: playlist.id })}
+                    onContextMenu={(event) => openPlaylistMenu(event, playlist)}
+                    title={playlist.name}
+                  >
+                    <Artwork
+                      src={playlistCoverArtwork(playlist)}
+                      alt={playlist.name}
+                      className="sidebar-playlist-art"
+                    />
+                    <span className="sidebar-playlist-text">
+                      <span className="sidebar-playlist-name">{playlist.name}</span>
+                      <span className="sidebar-playlist-meta">
+                        {playlist.tracks.length} {playlist.tracks.length === 1 ? 'song' : 'songs'}
+                      </span>
                     </span>
-                  </span>
-                </button>
+                  </button>
+                  <PlaylistCoverEditButton
+                    playlistId={playlist.id}
+                    name={playlist.name}
+                    kind="local"
+                    className="sidebar-playlist-cover-edit"
+                  />
+                </div>
               ))
             ) : (
               <button type="button" className="sidebar-create-card" onClick={() => openDialog({ type: 'create-playlist' })}>

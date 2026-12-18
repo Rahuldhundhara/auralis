@@ -187,6 +187,84 @@ function encode(value: string): string {
   return encodeURIComponent(value);
 }
 
+/** Token overlap of two metadata strings, tolerant of edition suffixes. */
+function metadataOverlap(a: string, b: string): number {
+  const left = tokenSet(cleanTitle(a));
+  const right = tokenSet(cleanTitle(b));
+  if (!left.size || !right.size) return 1;
+  let shared = 0;
+  for (const token of left) if (right.has(token)) shared += 1;
+  return shared / Math.min(left.size, right.size);
+}
+
+/**
+ * Reject catalogue entries that clearly name a different song or artist.
+ * Native/transliterated title pairs are left alone by skipping the check when
+ * the two titles use unrelated scripts.
+ */
+function metadataCompatible(
+  track: Track,
+  meta: { title?: unknown; artist?: unknown },
+): boolean {
+  const title = String(meta.title || '').trim();
+  const artist = String(meta.artist || '').trim();
+  if (title) {
+    const trackScript = dominantScript(cleanTitle(track.title));
+    const metaScript = dominantScript(cleanTitle(title));
+    const sameScript = !trackScript || !metaScript || trackScript === metaScript;
+    if (sameScript && metadataOverlap(title, track.title) < 0.6) return false;
+  }
+  if (artist) {
+    const trackArtistText = (track.artists || []).map((entry) => entry.name).join(', ');
+    if (trackArtistText) {
+      const trackScript = dominantScript(trackArtistText);
+      const metaScript = dominantScript(artist);
+      const sameScript = !trackScript || !metaScript || trackScript === metaScript;
+      if (sameScript && metadataOverlap(artist, trackArtistText) < 0.5) return false;
+    }
+  }
+  return true;
+}
+
+/** A provider's own track length must agree with the song being played. */
+function durationMismatch(trackDuration: number, providerDuration?: number): boolean {
+  if (!(trackDuration > 30) || !(providerDuration && providerDuration > 30)) return false;
+  const allowed = Math.max(8, trackDuration * 0.05);
+  return Math.abs(providerDuration - trackDuration) > allowed;
+}
+
+/** Duration helper for optional catalogue fields (absent means unknown). */
+function durationMismatchFlag(trackDuration: number, providerDuration: unknown): boolean {
+  const seconds = looseDuration(providerDuration);
+  return durationMismatch(trackDuration, seconds);
+}
+
+/** Read the total duration embedded in a TTML document (usually on <body>). */
+function ttmlDuration(raw: string): number | undefined {
+  const match = (raw || '').match(
+    /<(?:body|tt)\b[^>]*\b(?:dur|duration)\s*=\s*["']([^"']+)["']/i,
+  );
+  if (!match) return undefined;
+  const seconds = timeToSeconds(match[1]);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
+}
+
+/** Read duration values that providers express as seconds or `m:ss.fff`. */
+function looseDuration(value: unknown): number | undefined {
+  if (typeof value === 'number') return Number.isFinite(value) && value > 0 ? value : undefined;
+  const text = String(value ?? '').trim();
+  if (!text) return undefined;
+  if (/^\d+(?:\.\d+)?$/.test(text)) {
+    const seconds = Number(text);
+    return seconds > 0 ? seconds : undefined;
+  }
+  if (/^\d+(?::\d+){1,2}(?:\.\d+)?$/.test(text)) {
+    const seconds = timeToSeconds(text);
+    return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
+  }
+  return undefined;
+}
+
 function lrcTime(minutes: string, seconds: string, fraction?: string): number {
   const frac = fraction ? Number(fraction.padEnd(3, '0')) / 1000 : 0;
   return Math.max(0, Number(minutes) * 60 + Number(seconds) + frac);
@@ -314,17 +392,63 @@ function plainToLines(raw: string): LyricsLine[] {
 
 /**
  * A provider can claim to be synced while only a handful of lines carry
- * timestamps (for example when a parser misses one timestamp format). Treat
- * that as unsynced so the panel never highlights the wrong line.
+ * timestamps (for example when a parser misses one timestamp format), or
+ * while its timestamps belong to a different-length version of the song.
+ * Treat those as static lyrics so the panel never highlights the wrong line.
  */
-function isSynced(lines: LyricsLine[]): boolean {
-  if (lines.length < 2) return false;
-  const timed = lines.filter(
-    (line) => (Number.isFinite(line.time) && line.time > 0) || hasRealWordTimings(line),
-  ).length;
-  // A timed first line at 0s is normal; plain lyrics have every line at 0.
-  const counted = timed + (lines[0]?.time === 0 ? 1 : 0);
-  return timed > 0 && counted / lines.length >= 0.6;
+function isSynced(lines: LyricsLine[], duration = 0): boolean {
+  const meaningful = lines.filter((line) => line.text.trim());
+  if (meaningful.length < 2) return false;
+  let positive = 0;
+  let zero = 0;
+  let invalid = 0;
+  let maxTime = 0;
+  for (const line of meaningful) {
+    if (!Number.isFinite(line.time) || line.time < 0) invalid += 1;
+    else if (line.time > 0) {
+      positive += 1;
+      if (line.time > maxTime) maxTime = line.time;
+    } else zero += 1;
+  }
+  if (invalid > 1) return false;
+  // Only the opening line may legitimately sit at 0s. Multiple zero-second
+  // lines mean the provider returned untimestamped text mixed with timings.
+  if (zero > 1) return false;
+  if (positive < 1) return false;
+  if (positive / meaningful.length < 0.8) return false;
+  const distinct = new Set(meaningful.map((line) => Math.round(line.time * 100) / 100));
+  if (distinct.size < 2) return false;
+  if (duration > 30 && maxTime > duration + Math.max(12, duration * 0.08)) return false;
+  return true;
+}
+
+/** Use the first real word boundary as the line start when the line tag is
+ *  missing or later than the first syllable. */
+function resolveLineStartTimes(lines: LyricsLine[]): LyricsLine[] {
+  return lines.map((line) => {
+    const starts = (line.words || [])
+      .map((word) => word.start)
+      .filter((start) => Number.isFinite(start) && start >= 0);
+    if (!starts.length) return line;
+    const firstWord = Math.min(...starts);
+    if (!Number.isFinite(line.time) || line.time <= 0) {
+      return firstWord > 0 ? { ...line, time: firstWord } : line;
+    }
+    if (firstWord > 0 && firstWord < line.time - 0.05) {
+      return { ...line, time: firstWord };
+    }
+    return line;
+  });
+}
+
+/** Remove provider timing metadata when a result cannot be trusted for sync. */
+function toStaticLines(lines: LyricsLine[]): LyricsLine[] {
+  return lines.map((line) => ({
+    ...line,
+    time: 0,
+    end: undefined,
+    words: undefined,
+  }));
 }
 
 function hasRealWordTimings(line: LyricsLine): boolean {
@@ -427,30 +551,204 @@ function timingOverlap(candidate: LyricsLine[], reference: LyricsLine[], toleran
  * low text AND timing overlap with the duration-matched reference means the
  * two results describe different songs.
  */
+function lyricsTokenOverlap(a: LyricsLine[], b: LyricsLine[]): number {
+  const collect = (lines: LyricsLine[]) => {
+    const grams = new Set<string>();
+    for (const line of lines) {
+      const tokens = line.text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+      if (tokens.length === 1) grams.add(tokens[0]);
+      for (let index = 1; index < tokens.length; index += 1) {
+        grams.add(`${tokens[index - 1]} ${tokens[index]}`);
+      }
+    }
+    return grams;
+  };
+  const left = collect(a);
+  const right = collect(b);
+  if (!left.size || !right.size) return 1;
+  let shared = 0;
+  for (const token of left) if (right.has(token)) shared += 1;
+  return shared / Math.min(left.size, right.size);
+}
+
 function looksLikeDifferentSong(candidate: ProviderOutput, reference: ProviderOutput): boolean {
   const lines = candidate.lines.filter((line) => line.text.trim() && !line.background);
   const otherLines = reference.lines.filter((line) => line.text.trim() && !line.background);
   if (lines.length < 6 || otherLines.length < 6) return false;
   const script = dominantScript(lines.map((line) => line.text).join(' '));
   const otherScript = dominantScript(otherLines.map((line) => line.text).join(' '));
-  const textScore = script && script === otherScript ? textOverlap(lines, otherLines) : 1;
-  const timeScore = candidate.synced && reference.synced ? timingOverlap(lines, otherLines) : 1;
-  return textScore < 0.2 && timeScore < 0.45;
+  if (!script || script !== otherScript) return false;
+  if (textOverlap(lines, otherLines) >= 0.2 || lyricsTokenOverlap(lines, otherLines) >= 0.28) {
+    return false;
+  }
+  // A plain reference has no timings to compare, so a completely different
+  // lyric text is already enough to prove the candidate belongs to another
+  // song. With a synced reference also require the timing to disagree.
+  if (!reference.synced) return true;
+  const timeScore = candidate.synced ? timingOverlap(lines, otherLines) : 1;
+  return timeScore < 0.45;
+}
+
+/**
+ * Same words but almost none of the line starts agree: the source is a
+ * different edit/remix whose timestamps would highlight the wrong lines.
+ */
+function looksLikeDifferentEdit(candidate: ProviderOutput, reference: ProviderOutput): boolean {
+  if (!candidate.synced || !reference.synced) return false;
+  const lines = candidate.lines.filter((line) => line.text.trim() && !line.background);
+  const otherLines = reference.lines.filter((line) => line.text.trim() && !line.background);
+  if (lines.length < 6 || otherLines.length < 6) return false;
+  const script = dominantScript(lines.map((line) => line.text).join(' '));
+  const otherScript = dominantScript(otherLines.map((line) => line.text).join(' '));
+  if (!script || script !== otherScript) return false;
+  const sameText =
+    textOverlap(lines, otherLines) >= 0.35 || lyricsTokenOverlap(lines, otherLines) >= 0.5;
+  if (!sameText) return false;
+  return timingOverlap(lines, otherLines) < 0.3;
 }
 
 function validatedOutput(chosen: ProviderOutput, settled: ProviderOutput[]): ProviderOutput {
   if (!FUZZY_MATCH_PROVIDERS.has(chosen.provider as ProviderName)) return chosen;
   const reference = settled.find(
-    (output) => VALIDATION_PROVIDERS.has(output.provider as ProviderName) && output.synced && output.lines.length >= 6,
+    (output) => VALIDATION_PROVIDERS.has(output.provider as ProviderName) && output.lines.length >= 6,
   );
-  if (!reference || !looksLikeDifferentSong(chosen, reference)) return chosen;
-  return reference;
+  if (!reference) return chosen;
+  if (looksLikeDifferentSong(chosen, reference) || looksLikeDifferentEdit(chosen, reference)) {
+    return reference;
+  }
+  return chosen;
+}
+
+/** Prefer timestamps from the exact audio track, then duration-matched LrcLib. */
+function providerTrust(output: ProviderOutput): number {
+  if (EXACT_TRACK_PROVIDERS.has(output.provider as ProviderName)) return 3;
+  if (output.provider === 'LrcLib') return 2;
+  return 1;
+}
+
+function normalizedLineKey(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/['\u2018\u2019`]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+function lineTimesByKey(lines: LyricsLine[]): Map<string, number[]> {
+  const map = new Map<string, number[]>();
+  for (const line of lines) {
+    if (!line.text.trim() || line.background || !Number.isFinite(line.time) || line.time < 0) continue;
+    const key = normalizedLineKey(line.text);
+    if (!key) continue;
+    const list = map.get(key);
+    if (list) list.push(line.time);
+    else map.set(key, [line.time]);
+  }
+  return map;
+}
+
+/**
+ * Estimate one song's timing correction by comparing matching lyric lines
+ * against a more trustworthy provider result. Repeated lines are only paired
+ * when both sides have the same number of occurrences, so choruses cannot
+ * silently shift a whole track. Returns null when no consistent per-song
+ * offset exists, leaving already-correct timings untouched.
+ */
+function estimateTimingOffset(candidate: LyricsLine[], reference: LyricsLine[]): number | null {
+  const candidateMap = lineTimesByKey(resolveLineStartTimes(candidate));
+  const referenceMap = lineTimesByKey(resolveLineStartTimes(reference));
+  const offsets: number[] = [];
+  for (const [key, candidateTimes] of candidateMap) {
+    const referenceTimes = referenceMap.get(key);
+    if (!referenceTimes || referenceTimes.length !== candidateTimes.length) continue;
+    for (let index = 0; index < candidateTimes.length; index += 1) {
+      offsets.push(referenceTimes[index] - candidateTimes[index]);
+    }
+  }
+  if (offsets.length < 4) return null;
+  offsets.sort((a, b) => a - b);
+  const middle = Math.floor(offsets.length / 2);
+  const median =
+    offsets.length % 2 === 0 ? (offsets[middle - 1] + offsets[middle]) / 2 : offsets[middle];
+  const tolerance = Math.max(0.25, Math.abs(median) * 0.12);
+  const consistent = offsets.filter((offset) => Math.abs(offset - median) <= tolerance).length;
+  if (consistent / offsets.length < 0.75) return null;
+  if (Math.abs(median) < 0.2) return null;
+  return median;
+}
+
+function shiftLyricsInTime(lines: LyricsLine[], offset: number, duration: number): LyricsLine[] | null {
+  const meaningful = lines.filter((line) => line.text.trim());
+  if (!meaningful.length) return null;
+  // A negative correction may legitimately bring the first line to 0s, but it
+  // must not pile a large part of the song onto the 0s boundary.
+  const clamped = meaningful.filter((line) => line.time > 0 && line.time + offset <= 0).length;
+  if (clamped > Math.max(1, Math.floor(meaningful.length * 0.08))) return null;
+  const shifted = lines.map((line) => {
+    const time = Math.max(0, line.time + offset);
+    const rawEnd = Number.isFinite(line.end as number) ? (line.end as number) + offset : Number.NaN;
+    const words = line.words?.map((word) => ({
+      ...word,
+      start: Math.max(0, word.start + offset),
+      end: Math.max(0, word.end + offset),
+    }));
+    if (words) {
+      for (const word of words) {
+        if (!(word.end > word.start)) word.end = word.start + 0.05;
+      }
+    }
+    return {
+      ...line,
+      time,
+      end: Number.isFinite(rawEnd) && rawEnd > time ? rawEnd : undefined,
+      words,
+    } as LyricsLine;
+  });
+  const shiftedMeaningful = shifted.filter((line) => line.text.trim());
+  if (duration > 30) {
+    const maxTime = Math.max(...shiftedMeaningful.map((line) => line.time));
+    if (maxTime > duration + Math.max(12, duration * 0.08)) return null;
+  }
+  return shifted;
+}
+
+/**
+ * Apply a per-song timing correction only when a more trusted synced provider
+ * describes the same lines with a consistent offset. This fixes provider
+ * mismatches for one track without introducing any global lyric delay.
+ */
+function alignOutputTiming(
+  chosen: ProviderOutput,
+  settled: ProviderOutput[],
+  duration: number,
+): ProviderOutput {
+  if (!chosen.synced) return chosen;
+  const chosenTrust = providerTrust(chosen);
+  const references = settled
+    .filter(
+      (output) =>
+        output !== chosen &&
+        output.synced &&
+        output.lines.length >= 4 &&
+        providerTrust(output) > chosenTrust,
+    )
+    .sort((a, b) => providerTrust(b) - providerTrust(a) || b.lines.length - a.lines.length);
+  for (const reference of references) {
+    const offset = estimateTimingOffset(chosen.lines, reference.lines);
+    if (offset === null) continue;
+    const lines = shiftLyricsInTime(chosen.lines, offset, duration);
+    if (!lines) continue;
+    return { ...chosen, lines };
+  }
+  return chosen;
 }
 
 /** Sort, validate and remove duplicates before any result reaches the panel. */
 function normalizeLines(lines: LyricsLine[]): LyricsLine[] {
   const seen = new Set<string>();
-  const sorted = lines
+  const sorted = resolveLineStartTimes(lines)
     .filter((line) => line && typeof line.text === 'string' && Number.isFinite(line.time))
     .map((line) => {
       const clean: LyricsLine = { ...line, time: Math.max(0, line.time) };
@@ -699,9 +997,19 @@ async function fromBetterLyrics(track: Track): Promise<ProviderOutput | null> {
     const json = await fetchJson<any>(url);
     const ttml = (json?.ttml || '').trim();
     if (!ttml) continue;
-    const lines = parseTtml(ttml);
-    if (!lines.length) continue;
-    return { provider: 'BetterLyrics', raw: ttml, synced: isSynced(lines), lines };
+    const parsed = parseTtml(ttml);
+    if (!parsed.length) continue;
+    // The selected catalogue entry can be another edit/remix with the same
+    // title. Its timing must match the actual audio length or it is only
+    // useful as static text.
+    const wrongLength = durationMismatch(track.duration, ttmlDuration(ttml));
+    const lines = wrongLength ? toStaticLines(parsed) : parsed;
+    return {
+      provider: 'BetterLyrics',
+      raw: ttml,
+      synced: !wrongLength && isSynced(lines, track.duration),
+      lines,
+    };
   }
   return null;
 }
@@ -720,7 +1028,20 @@ async function fromLyricsPlus(track: Track): Promise<ProviderOutput | null> {
     const json = await fetchJson<any>(url, 12000);
     const items = json?.lyrics;
     if (!Array.isArray(items) || !items.length) continue;
-    const lines: LyricsLine[] = items.map((item: any) => {
+    const selected = json?.processingTime?.selectedSongMetadata;
+    const meta = json?.metadata || {};
+    if (
+      !metadataCompatible(track, {
+        title: selected?.title || meta.title,
+        artist: selected?.artist || meta.artist,
+      })
+    ) {
+      continue;
+    }
+    const providerDuration =
+      looseDuration(selected?.duration) || looseDuration(meta.totalDuration);
+    const wrongLength = durationMismatch(track.duration, providerDuration);
+    const parsed: LyricsLine[] = items.map((item: any) => {
       const words = Array.isArray(item.syllabus)
         ? item.syllabus
             .filter((w: any) => String(w.text || '').length)
@@ -742,11 +1063,12 @@ async function fromLyricsPlus(track: Track): Promise<ProviderOutput | null> {
         background: Boolean(item.syllabus?.some((w: any) => w.isBackground)),
       };
     }).filter((line: LyricsLine) => line.text);
-    if (!lines.length) continue;
+    if (!parsed.length) continue;
+    const lines = wrongLength ? toStaticLines(parsed) : parsed;
     return {
       provider: 'LyricsPlus',
       raw: JSON.stringify(json).slice(0, 200_000),
-      synced: isSynced(lines),
+      synced: !wrongLength && isSynced(lines, track.duration),
       lines,
     };
   }
@@ -761,21 +1083,40 @@ async function fromLrcLib(track: Track): Promise<ProviderOutput | null> {
   if (track.album?.name) params.set('album_name', track.album.name);
   if (track.duration) params.set('duration', String(Math.round(track.duration)));
   let json = await fetchJson<any>(`https://lrclib.net/api/get?${params.toString()}`);
+  let lengthMismatch = false;
   if (!json) {
     const search = await fetchJson<any[]>(
       `https://lrclib.net/api/search?track_name=${encode(cleanTitle(track.title))}&artist_name=${encode(primaryArtist(track))}`,
     );
     if (Array.isArray(search) && search.length) {
-      json = search
-        .filter((entry) => entry.syncedLyrics || entry.plainLyrics)
+      const candidate = search
+        .filter(
+          (entry) =>
+            (entry.syncedLyrics || entry.plainLyrics) &&
+            metadataCompatible(track, { title: entry.trackName, artist: entry.artistName }),
+        )
         .sort((a, b) => Math.abs((a.duration || 0) - track.duration) - Math.abs((b.duration || 0) - track.duration))[0];
+      json = candidate;
+      lengthMismatch = durationMismatchFlag(track.duration, candidate?.duration);
     }
   }
   if (!json || json.instrumental) return null;
+  if (
+    json.trackName &&
+    !metadataCompatible(track, { title: json.trackName, artist: json.artistName })
+  ) {
+    return null;
+  }
+  lengthMismatch = lengthMismatch || durationMismatchFlag(track.duration, json.duration);
   let raw = json.syncedLyrics || json.plainLyrics;
   if (!raw) return null;
   let lines = json.syncedLyrics ? parseLrc(json.syncedLyrics) : [];
-  let synced = isSynced(lines);
+  let synced = isSynced(lines, track.duration);
+  if (synced && lengthMismatch) {
+    synced = false;
+    lines = lines.map((line) => ({ time: 0, text: line.text }));
+    raw = json.plainLyrics || raw;
+  }
   if (!synced && json.plainLyrics) {
     const plainLines = plainToLines(json.plainLyrics);
     if (plainLines.length) {
@@ -789,10 +1130,25 @@ async function fromLrcLib(track: Track): Promise<ProviderOutput | null> {
 
 async function fromKuGou(track: Track): Promise<ProviderOutput | null> {
   const query = `${cleanTitle(track.title)} - ${primaryArtist(track)}`;
-  const candidates = await fetchJson<any>(
+  const results = await fetchJson<any>(
     `https://lyrics.kugou.com/search?ver=1&man=yes&client=pc&keyword=${encode(query)}&duration=${Math.round((track.duration || 0) * 1000)}`,
   );
-  const candidate = candidates?.candidates?.[0];
+  const candidates = (Array.isArray(results?.candidates) ? results.candidates : []).filter(
+    (entry: any) =>
+      entry?.id &&
+      entry?.accesskey &&
+      metadataCompatible(track, { title: entry.songName, artist: entry.singerName }),
+  );
+  if (!candidates.length) return null;
+  // Prefer a candidate whose own duration matches this audio before the
+  // provider's search-score ordering.
+  const candidateSeconds = (entry: any): number | undefined => {
+    const value = Number(entry?.duration);
+    return Number.isFinite(value) && value > 0 ? value / 1000 : undefined;
+  };
+  const candidate =
+    candidates.find((entry: any) => !durationMismatch(track.duration, candidateSeconds(entry))) ||
+    candidates[0];
   if (!candidate?.id || !candidate?.accesskey) return null;
   const json = await fetchJson<any>(
     `https://lyrics.kugou.com/download?ver=1&client=pc&id=${encode(String(candidate.id))}&accesskey=${encode(String(candidate.accesskey))}&fmt=lrc&charset=utf8`,
@@ -804,9 +1160,16 @@ async function fromKuGou(track: Track): Promise<ProviderOutput | null> {
     const nl = raw.indexOf('\n');
     text = raw.slice(nl + 1);
   }
-  const lines = parseLrc(text);
-  if (!lines.length) return null;
-  return { provider: 'KuGou', raw: text, synced: isSynced(lines), lines };
+  const parsed = parseLrc(text);
+  if (!parsed.length) return null;
+  const wrongLength = durationMismatch(track.duration, candidateSeconds(candidate));
+  const lines = wrongLength ? toStaticLines(parsed) : parsed;
+  return {
+    provider: 'KuGou',
+    raw: text,
+    synced: !wrongLength && isSynced(lines, track.duration),
+    lines,
+  };
 }
 
 async function fromZemer(track: Track): Promise<ProviderOutput | null> {
@@ -817,16 +1180,38 @@ async function fromZemer(track: Track): Promise<ProviderOutput | null> {
     return Number(Boolean(a.synced) ? 0 : 1) - Number(Boolean(b.synced) ? 0 : 1) || rank(a) - rank(b);
   });
   for (const source of ranked) {
+    if (
+      !metadataCompatible(track, {
+        title: source.title || source.songName || json.title,
+        artist: source.artist || source.singerName || json.artist,
+      })
+    ) {
+      continue;
+    }
     let raw: string | null = source.syncedLrc || source.plain || null;
+    let sourceDuration = looseDuration(source.duration) ?? looseDuration(json.duration);
     if (!raw && source.type === 'lrclib' && source.trackId) {
       const entry = await fetchJson<any>(`https://lrclib.net/api/get/${source.trackId}`);
+      if (
+        entry &&
+        !metadataCompatible(track, { title: entry.trackName, artist: entry.artistName })
+      ) {
+        continue;
+      }
       raw = entry?.syncedLyrics || entry?.plainLyrics || null;
+      sourceDuration = sourceDuration ?? looseDuration(entry?.duration);
     }
     if (!raw) continue;
-    const lines = /\[\d{1,3}:\d{2}/.test(raw) ? parseLrc(raw) : plainToLines(raw);
-    if (lines.length) {
-      return { provider: 'Zemer', raw, synced: isSynced(lines), lines };
-    }
+    const parsed = /\[\d{1,3}:\d{2}/.test(raw) ? parseLrc(raw) : plainToLines(raw);
+    if (!parsed.length) continue;
+    const wrongLength = durationMismatch(track.duration, sourceDuration);
+    const lines = wrongLength ? toStaticLines(parsed) : parsed;
+    return {
+      provider: 'Zemer',
+      raw,
+      synced: !wrongLength && isSynced(lines, track.duration),
+      lines,
+    };
   }
   return null;
 }
@@ -838,7 +1223,7 @@ async function fromYouTubeSubtitle(track: Track): Promise<ProviderOutput | null>
     return {
       provider: 'YouTubeSubtitle',
       raw: JSON.stringify(wordLines).slice(0, 200_000),
-      synced: isSynced(wordLines),
+      synced: isSynced(wordLines, track.duration),
       lines: wordLines,
     };
   }
@@ -846,7 +1231,7 @@ async function fromYouTubeSubtitle(track: Track): Promise<ProviderOutput | null>
   if (!raw) return null;
   const lines = parseLrc(raw);
   if (!lines.length) return null;
-  return { provider: 'YouTubeSubtitle', raw, synced: isSynced(lines), lines };
+  return { provider: 'YouTubeSubtitle', raw, synced: isSynced(lines, track.duration), lines };
 }
 
 const PROVIDERS: Record<string, (track: Track) => Promise<ProviderOutput | null>> = {
@@ -1009,17 +1394,20 @@ export class LyricsService {
       }
     });
 
-    const chosen = output ? validatedOutput(output, settledOutputs) : null;
+    const validated = output ? validatedOutput(output, settledOutputs) : null;
+    const chosen = validated ? alignOutputTiming(validated, settledOutputs, track.duration || 0) : null;
     if (!chosen) {
       this.cache.set(key, { at: Date.now(), result: null });
       return null;
     }
 
-    const lines = normalizeLines(chosen.lines);
-    const wordCount = wordTimedLineCount(lines);
+    const normalized = normalizeLines(chosen.lines);
+    const synced = chosen.synced && isSynced(normalized, track.duration);
+    const lines = synced ? normalized : toStaticLines(normalized);
+    const wordCount = synced ? wordTimedLineCount(lines) : 0;
     const result: LyricsResult = {
       provider: chosen.provider,
-      synced: isSynced(lines),
+      synced,
       lines,
       raw: chosen.raw,
       wordTimedLineCount: wordCount,

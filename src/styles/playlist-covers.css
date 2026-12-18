@@ -1,5 +1,135 @@
 /* Playlist covers, import progress and retry UI */
 
+.playlist-cover-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+  pointer-events: none;
+}
+
+.playlist-cover-edit {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  z-index: 4;
+  display: grid;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  place-items: center;
+  border: 1px solid rgba(255, 255, 255, 0.36);
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  box-shadow:
+    0 0 0 2px rgba(6, 10, 8, 0.55),
+    0 5px 14px rgba(0, 0, 0, 0.38);
+  cursor: pointer;
+  transition: transform 140ms ease, filter 140ms ease, box-shadow 140ms ease;
+}
+
+.playlist-cover-edit:hover,
+.playlist-cover-edit:focus-visible {
+  filter: brightness(1.08);
+  transform: translateY(-1px) scale(1.06);
+  box-shadow:
+    0 0 0 2px rgba(6, 10, 8, 0.7),
+    0 7px 18px rgba(0, 0, 0, 0.45);
+}
+
+.playlist-cover-edit:focus-visible {
+  outline: 2px solid rgba(var(--accent-rgb), 0.75);
+  outline-offset: 2px;
+}
+
+.playlist-cover-edit:disabled {
+  cursor: wait;
+  opacity: 0.82;
+}
+
+.playlist-cover-edit svg {
+  width: 12px;
+  height: 12px;
+}
+
+.playlist-cover-spinner {
+  animation: playlist-cover-spin 800ms linear infinite;
+}
+
+@keyframes playlist-cover-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.sidebar-playlist-wrap {
+  position: relative;
+}
+
+.sidebar-playlist-cover-edit {
+  left: 32px;
+  right: auto;
+  bottom: 4px;
+  width: 22px;
+  height: 22px;
+  border-width: 1px;
+}
+
+.sidebar-playlist-cover-edit svg {
+  width: 10px;
+  height: 10px;
+}
+
+.detail-cover > .playlist-cover-edit {
+  right: 10px;
+  bottom: 10px;
+  width: 30px;
+  height: 30px;
+}
+
+.detail-cover > .playlist-cover-edit svg {
+  width: 14px;
+  height: 14px;
+}
+
+.library-list-art-wrap {
+  position: relative;
+  display: block;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+}
+
+.library-list-art-wrap .library-list-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.library-list-art-wrap > .playlist-cover-edit {
+  right: -4px;
+  bottom: -4px;
+  width: 21px;
+  height: 21px;
+}
+
+.library-list-art-wrap > .playlist-cover-edit svg {
+  width: 10px;
+  height: 10px;
+}
+
+/* Keep the play control clear of the cover-edit corner button. */
+.library-playlist-art > .library-playlist-play {
+  right: auto;
+  left: 10px;
+}
+
 .local-playlist-cover.has-custom-cover {
   overflow: hidden;
   border-radius: 18px;

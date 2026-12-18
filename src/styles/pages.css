@@ -801,7 +801,7 @@
 .detail-hero-recent .detail-cover {
   background:
     radial-gradient(circle at 25% 20%, rgba(255, 255, 255, 0.13), transparent 55%),
-    linear-gradient(140deg, color-mix(in srgb, var(--accent) 65%, #34304a), #262134);
+    linear-gradient(140deg, color-mix(in srgb, #10b981 65%, #34304a), #262134);
 }
 
 .detail-hero-liked .detail-art,
@@ -888,8 +888,8 @@
 }
 
 .event-state.is-complete {
-  background: rgba(var(--accent-rgb), 0.11);
-  color: var(--accent);
+  background: rgba(16, 185, 129, 0.11);
+  color: #34d399;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -1198,8 +1198,8 @@
   flex: 0 0 35px;
   place-items: center;
   border-radius: 10px;
-  background: rgba(var(--accent-rgb), 0.11);
-  color: var(--accent);
+  background: rgba(16, 185, 129, 0.11);
+  color: #34d399;
 }
 
 .download-stat.is-warning .download-stat-icon {
@@ -1437,14 +1437,14 @@
 }
 
 .download-status.status-done {
-  background: rgba(var(--accent-rgb), 0.12);
-  color: var(--accent);
+  background: rgba(16, 185, 129, 0.12);
+  color: #34d399;
 }
 
 .download-status.status-downloading,
 .download-status.status-queued {
-  background: rgba(var(--accent-rgb), 0.08);
-  color: var(--accent);
+  background: rgba(16, 185, 129, 0.08);
+  color: #34d399;
 }
 
 .download-status.status-paused {
@@ -1735,9 +1735,9 @@
 
 .podcasts-hero-play.btn {
   border-color: transparent;
-  background: var(--pc-accent);
-  color: #06100b;
-  box-shadow: 0 16px 34px -16px rgba(var(--pc-accent-rgb), 0.95);
+  background: var(--accent);
+  color: var(--accent-contrast);
+  box-shadow: 0 16px 34px -16px rgba(var(--accent-rgb), 0.95);
   transition: filter var(--fast), background 520ms var(--ease), box-shadow 520ms var(--ease);
 }
 
@@ -1762,7 +1762,7 @@
 }
 
 .podcasts-hero-explore:hover {
-  border-color: var(--pc-accent);
+  border-color: var(--accent);
   background: rgba(255, 255, 255, 0.12);
 }
 
@@ -1782,8 +1782,8 @@
 }
 
 .podcasts-search:focus-within {
-  border-color: rgba(var(--pc-accent-rgb), 0.52);
-  box-shadow: 0 0 0 3px rgba(var(--pc-accent-rgb), 0.13);
+  border-color: rgba(var(--accent-rgb), 0.52);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.13);
 }
 
 .podcasts-search input {
@@ -1804,15 +1804,15 @@
 
 .podcasts-search .podcasts-search-submit {
   border-color: rgba(255, 255, 255, 0.12);
-  background: var(--pc-accent);
-  color: #090c0a;
-  box-shadow: 0 10px 24px -12px rgba(var(--pc-accent-rgb), 0.8);
+  background: var(--accent);
+  color: var(--accent-contrast);
+  box-shadow: 0 10px 24px -12px rgba(var(--accent-rgb), 0.8);
   transition: filter var(--fast), background 520ms var(--ease), box-shadow 520ms var(--ease);
 }
 
 .podcasts-search .podcasts-search-submit:hover:not(:disabled) {
   filter: brightness(1.06);
-  box-shadow: 0 12px 28px -12px rgba(var(--pc-accent-rgb), 0.9);
+  box-shadow: 0 12px 28px -12px rgba(var(--accent-rgb), 0.9);
 }
 
 .podcasts-hero-feature {
@@ -2022,19 +2022,19 @@
 
 .podcasts-category:hover {
   color: var(--text);
-  border-color: rgba(var(--pc-accent-rgb), 0.34);
-  background: rgba(var(--pc-accent-rgb), 0.07);
+  border-color: rgba(var(--accent-rgb), 0.34);
+  background: rgba(var(--accent-rgb), 0.07);
 }
 
 .podcasts-category.is-active {
-  border-color: rgba(var(--pc-accent-rgb), 0.46);
-  background: rgba(var(--pc-accent-rgb), 0.13);
-  color: var(--pc-accent);
-  box-shadow: 0 0 0 3px rgba(var(--pc-accent-rgb), 0.07);
+  border-color: rgba(var(--accent-rgb), 0.46);
+  background: rgba(var(--accent-rgb), 0.13);
+  color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.07);
 }
 
 .podcasts-category.is-active svg {
-  color: var(--pc-accent);
+  color: var(--accent);
 }
 
 .podcasts-search-note {
@@ -2071,7 +2071,7 @@
 }
 
 .podcast-quick-card:hover {
-  border-color: rgba(var(--pc-accent-rgb), 0.32);
+  border-color: rgba(var(--accent-rgb), 0.32);
   background: var(--surface-3);
   transform: translateY(-1px);
 }
@@ -2348,15 +2348,15 @@
   padding: 0 32px 0 28px;
   border: 0;
   border-radius: 999px;
-  background: linear-gradient(180deg, #2fd39a 0%, #16a86f 100%);
-  color: #04140b;
+  background: linear-gradient(180deg, var(--accent-light) 0%, var(--accent) 100%);
+  color: var(--accent-contrast);
   font-family: var(--font-ui);
   font-size: 17px;
   font-weight: 700;
   letter-spacing: -0.01em;
   cursor: pointer;
   box-shadow:
-    0 16px 36px -14px rgba(31, 211, 154, 0.65),
+    0 16px 36px -14px rgba(var(--accent-rgb), 0.65),
     inset 0 1px 0 rgba(255, 255, 255, 0.38),
     inset 0 -2px 8px rgba(0, 0, 0, 0.12);
   transition:
@@ -2366,10 +2366,10 @@
 }
 
 .explore-feature-play:hover {
-  background: linear-gradient(180deg, #43e6ad 0%, #1bc07f 100%);
+  background: linear-gradient(180deg, var(--accent-light) 0%, var(--accent) 100%);
   transform: translateY(-1px) scale(1.01);
   box-shadow:
-    0 20px 44px -14px rgba(31, 211, 154, 0.8),
+    0 20px 44px -14px rgba(var(--accent-rgb), 0.8),
     inset 0 1px 0 rgba(255, 255, 255, 0.45),
     inset 0 -2px 8px rgba(0, 0, 0, 0.12);
 }
@@ -2450,9 +2450,9 @@
 }
 
 .explore-feature-like.is-liked {
-  border-color: rgba(46, 230, 166, 0.35);
-  background: rgba(46, 230, 166, 0.12);
-  color: #2ee6a6;
+  border-color: rgba(var(--accent-rgb), 0.35);
+  background: rgba(var(--accent-rgb), 0.12);
+  color: var(--accent);
 }
 
 .explore-feature-like:disabled {
@@ -2643,7 +2643,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: var(--accent);
+  color: #34d399;
   font-size: 9px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -2702,7 +2702,7 @@
 }
 
 .explore-gem-caption svg {
-  color: var(--accent);
+  color: #34d399;
 }
 
 /* ---------------------------------- Mood tiles ----------------------- */
@@ -3128,15 +3128,15 @@
   padding: 0 32px 0 28px;
   border: 0;
   border-radius: 999px;
-  background: linear-gradient(180deg, #2fd39a 0%, #16a86f 100%);
-  color: #04140b;
+  background: linear-gradient(180deg, var(--accent-light) 0%, var(--accent) 100%);
+  color: var(--accent-contrast);
   font-family: var(--font-ui);
   font-size: 17px;
   font-weight: 700;
   letter-spacing: -0.01em;
   cursor: pointer;
   box-shadow:
-    0 16px 36px -14px rgba(31, 211, 154, 0.65),
+    0 16px 36px -14px rgba(var(--accent-rgb), 0.65),
     inset 0 1px 0 rgba(255, 255, 255, 0.38),
     inset 0 -2px 8px rgba(0, 0, 0, 0.12);
   transition:
@@ -3146,10 +3146,10 @@
 }
 
 .explore-feature-play:hover {
-  background: linear-gradient(180deg, #43e6ad 0%, #1bc07f 100%);
+  background: linear-gradient(180deg, var(--accent-light) 0%, var(--accent) 100%);
   transform: translateY(-1px) scale(1.01);
   box-shadow:
-    0 20px 44px -14px rgba(31, 211, 154, 0.8),
+    0 20px 44px -14px rgba(var(--accent-rgb), 0.8),
     inset 0 1px 0 rgba(255, 255, 255, 0.45),
     inset 0 -2px 8px rgba(0, 0, 0, 0.12);
 }
@@ -3230,9 +3230,9 @@
 }
 
 .explore-feature-like.is-liked {
-  border-color: rgba(46, 230, 166, 0.35);
-  background: rgba(46, 230, 166, 0.12);
-  color: #2ee6a6;
+  border-color: rgba(var(--accent-rgb), 0.35);
+  background: rgba(var(--accent-rgb), 0.12);
+  color: var(--accent);
 }
 
 .explore-feature-like:disabled {
@@ -3423,7 +3423,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: var(--accent);
+  color: #34d399;
   font-size: 9px;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -3482,7 +3482,7 @@
 }
 
 .explore-gem-caption svg {
-  color: var(--accent);
+  color: #34d399;
 }
 
 /* ---------------------------------- Mood tiles ----------------------- */
@@ -3996,5 +3996,5 @@
 }
 
 .cloud-playlist-form input:focus {
-  border-color: rgba(52, 211, 153, 0.45);
+  border-color: rgba(var(--accent-rgb), 0.45);
 }

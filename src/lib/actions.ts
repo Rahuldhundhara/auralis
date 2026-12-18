@@ -4,7 +4,7 @@ import {
   Cloud,
   Disc3,
   Download,
-  FolderCheck,
+  CircleCheck,
   Heart,
   HeartOff,
   Link2,
@@ -289,13 +289,10 @@ export async function downloadTrackAction(track: Track) {
   const app = useAppStore.getState();
   const { state, item } = downloadStateForTrack(app.library.downloads, track.id);
   if (state === 'done') {
-    const message = item?.path
-      ? 'Already downloaded. Opening the file location.'
-      : 'Already downloaded.';
-    toast(message, 'success', item?.path ? {
-      label: 'Show file',
-      onClick: () => void window.auralis.app.showItemInFolder(item.path!),
-    } : undefined);
+    toast('Already downloaded. Available offline in Downloads.', 'success', {
+      label: 'Open Downloads',
+      onClick: () => useNavStore.getState().navigate({ page: 'vault' }),
+    });
     return;
   }
   if (state === 'downloading' || state === 'queued') {
@@ -330,11 +327,8 @@ export function trackLikeDownloadItems(track: Track): any[] {
   if (state === 'done') {
     items.push({
       label: 'Already downloaded',
-      icon: FolderCheck,
-      onClick: () => {
-        if (item?.path) void window.auralis.app.showItemInFolder(item.path);
-        else toast('Downloaded file is no longer available.', 'error');
-      },
+      icon: CircleCheck,
+      onClick: () => useNavStore.getState().navigate({ page: 'vault' }),
     });
   } else if (state === 'downloading') {
     items.push({

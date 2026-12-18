@@ -307,7 +307,7 @@ export function DetailPage({
     if (pending.length > 3) {
       confirmDialog({
         title: `Download ${pending.length} songs?`,
-        message: 'Each song is saved to your downloads folder. This can take a while on a slow connection.',
+        message: 'Each song is saved to Downloads. This can take a while on a slow connection.',
         confirmLabel: 'Start download',
         onConfirm: start,
       });

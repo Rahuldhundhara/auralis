@@ -1,13 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Check,
-  Image as ImageIcon,
   Link2,
   LogIn,
   Plus,
   RefreshCw,
-  RotateCcw,
-  UploadCloud,
 } from 'lucide-react';
 import type {
   Card,
@@ -17,18 +14,12 @@ import type {
   Track,
 } from '@shared/types';
 import { useAppStore, useVisiblePlaylists } from '../stores/app';
-import { useCloudStore } from '../stores/cloud';
 import { useNavStore } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
 import { useUiStore, type DialogState } from '../stores/ui';
 import { toast } from '../stores/ui';
 import { useUiStore as useUi } from '../stores/ui';
 import { playlistCoverArtwork } from '../lib/playlistCover';
-import {
-  cleanupUnusedPlaylistCover,
-  uploadPlaylistCover,
-  validatePlaylistCoverFile,
-} from '../lib/playlistCoverStorage';
 import { Artwork, Button, IconButton, Modal, Spinner } from './primitives';
 import { SearchField } from './SearchField';
 
@@ -148,199 +139,6 @@ function RenamePlaylistDialog({ playlist, onClose }: { playlist: import('@shared
   );
 }
 
-function EditPlaylistCoverDialog({
-  playlistId,
-  name,
-  kind,
-  onClose,
-}: {
-  playlistId: string;
-  name: string;
-  kind: 'local' | 'cloud';
-  onClose: () => void;
-}) {
-  const setPlaylistCover = useAppStore((state) => state.setPlaylistCover);
-  const localPlaylist = useAppStore((state) =>
-    state.library.playlists.find((playlist) => playlist.id === playlistId),
-  );
-  const cloudPlaylist = useCloudStore((state) =>
-    state.playlists.find((playlist) => playlist.id === playlistId),
-  );
-  const uid = useCloudStore((state) => state.uid);
-  const current = kind === 'local' ? localPlaylist : cloudPlaylist;
-  const currentCover = playlistCoverArtwork(current);
-  const isCustom = Boolean(current?.customCover);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string>('');
-  const [progress, setProgress] = useState(0);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | undefined>();
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (!previewUrl) return;
-    return () => URL.revokeObjectURL(previewUrl);
-  }, [previewUrl]);
-
-  const chooseFile = (file?: File | null) => {
-    if (!file) return;
-    const validation = validatePlaylistCoverFile(file);
-    if (validation) {
-      setError(validation);
-      setSelectedFile(null);
-      setPreviewUrl('');
-      return;
-    }
-    setError(undefined);
-    setProgress(0);
-    setSelectedFile(file);
-    setPreviewUrl(URL.createObjectURL(file));
-  };
-
-  const save = async () => {
-    if (!selectedFile || busy) return;
-    if (!uid) {
-      setError('Sign in before uploading a playlist cover.');
-      return;
-    }
-    setBusy(true);
-    setError(undefined);
-    setProgress(4);
-    let uploaded: Awaited<ReturnType<typeof uploadPlaylistCover>> | undefined;
-    try {
-      uploaded = await uploadPlaylistCover(uid, selectedFile, setProgress);
-      await setPlaylistCover(playlistId, uploaded, kind);
-      toast('Playlist cover updated.', 'success');
-      onClose();
-    } catch (err: any) {
-      if (uploaded?.customCoverPath) {
-        await cleanupUnusedPlaylistCover(uid, uploaded.customCoverPath);
-      }
-      setProgress(0);
-      setError(err?.message || 'Could not update the playlist cover. Please try again.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const restoreDefault = async () => {
-    if (busy || !isCustom) return;
-    setBusy(true);
-    setError(undefined);
-    try {
-      await setPlaylistCover(playlistId, null, kind);
-      toast('Automatic playlist cover restored.', 'success');
-      onClose();
-    } catch (err: any) {
-      setError(err?.message || 'Could not restore the automatic cover. Please try again.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const preview = previewUrl || currentCover;
-
-  return (
-    <Modal
-      open
-      onClose={busy ? () => undefined : onClose}
-      title="Edit playlist cover"
-      subtitle={`${name} · ${isCustom ? 'Custom cover' : 'Automatic cover'}`}
-      width={640}
-      className="cover-modal"
-      footer={
-        <>
-          <Button
-            variant="outline"
-            icon={<RotateCcw size={15} />}
-            onClick={() => void restoreDefault()}
-            disabled={!isCustom || busy}
-          >
-            Restore default
-          </Button>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button
-            variant="primary"
-            icon={busy ? <Spinner size={16} /> : <Check size={16} />}
-            onClick={() => void save()}
-            disabled={!selectedFile || busy}
-          >
-            {busy ? (progress > 0 && progress < 100 ? `Uploading ${progress}%` : 'Saving…') : 'Save cover'}
-          </Button>
-        </>
-      }
-    >
-      <div className="cover-dialog">
-        <div className={`cover-preview${selectedFile ? ' is-new-preview' : ''}`}>
-          {preview ? (
-            <Artwork src={preview} alt={`${name} cover preview`} className="cover-preview-art" />
-          ) : (
-            <span className="cover-preview-empty">
-              <ImageIcon size={34} />
-            </span>
-          )}
-          <span className="cover-preview-label">
-            {selectedFile ? 'New cover preview' : isCustom ? 'Custom cover' : 'Automatic cover'}
-          </span>
-        </div>
-        <div className="cover-controls">
-          <strong className="cover-controls-title">{name}</strong>
-          <p className="dialog-hint cover-controls-hint">
-            {isCustom
-              ? 'Your custom cover is shown everywhere this playlist appears and synced to your Auralis account.'
-              : 'Auralis chooses this cover automatically from the playlist songs. Pick an image to override it.'}
-          </p>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
-            className="cover-file-input"
-            aria-label="Choose cover image"
-            disabled={busy}
-            onChange={(event) => {
-              chooseFile(event.target.files?.[0]);
-              event.target.value = '';
-            }}
-          />
-          <button
-            type="button"
-            className="cover-choose-button"
-            disabled={busy}
-            onClick={() => fileInputRef.current?.click()}
-          >
-            <UploadCloud size={16} />
-            <span>{isCustom ? 'Change image' : 'Choose image'}</span>
-          </button>
-          {selectedFile ? (
-            <span className="cover-selected-file">
-              {selectedFile.name} · {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB
-            </span>
-          ) : null}
-          <p className="dialog-hint">
-            JPG, PNG, WebP, GIF or AVIF, up to 12 MB. Same image bytes are reused, and replaced covers are
-            cleaned up when no playlist still uses them.
-          </p>
-          {busy && progress > 0 ? (
-            <div className="cover-progress" role="status" aria-live="polite">
-              <div className="cover-progress-bar">
-                <i style={{ width: `${Math.min(100, progress)}%` }} />
-              </div>
-              <span>{progress >= 100 ? 'Saving to your account…' : `Uploading cover… ${progress}%`}</span>
-            </div>
-          ) : null}
-          {error ? (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          ) : null}
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
 function AddToPlaylistDialog({ track, onClose }: { track: import('@shared/types').Track; onClose: () => void }) {
   const playlists = useVisiblePlaylists();
   const addToPlaylist = useAppStore((state) => state.addToPlaylist);
@@ -403,15 +201,6 @@ function DialogContent({ dialog, onClose }: { dialog: DialogState; onClose: () =
       return <ImportPlaylistDialog onClose={onClose} />;
     case 'rename-playlist':
       return <RenamePlaylistDialog playlist={dialog.playlist} onClose={onClose} />;
-    case 'edit-playlist-cover':
-      return (
-        <EditPlaylistCoverDialog
-          playlistId={dialog.playlistId}
-          name={dialog.name}
-          kind={dialog.kind}
-          onClose={onClose}
-        />
-      );
     case 'add-to-playlist':
       return <AddToPlaylistDialog track={dialog.track} onClose={onClose} />;
     case 'confirm':

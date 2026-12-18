@@ -50,7 +50,7 @@ export function LikedPage() {
     if (pending.length > 3) {
       confirmDialog({
         title: `Download ${pending.length} liked songs?`,
-        message: 'They will be saved to your downloads folder for offline listening.',
+        message: 'They will be saved to Downloads for offline listening.',
         confirmLabel: 'Start download',
         onConfirm: run,
       });

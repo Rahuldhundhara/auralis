@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Download, Image as ImageIcon, ListMusic, MoreHorizontal, Pencil, Play, Search, Shuffle, Trash2 } from 'lucide-react';
+import { Download, ListMusic, MoreHorizontal, Pencil, Play, Search, Shuffle, Trash2 } from 'lucide-react';
 import type { Track } from '@shared/types';
 import { useAppStore, useVisiblePlaylists } from '../stores/app';
 import { useNavStore } from '../stores/nav';
@@ -9,6 +9,7 @@ import { formatLongDuration, shuffleArray, timeAgo } from '../lib/format';
 import { artworkBackground, trackThumbnail } from '../lib/image';
 import { playlistCoverArtwork } from '../lib/playlistCover';
 import { Artwork, Button, EmptyState, IconButton, Spinner } from '../components/primitives';
+import { PlaylistCoverEditButton } from '../components/PlaylistCoverEditButton';
 import { TrackList } from '../components/TrackList';
 
 export function LocalPlaylistPage({ id }: { id: string }) {
@@ -121,7 +122,7 @@ export function LocalPlaylistPage({ id }: { id: string }) {
     if (pending.length > 3) {
       confirmDialog({
         title: `Download ${pending.length} songs?`,
-        message: 'The songs will be saved to your downloads folder so they play without a connection.',
+        message: 'The songs will be saved to Downloads so they play without a connection.',
         confirmLabel: 'Start download',
         onConfirm: run,
       });
@@ -136,17 +137,6 @@ export function LocalPlaylistPage({ id }: { id: string }) {
       { label: 'Shuffle', icon: Shuffle, onClick: () => play(true) },
       { separator: true },
       { label: 'Edit details', icon: Pencil, onClick: () => openDialog({ type: 'rename-playlist', playlist }) },
-      {
-        label: 'Edit playlist cover',
-        icon: ImageIcon,
-        onClick: () =>
-          openDialog({
-            type: 'edit-playlist-cover',
-            playlistId: playlist.id,
-            name: playlist.name,
-            kind: 'local',
-          }),
-      },
       { label: 'Download all', icon: Download, onClick: downloadAll },
       { separator: true },
       { label: 'Delete playlist', icon: Trash2, danger: true, onClick: deleteThisPlaylist },
@@ -176,6 +166,7 @@ export function LocalPlaylistPage({ id }: { id: string }) {
                 className="detail-art"
               />
             )}
+            <PlaylistCoverEditButton playlistId={playlist.id} name={playlist.name} kind="local" />
           </div>
           <div className="detail-copy">
             <span className="eyebrow">Your playlist</span>

@@ -140,16 +140,38 @@ function hexToRgb(hex: string): [number, number, number] | null {
   return [parseInt(full.slice(0, 2), 16), parseInt(full.slice(2, 4), 16), parseInt(full.slice(4, 6), 16)];
 }
 
+function rgbToHex(rgb: [number, number, number]): string {
+  return `#${rgb.map((channel) => Math.max(0, Math.min(255, Math.round(channel))).toString(16).padStart(2, '0')).join('')}`;
+}
+
+function mixChannel(value: number, target: number, weight: number): number {
+  return Math.round(value + (target - value) * weight);
+}
+
+function relativeLuminance(rgb: [number, number, number]): number {
+  const channels = rgb.map((value) => {
+    const channel = value / 255;
+    return channel <= 0.04045 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+}
+
 export function applyAppearance(settings: Settings) {
   const theme = resolvedTheme(settings.theme);
   document.documentElement.dataset.theme = theme;
   document.documentElement.style.colorScheme = theme === 'light' ? 'light' : 'dark';
   const accent = settings.accent || '#28b463';
-  document.documentElement.style.setProperty('--accent', accent);
-  const rgb = hexToRgb(accent) || [63, 220, 134];
+  const rgb = hexToRgb(accent) || [40, 180, 99];
+  const light = rgb.map((channel) => mixChannel(channel, 255, 0.28)) as [number, number, number];
+  const dark = rgb.map((channel) => mixChannel(channel, 0, 0.24)) as [number, number, number];
+  const luminance = relativeLuminance(rgb);
+  document.documentElement.style.setProperty('--accent', rgbToHex(rgb));
   document.documentElement.style.setProperty('--accent-rgb', rgb.join(', '));
-  const luminance = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255;
-  document.documentElement.style.setProperty('--accent-contrast', luminance > 0.62 ? '#101014' : '#ffffff');
+  document.documentElement.style.setProperty('--accent-light', rgbToHex(light));
+  document.documentElement.style.setProperty('--accent-light-rgb', light.join(', '));
+  document.documentElement.style.setProperty('--accent-dark', rgbToHex(dark));
+  document.documentElement.style.setProperty('--accent-dark-rgb', dark.join(', '));
+  document.documentElement.style.setProperty('--accent-contrast', luminance > 0.179 ? '#101014' : '#ffffff');
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.setAttribute('content', theme === 'light' ? '#f2f6f1' : '#040604');
 }
@@ -486,9 +508,11 @@ export const useAppStore = create<AppState>((set, get) => ({
       next.customCoverUpdatedAt = fields.customCoverUpdatedAt || updatedAt;
     }
 
+    let cloudSynced = false;
     try {
       if (cloud.uid && (!playlist.ownerUid || cloud.uid === playlist.ownerUid)) {
         await cloud.syncLocalPlaylistMetadata(next, playlist.customCoverPath);
+        cloudSynced = true;
       }
       const saved = await window.auralis.library.setPlaylistCover(id, fields, updatedAt);
       set((state) => ({
@@ -498,7 +522,10 @@ export const useAppStore = create<AppState>((set, get) => ({
         },
       }));
     } catch (error) {
-      if (cloud.uid && fields?.customCoverPath) {
+      // If Firestore already points at the new upload, deleting it would leave
+      // every device with a broken cover. Keep the object in that case; a local
+      // retry can persist the same reference without another upload.
+      if (cloud.uid && fields?.customCoverPath && !cloudSynced) {
         await cleanupUnusedPlaylistCover(cloud.uid, fields.customCoverPath);
       }
       throw error;
@@ -559,10 +586,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         return;
       }
       if (item.status !== 'done') return;
-      toast(`Downloaded “${item.track.title}”.`, 'success', {
-        label: 'Show file',
-        onClick: () => window.auralis.app.showItemInFolder(item.path),
-      });
+      toast(`Downloaded “${item.track.title}”. Available offline in Downloads.`, 'success');
     } catch (error: any) {
       await get().refreshLibrary();
       const message = String(error?.message || error);

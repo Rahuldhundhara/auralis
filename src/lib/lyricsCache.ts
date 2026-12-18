@@ -54,8 +54,8 @@ function tokenOverlap(a: LyricsResult | null, b: LyricsResult | null): number {
   const tokens = (r: LyricsResult) =>
     new Set(
       r.lines
-        .flatMap((line) => line.text.toLowerCase().split(/[^a-z0-9']+/i))
-        .filter((word) => word.length > 2),
+        .flatMap((line) => line.text.toLowerCase().split(/[^\p{L}\p{N}']+/gu))
+        .filter((word) => word.length > 1),
     );
   const left = tokens(a);
   const right = tokens(b);
@@ -92,7 +92,12 @@ export function onLyricsUpgrade(listener: QualityListener): () => void {
  */
 function scheduleQualityRefresh(track: Track, key: string, entry: CachedLyrics): void {
   if (!entry.result || entry.qualityChecked) return;
-  if (entry.result.synced && hasWordTimings(entry.result)) return;
+  // Never retry untimestamped/unreliable results in the background. Only an
+  // already-synced line-level result is worth one upgrade attempt.
+  if (!entry.result.synced || hasWordTimings(entry.result)) {
+    entry.qualityChecked = true;
+    return;
+  }
   entry.qualityChecked = true;
   void window.auralis.lyrics
     .fetch(track, QUALITY_PROVIDERS, true)
@@ -148,7 +153,11 @@ export async function fetchLyrics(track: Track, force = false): Promise<LyricsRe
   const request = window.auralis.lyrics
     .fetch(track, undefined, force)
     .then((result) => {
-      cache.set(key, { at: Date.now(), result: result || null, qualityChecked: Boolean(result?.synced && hasWordTimings(result)) });
+      cache.set(key, {
+        at: Date.now(),
+        result: result || null,
+        qualityChecked: !result || !result.synced || hasWordTimings(result),
+      });
       return result;
     })
     .finally(() => {

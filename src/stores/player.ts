@@ -1199,13 +1199,25 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       useAppStore.subscribe((state, previous) => {
         if (state.settings === previous.settings) return;
         const current = state.settings;
-        if (audio) {
+        // Avoid touching the media element on unrelated settings writes (for
+        // example an accent-colour change). Re-assigning volume/rate while a
+        // song is playing is a classic source of clicks and crackle, and the
+        // DSP graph only needs rebuilding when its own inputs change.
+        if (
+          audio &&
+          (current.volume !== previous.settings.volume || current.muted !== previous.settings.muted)
+        ) {
           audio.volume = current.muted ? 0 : current.volume;
           audio.muted = current.muted;
+        }
+        if (audio && current.playbackRate !== previous.settings.playbackRate) {
           audio.playbackRate = current.playbackRate || 1;
         }
         set({ volume: current.volume, muted: current.muted, rate: current.playbackRate || 1 });
-        applyDsp(current);
+        if (current.eq !== previous.settings.eq || current.normalize !== previous.settings.normalize) {
+          buildGraph();
+          applyDsp(current);
+        }
         if (state.settings.discord.enabled !== previous.settings.discord.enabled) notifyDiscord();
       });
 

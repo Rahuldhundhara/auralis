@@ -2,7 +2,6 @@ import { useMemo } from 'react';
 import {
   AlertCircle,
   Download,
-  FolderOpen,
   MoreHorizontal,
   Pause,
   Play,
@@ -33,7 +32,7 @@ function VaultHeroArt() {
           </linearGradient>
           <linearGradient id="vault-wave-line" x1="0" y1="1" x2="1" y2="0">
             <stop offset="0%" stopColor="#2ee39a" stopOpacity="0.08" />
-            <stop offset="55%" stopColor="#5cf0ad" stopOpacity="0.55" />
+            <stop offset="55%" stopColor="#43e6a4" stopOpacity="0.55" />
             <stop offset="100%" stopColor="#2ee39a" stopOpacity="0.12" />
           </linearGradient>
         </defs>
@@ -84,7 +83,6 @@ function statusLabel(item: DownloadItem): string {
 
 export function VaultPage() {
   const downloads = useAppStore((state) => state.library.downloads);
-  const appInfo = useAppStore((state) => state.appInfo);
   const removeDownload = useAppStore((state) => state.removeDownload);
   const clearDownloads = useAppStore((state) => state.clearDownloads);
   const refreshLibrary = useAppStore((state) => state.refreshLibrary);
@@ -92,7 +90,6 @@ export function VaultPage() {
   const openMenu = useUiStore((state) => state.openMenu);
 
   const done = useMemo(() => downloads.filter((item) => item.status === 'done'), [downloads]);
-  const folder = appInfo?.downloadsDir || '';
   // Only the downloaded library is listed below the header.
   const visible = done;
 
@@ -103,22 +100,15 @@ export function VaultPage() {
     usePlayerStore.getState().playQueue(queue, start);
   };
 
-  const openFolder = () => {
-    if (!folder) return;
-    void window.auralis.shell.openPath(folder).then((error) => {
-      if (error) toast(error, 'error');
-    });
-  };
-
   const remove = (item: DownloadItem, deleteFile: boolean) => {
     const run = async () => {
       await removeDownload(item.id, deleteFile);
-      toast(deleteFile ? `Deleted “${item.track.title}” from disk.` : 'Removed from the download list.', 'success');
+      toast(deleteFile ? `Deleted “${item.track.title}” from this device.` : 'Removed from the download list.', 'success');
     };
     if (deleteFile) {
       confirmDialog({
         title: 'Delete download?',
-        message: `The file will be deleted from “${folder}”. The song stays in your library and can be downloaded again.`,
+        message: 'The downloaded file will be removed from this device. The song stays in your library and can be downloaded again.',
         confirmLabel: 'Delete file',
         danger: true,
         onConfirm: run,
@@ -147,9 +137,6 @@ export function VaultPage() {
       items.push({ label: 'Play', icon: Play, onClick: () => play(item) });
       items.push({ label: 'Play next', icon: Play, onClick: () => usePlayerStore.getState().playNext(item.track) });
       items.push({ label: 'Add to queue', icon: Play, onClick: () => usePlayerStore.getState().addToQueue(item.track) });
-      items.push({ separator: true });
-      items.push({ label: 'Show in folder', icon: FolderOpen, onClick: () => void window.auralis.app.showItemInFolder(item.path) });
-      items.push({ label: 'Open file', icon: Play, onClick: () => void window.auralis.shell.openPath(item.path) });
     }
     if (item.status === 'downloading' || item.status === 'queued') {
       items.push({
@@ -229,9 +216,6 @@ export function VaultPage() {
             >
               Shuffle
             </Button>
-            <Button variant="outline" icon={<FolderOpen size={16} />} onClick={openFolder} disabled={!folder}>
-              Open folder
-            </Button>
             <Button variant="ghost" icon={<Trash2 size={16} />} onClick={clearAll} disabled={!downloads.length}>
               Clear all
             </Button>
@@ -293,14 +277,9 @@ export function VaultPage() {
                 </div>
                 <div className="download-actions">
                   {item.status === 'done' ? (
-                    <>
-                      <IconButton label="Show in folder" size="sm" onClick={() => void window.auralis.app.showItemInFolder(item.path)}>
-                        <FolderOpen size={16} />
-                      </IconButton>
-                      <IconButton label="Play" size="sm" onClick={() => play(item)}>
-                        <Play size={16} />
-                      </IconButton>
-                    </>
+                    <IconButton label="Play" size="sm" onClick={() => play(item)}>
+                      <Play size={16} />
+                    </IconButton>
                   ) : pending ? (
                     <>
                       <IconButton

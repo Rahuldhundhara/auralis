@@ -5,7 +5,6 @@ import {
   ChevronDown,
   ChevronUp,
   Download,
-  FolderOpen,
   Gauge,
   HardDrive,
   Languages,
@@ -704,7 +703,6 @@ function LyricsTab() {
 
 function DownloadsTab() {
   const settings = useAppStore((state) => state.settings);
-  const appInfo = useAppStore((state) => state.appInfo);
   const library = useAppStore((state) => state.library);
   const update = useAppStore((state) => state.updateSettings);
   const clearDownloads = useAppStore((state) => state.clearDownloads);
@@ -716,16 +714,8 @@ function DownloadsTab() {
       <SettingsCard title="Storage" description="Downloads are saved as audio files that Auralis can play offline." icon={<HardDrive size={19} />}>
         <SettingRow
           label="App-private offline storage"
-          description={appInfo?.downloadsDir || 'Managed by Auralis in its private application data folder.'}
-        >
-          <IconButton
-            label="Open downloads folder"
-            size="sm"
-            onClick={() => void window.auralis.shell.openPath(appInfo?.downloadsDir || '')}
-          >
-            <FolderOpen size={16} />
-          </IconButton>
-        </SettingRow>
+          description="Downloaded songs are stored privately inside Auralis and play without a connection."
+        />
         <SettingRow label="Download quality" description="Higher quality uses more disk space per song.">
           <Select value={settings.downloadQuality} onChange={(value) => void update({ downloadQuality: value as Settings['downloadQuality'] })}>
             <option value="best">Best available</option>
