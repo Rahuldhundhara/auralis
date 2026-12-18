@@ -13,6 +13,18 @@ const CACHE_TTL_MS = 90 * 60_000;
 const STREAM_CACHE_MAX_BYTES = 512 * 1024 * 1024;
 const STREAM_CACHE_MAX_FILES = 120;
 const STREAM_CACHE_MAX_AGE = 30 * 24 * 60 * 60_000;
+const CAPTION_CACHE_TTL_MS = 30 * 60_000;
+const CAPTION_CACHE_MAX_ENTRIES = 80;
+const FAST_CAPTION_CLIENT = { name: 'IOS', version: '20.10.4', id: '5' } as const;
+
+interface CaptionTrack {
+  languageCode?: string;
+  kind?: string;
+  baseUrl?: string;
+  vssId?: string;
+}
+
+const captionCache = new Map<string, { at: number; lines: LyricsLine[] }>();
 
 interface CachedStream {
   info: StreamInfo;
@@ -729,6 +741,22 @@ export class StreamService {
    * information, so read the raw caption URL and keep the real boundaries.
    */
   async fetchWordCaptions(videoId: string, timeoutMs = 60_000): Promise<LyricsLine[]> {
+    const cached = captionCache.get(videoId);
+    if (cached && Date.now() - cached.at < CAPTION_CACHE_TTL_MS) {
+      return cloneCaptionLines(cached.lines);
+    }
+
+    // Innertube's player response already exposes the exact-video caption
+    // track. Fetching it through the mobile client takes a few hundred
+    // milliseconds, while spawning yt-dlp costs several seconds — long enough
+    // for a fuzzy catalogue match to win the race and highlight the wrong
+    // line. Fast path first; yt-dlp remains the compatibility fallback.
+    const fast = await fetchFastWordCaptions(videoId, timeoutMs);
+    if (fast !== null) {
+      cacheCaptionLines(videoId, fast);
+      return cloneCaptionLines(fast);
+    }
+
     try {
       const { stdout } = await runYtdlp(
         [
@@ -756,13 +784,18 @@ export class StreamService {
         return undefined;
       };
       const captionUrl = findJson3(info.subtitles) || findJson3(info.automatic_captions);
-      if (!captionUrl) return [];
+      if (!captionUrl) {
+        cacheCaptionLines(videoId, []);
+        return [];
+      }
       const response = await fetch(captionUrl, {
         headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json, text/plain, */*' },
         signal: AbortSignal.timeout(timeoutMs),
       });
       if (!response.ok) return [];
-      return json3ToLines(await response.json());
+      const lines = json3ToLines(await response.json());
+      cacheCaptionLines(videoId, lines);
+      return lines;
     } catch {
       return [];
     }
@@ -933,6 +966,91 @@ interface Json3Event {
   segs?: Array<{ utf8?: string; tOffsetMs?: number }>;
 }
 
+function cloneCaptionLines(lines: LyricsLine[]): LyricsLine[] {
+  return lines.map((line) => ({
+    ...line,
+    words: line.words?.map((word) => ({ ...word })),
+  }));
+}
+
+function cacheCaptionLines(videoId: string, lines: LyricsLine[]): void {
+  const now = Date.now();
+  for (const [key, entry] of captionCache) {
+    if (now - entry.at > CAPTION_CACHE_TTL_MS) captionCache.delete(key);
+  }
+  while (captionCache.size >= CAPTION_CACHE_MAX_ENTRIES) {
+    const oldest = captionCache.keys().next().value;
+    if (!oldest) break;
+    captionCache.delete(oldest);
+  }
+  captionCache.set(videoId, { at: now, lines: cloneCaptionLines(lines) });
+}
+
+function pickFastCaptionTrack(tracks: CaptionTrack[]): CaptionTrack | undefined {
+  const rank = (track: CaptionTrack): [number, number, string] => {
+    const lang = String(track.languageCode || '').toLowerCase();
+    const langRank = /^en(?:[-_]|$)/.test(lang) ? 0 : /^hi(?:[-_]|$)/.test(lang) ? 1 : 2;
+    // For the same language a human-authored track is usually cleaner than
+    // an auto-generated one. Language still wins so translated auto tracks
+    // never replace the song's own script when a native track exists.
+    const kindRank = track.kind === 'asr' ? 1 : 0;
+    return [langRank, kindRank, lang];
+  };
+  return tracks
+    .filter((track) => typeof track?.baseUrl === 'string' && track.baseUrl)
+    .sort((a, b) => {
+      const left = rank(a);
+      const right = rank(b);
+      return left[0] - right[0] || left[1] - right[1] || left[2].localeCompare(right[2]);
+    })[0];
+}
+
+async function fetchFastWordCaptions(videoId: string, timeoutMs: number): Promise<LyricsLine[] | null> {
+  const started = Date.now();
+  let player: any;
+  try {
+    player = await innertube.request(
+      'player',
+      { videoId, contentCheckOk: true, racyCheckOk: true },
+      {
+        login: false,
+        client: FAST_CAPTION_CLIENT,
+        timeoutMs: Math.min(3_000, Math.max(1_500, timeoutMs)),
+      },
+    );
+  } catch {
+    // Network/API failure: let the yt-dlp fallback try.
+    return null;
+  }
+  const rawTracks = player?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+  const tracks: CaptionTrack[] = Array.isArray(rawTracks) ? rawTracks : [];
+  if (!tracks.length) return [];
+  const track = pickFastCaptionTrack(tracks);
+  if (!track?.baseUrl) return null;
+  try {
+    const url = new URL(track.baseUrl);
+    url.searchParams.set('fmt', 'json3');
+    const remaining = Math.max(1_500, Math.min(5_000, timeoutMs - (Date.now() - started)));
+    const response = await fetch(url.toString(), {
+      headers: { 'User-Agent': 'Mozilla/5.0', Accept: 'application/json, text/plain, */*' },
+      signal: AbortSignal.timeout(remaining),
+    });
+    if (!response.ok) return null;
+    const raw = await response.text();
+    if (!raw.trim()) return null;
+    let json: any;
+    try {
+      json = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+    if (!Array.isArray(json?.events)) return null;
+    return json3ToLines(json);
+  } catch {
+    return null;
+  }
+}
+
 /** Convert YouTube JSON3 caption events into lines with real word timings. */
 export function json3ToLines(json: unknown): LyricsLine[] {
   const events = Array.isArray((json as { events?: unknown })?.events)
@@ -944,7 +1062,13 @@ export function json3ToLines(json: unknown): LyricsLine[] {
     if (!segments.length) continue;
     const startMs = Number(event.tStartMs || 0);
     const durationMs = Number(event.dDurationMs || 0);
+    const rawLine = segments
+      .map((segment) => String(segment.utf8 || '').replace(/\u200b/g, ''))
+      .join('');
+    const lineText = rawLine.replace(/\s+/g, ' ').trim();
+    if (!lineText) continue;
     const words: NonNullable<LyricsLine['words']> = [];
+    let cursor = 0;
     for (let index = 0; index < segments.length; index += 1) {
       const segment = segments[index];
       const raw = String(segment.utf8 || '').replace(/\u200b/g, '');
@@ -963,21 +1087,30 @@ export function json3ToLines(json: unknown): LyricsLine[] {
       }
       if (!(end > start)) end = start + 80;
       if (!(end > start)) continue;
+      // `space` describes the boundary after this word, matching the LRC
+      // word model. Derive it from the full caption text so "If I" does not
+      // become "IfI" when the leading space lives on the next segment.
+      let space = false;
+      const found = lineText.indexOf(text, cursor);
+      if (found >= 0) {
+        cursor = found + text.length;
+        space = lineText[cursor] === ' ';
+      } else {
+        const nextRaw = segments.slice(index + 1).find((entry) => String(entry.utf8 || '').trim())?.utf8;
+        space = /\s$/.test(raw) || /^\s/.test(String(nextRaw || ''));
+      }
       words.push({
         text,
         start: Math.max(0, start) / 1000,
         end: Math.max(0, end) / 1000,
-        space: /^\s/.test(raw) ? true : undefined,
+        space: space || undefined,
       });
     }
     if (!words.length) continue;
-    const text = words.map((word, index) => `${index > 0 && (words[index - 1].space || /^\s/.test(word.text)) ? ' ' : ''}${word.text}`).join('').trim();
-    if (!text) continue;
-    lines.push({ time: Math.max(0, startMs) / 1000, text, words });
+    lines.push({ time: Math.max(0, startMs) / 1000, text: lineText, words });
   }
-  return lines
-    .filter((line, index) => index === 0 || line.time > lines[index - 1].time)
-    .sort((a, b) => a.time - b.time);
+  const sorted = lines.sort((a, b) => a.time - b.time);
+  return sorted.filter((line, index) => index === 0 || line.time > sorted[index - 1].time);
 }
 
 function vttToLrc(vtt: string): string | null {

@@ -44,6 +44,23 @@ function hasUsableSync(result: LyricsResult | null, duration: number): boolean {
   const distinct = new Set(meaningful.map((line) => Math.round(line.time * 100) / 100));
   if (distinct.size < 2) return false;
   if (duration > 30 && maxTime > duration + Math.max(12, duration * 0.08)) return false;
+  // Corrupt provider timelines can pack several lyric lines into a fraction of
+  // a second. Never highlight lines that no human could sing that quickly.
+  const timed = meaningful
+    .filter((line) => line.time > 0 && !line.background)
+    .sort((a, b) => a.time - b.time);
+  let impossible = 0;
+  for (let index = 0; index < timed.length - 1; index += 1) {
+    const line = timed[index];
+    const gap = timed[index + 1].time - line.time;
+    if (!(gap > 0) || gap > 1.5) continue;
+    const wordCount = line.text.trim().split(/\s+/).filter(Boolean).length;
+    const charCount = line.text.replace(/\s+/g, '').length;
+    if ((wordCount >= 3 && gap < wordCount / 25) || (charCount >= 12 && gap < charCount / 80)) {
+      impossible += 1;
+    }
+  }
+  if (impossible >= 2) return false;
   return true;
 }
 
@@ -87,12 +104,26 @@ function lineEndTime(lines: LyricsLine[], index: number): number {
 function overlapRatio(a: LyricsResult | null, b: LyricsResult | null): number {
   if (!a || !b) return 0;
   const texts = new Set(a.lines.map((line) => line.text.trim().toLowerCase()).filter(Boolean));
-  if (!texts.size) return 0;
-  let matches = 0;
+  let lineMatches = 0;
   for (const line of b.lines) {
-    if (texts.has(line.text.trim().toLowerCase())) matches += 1;
+    if (texts.has(line.text.trim().toLowerCase())) lineMatches += 1;
   }
-  return matches / texts.size;
+  const lineOverlap = texts.size ? lineMatches / texts.size : 0;
+  // Caption providers split lines differently from catalogue lyrics while
+  // singing the same words. Fall back to a token-set comparison so a synced
+  // exact-caption upgrade is not discarded just because line breaks differ.
+  const tokens = (result: LyricsResult) =>
+    new Set(
+      result.lines
+        .flatMap((line) => line.text.toLowerCase().split(/[^\p{L}\p{N}']+/gu))
+        .filter((word) => word.length > 1),
+    );
+  const left = tokens(a);
+  const right = tokens(b);
+  if (!left.size || !right.size) return lineOverlap;
+  let shared = 0;
+  for (const word of left) if (right.has(word)) shared += 1;
+  return Math.max(lineOverlap, shared / Math.min(left.size, right.size));
 }
 
 export function LyricsPanel({ track, active = true }: { track?: Track; active?: boolean }) {
