@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, Loader2, Search, X } from 'lucide-react';
 import type { TasteArtist } from '@shared/types';
 import { Artwork } from '../components/primitives';
+import { useBrandIcon } from '../lib/holiday';
 import { useAppStore } from '../stores/app';
+import { useAuthStore } from '../stores/auth';
 import { toast } from '../stores/ui';
 import {
   artistMeta,
@@ -31,6 +33,7 @@ function savedCovers(): Record<string, string> {
 }
 
 export function OnboardingPage() {
+  const brandIcon = useBrandIcon();
   const settings = useAppStore((state) => state.settings);
   const updateSettings = useAppStore((state) => state.updateSettings);
   const [step, setStep] = useState<1 | 2>(1);
@@ -148,6 +151,9 @@ export function OnboardingPage() {
         tasteArtists: artists,
         onboardingComplete: true,
       });
+      // Clear the Firestore onboarding flag and trigger the new-listener
+      // pop-blast welcome now that the main app can safely appear.
+      await useAuthStore.getState().completeOnboarding();
     } finally {
       setSaving(false);
     }
@@ -167,12 +173,12 @@ export function OnboardingPage() {
   return (
     <div className="onboard-taste">
       <div className="onboard-logo-bg" aria-hidden="true">
-        <img src="./icon.png" alt="" draggable={false} />
+        <img src={brandIcon} alt="" draggable={false} />
       </div>
       <div className="onboard-taste-inner">
         <header className="onboard-taste-head">
           <div className="onboard-brand-row">
-            <img src="./icon.png" alt="" draggable={false} />
+            <img src={brandIcon} alt="" draggable={false} />
             <div><strong>Auralis</strong><span>Music, your way</span></div>
           </div>
           <div className="onboard-progress" aria-label={`Step ${step} of 2`}>

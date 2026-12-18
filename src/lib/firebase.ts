@@ -39,6 +39,8 @@ export interface AuralisUser {
   photoUrl?: string;
   dateOfBirth?: string;
   gender?: string;
+  /** True until a brand-new account finishes taste onboarding. */
+  onboardingPending?: boolean;
 }
 
 let app: FirebaseApp | null = null;
@@ -84,38 +86,67 @@ function mapUser(user: User | null): AuralisUser | null {
   };
 }
 
-/** Create/refresh the public profile in the Firestore "users" collection. */
-export async function ensureUserDoc(user: User, name?: string): Promise<void> {
+function profileFromDoc(user: User, data: Record<string, any>): AuralisUser {
+  return {
+    uid: user.uid,
+    name:
+      typeof data.name === 'string' && data.name
+        ? data.name
+        : user.displayName || user.email?.split('@')[0] || 'Listener',
+    email: user.email || '',
+    verified: user.emailVerified || user.providerData.some((provider) => provider.providerId === 'google.com'),
+    photoUrl: typeof data.photoUrl === 'string' && data.photoUrl ? data.photoUrl : undefined,
+    dateOfBirth: typeof data.dateOfBirth === 'string' && data.dateOfBirth ? data.dateOfBirth : undefined,
+    gender: typeof data.gender === 'string' && data.gender ? data.gender : undefined,
+    onboardingPending: data.onboardingPending === true,
+  };
+}
+
+/**
+ * Create/refresh the public profile in the Firestore "users" collection.
+ * The single document read here is also the new-vs-old account check:
+ * accounts created by this build start with `onboardingPending: true` until
+ * they finish language + artist selection. Older accounts never get the flag
+ * set retroactively, so their login stays exactly the same.
+ */
+export async function ensureUserDoc(user: User, name?: string): Promise<AuralisUser> {
   const { db: firestore } = getFirebase();
   const ref = doc(firestore, 'users', user.uid);
   const existing = await getDoc(ref);
   if (existing.exists()) {
-    const data = existing.data();
-    if (name && data?.name !== name) await setDoc(ref, { ...data, name }, { merge: true });
-    return;
+    const data = existing.data() || {};
+    const nextName = name?.trim();
+    if (nextName && data.name !== nextName) {
+      await setDoc(ref, { ...data, name: nextName }, { merge: true });
+      data.name = nextName;
+    }
+    return profileFromDoc(user, data);
   }
+  const displayName = name?.trim() || user.displayName || user.email?.split('@')[0] || 'Listener';
   await setDoc(ref, {
     uid: user.uid,
-    name: name || user.displayName || user.email?.split('@')[0] || 'Listener',
+    name: displayName,
     email: user.email || '',
     createdAt: serverTimestamp(),
+    onboardingPending: true,
+    onboardingComplete: false,
   });
+  return profileFromDoc(user, { name: displayName, onboardingPending: true });
 }
 
 export async function signUpWithEmail(name: string, email: string, password: string): Promise<AuralisUser> {
   const { auth: firebaseAuth } = getFirebase();
   const credential = await createUserWithEmailAndPassword(firebaseAuth, email, password);
   await updateProfile(credential.user, { displayName: name.trim() });
-  await ensureUserDoc(credential.user, name.trim());
+  const profile = await ensureUserDoc(credential.user, name.trim());
   await sendEmailVerification(credential.user);
-  return mapUser(credential.user)!;
+  return profile;
 }
 
 export async function signInWithEmail(email: string, password: string): Promise<AuralisUser> {
   const { auth: firebaseAuth } = getFirebase();
   const credential = await signInWithEmailAndPassword(firebaseAuth, email, password);
-  await ensureUserDoc(credential.user);
-  return mapUser(credential.user)!;
+  return ensureUserDoc(credential.user);
 }
 
 /** Opens a Google sign-in popup; WebViews that block popups fall back to redirect. */
@@ -124,8 +155,7 @@ export async function signInWithGoogle(): Promise<AuralisUser | null> {
   const provider = new GoogleAuthProvider();
   try {
     const credential = await signInWithPopup(firebaseAuth, provider);
-    await ensureUserDoc(credential.user);
-    return mapUser(credential.user);
+    return await ensureUserDoc(credential.user);
   } catch (error: any) {
     const code = String(error?.code || '');
     if (code.includes('popup-blocked') || code.includes('popup-closed-by-user') || code.includes('unsupported')) {
@@ -162,8 +192,7 @@ export async function signInWithGoogleNative(): Promise<AuralisUser | null> {
           getFirebase().auth,
           GoogleAuthProvider.credential(token),
         );
-        await ensureUserDoc(credential.user);
-        resolve(mapUser(credential.user)!);
+        resolve(await ensureUserDoc(credential.user));
       } catch (error) {
         reject(error);
       }
@@ -182,8 +211,7 @@ export async function resumeRedirect(): Promise<AuralisUser | null> {
   const { auth: firebaseAuth } = getFirebase();
   const result = await getRedirectResult(firebaseAuth);
   if (!result?.user) return null;
-  await ensureUserDoc(result.user);
-  return mapUser(result.user);
+  return ensureUserDoc(result.user);
 }
 
 export async function sendReset(email: string): Promise<void> {
@@ -202,8 +230,15 @@ export async function refreshUser(): Promise<AuralisUser | null> {
   const user = firebaseAuth.currentUser;
   if (!user) return null;
   await user.reload();
-  await ensureUserDoc(user);
-  return mapUser(firebaseAuth.currentUser);
+  const current = firebaseAuth.currentUser;
+  if (!current) return null;
+  return ensureUserDoc(current);
+}
+
+/** Wait for Firebase Auth to restore its persisted session before reading a profile. */
+export async function waitForAuthState(): Promise<void> {
+  const { auth: firebaseAuth } = getFirebase();
+  await firebaseAuth.authStateReady();
 }
 
 /** Re-read the Firestore profile (name/photo/DOB/gender) for the signed-in user. */
@@ -212,16 +247,24 @@ export async function loadProfile(): Promise<AuralisUser | null> {
   const user = firebaseAuth.currentUser;
   if (!user) return null;
   const snapshot = await getDoc(doc(db, 'users', user.uid));
-  const data = snapshot.data() || {};
-  return {
-    uid: user.uid,
-    name: typeof data.name === 'string' ? data.name : user.displayName || user.email?.split('@')[0] || 'Listener',
-    email: user.email || '',
-    verified: user.emailVerified || user.providerData.some((provider) => provider.providerId === 'google.com'),
-    photoUrl: typeof data.photoUrl === 'string' ? data.photoUrl : undefined,
-    dateOfBirth: typeof data.dateOfBirth === 'string' ? data.dateOfBirth : undefined,
-    gender: typeof data.gender === 'string' ? data.gender : undefined,
-  };
+  if (!snapshot.exists()) return ensureUserDoc(user);
+  return profileFromDoc(user, snapshot.data() || {});
+}
+
+/** Mark a new account's taste onboarding as completed in Firestore. */
+export async function markOnboardingComplete(): Promise<void> {
+  const { auth: firebaseAuth, db } = getFirebase();
+  const user = firebaseAuth.currentUser;
+  if (!user) return;
+  await setDoc(
+    doc(db, 'users', user.uid),
+    {
+      onboardingPending: false,
+      onboardingComplete: true,
+      updatedAt: serverTimestamp(),
+    },
+    { merge: true },
+  );
 }
 
 export async function saveProfile(profile: {

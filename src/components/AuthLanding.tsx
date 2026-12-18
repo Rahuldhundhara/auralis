@@ -1,5 +1,6 @@
 import { ArrowRight, Mail, UserPlus } from 'lucide-react';
 import { Button } from './primitives';
+import { useBrandIcon } from '../lib/holiday';
 
 interface Props {
   onLogin: () => void;
@@ -10,12 +11,13 @@ interface Props {
 
 /** First screen after launch: brand, tag lines and three clear choices. */
 export function AuthLanding({ onLogin, onSignup, onGoogle, busy }: Props) {
+  const brandIcon = useBrandIcon();
   return (
     <div className="auth-page landing-page">
       <div className="auth-glow" aria-hidden="true" />
       <div className="landing-card">
         <div className="landing-brand">
-          <img src="./icon.png" alt="" draggable={false} />
+          <img src={brandIcon} alt="" draggable={false} />
           <strong>AURALIS</strong>
           <span>MADE FOR SUNDAY</span>
         </div>

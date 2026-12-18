@@ -1,15 +1,16 @@
-import { AudioLines, ChevronLeft, ChevronRight, Download, UserRound } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, UserRound } from 'lucide-react';
 import { useAppStore } from '../stores/app';
 import { useAuthStore } from '../stores/auth';
 import { useUpdateStore } from '../stores/update';
 import { useNavStore } from '../stores/nav';
-import { useUiStore } from '../stores/ui';
 import { initials } from '../lib/format';
 import { isAndroidShell } from '../lib/platform';
+import { useBrandIcon } from '../lib/holiday';
 import { Artwork, IconButton } from './primitives';
 import { AndroidSearchLauncher, SearchField } from './SearchField';
 
 export function TopBar() {
+  const brandIcon = useBrandIcon();
   const canBack = useNavStore((state) => state.index > 0);
   const canForward = useNavStore((state) => state.index < state.entries.length - 1);
   const back = useNavStore((state) => state.back);
@@ -25,7 +26,6 @@ export function TopBar() {
   const session = useAppStore((state) => state.session);
   const authUser = useAuthStore((state) => state.user);
   const updateAvailable = useUpdateStore((state) => Boolean(state.available));
-  const openDialog = useUiStore((state) => state.openDialog);
 
   return (
     <header className="top-bar">
@@ -35,7 +35,7 @@ export function TopBar() {
             <ChevronLeft size={21} />
           </IconButton>
         ) : (
-          <img src="./icon.png" alt="" className="top-mobile-logo" draggable={false} />
+          <img src={brandIcon} alt="" className="top-mobile-logo" draggable={false} />
         )}
       </div>
       <div className="top-nav-buttons">
@@ -55,10 +55,6 @@ export function TopBar() {
             <Download size={16} />
           </button>
         ) : null}
-        <button type="button" className="recognize-pill" onClick={() => openDialog({ type: 'recognition' })} title="Identify a song">
-          <AudioLines size={17} />
-          <span>Identify</span>
-        </button>
         <button
           type="button"
           className="account-chip"

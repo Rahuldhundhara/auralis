@@ -243,7 +243,6 @@ These are not mocked or faked; they are implemented calls that require credentia
 | Last.fm | Needs the user's API key, secret and authorisation | Connect, play a track past 50%, check the Last.fm profile |
 | Discord Rich Presence | Needs a Discord application id and running client | Enable, play a track, inspect the profile activity |
 | Lyrics translation | Needs an OpenAI or DeepL key | Enable auto-translate and open a synced song |
-| Shazam recognition | Needs a known audio sample or microphone input | Use Identify on a track with a clean intro |
 | YouTube captions fallback | The official transcript endpoint returns HTTP 400; needs a captioned video | Play a video with captions and open Lyrics â†’ YouTube captions |
 
 The transcript endpoint issue is external: YouTube Music returns HTTP 400 for that request shape. The yt-dlp VTT fallback is implemented and fails gracefully.

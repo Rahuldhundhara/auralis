@@ -14,7 +14,6 @@ import type {
   LyricsResult,
   NavEndpoint,
   NextResult,
-  RecognizeResult,
   SearchResults,
   SearchSuggestion,
   SessionState,
@@ -27,7 +26,6 @@ import { nativeAppInfo, nativeBridge, sanitizeCookieString, settingsStore, DEFAU
 import { libraryService, setLibraryChangeHandler } from './library';
 import { lyricsService } from './lyrics';
 import { lastfm } from './lastfm';
-import { recognition } from './shazam';
 import { streams } from './streams';
 import { ytm } from './ytm';
 
@@ -242,6 +240,7 @@ const api: AuralisApi = {
     importPlaylist: async (name, tracks, description, remoteId) =>
       libraryService.importPlaylist(name, tracks, description || '', remoteId || ''),
     renamePlaylist: async (id, name, description) => libraryService.renamePlaylist(id, name, description),
+    setPlaylistCover: async (id, cover) => libraryService.setPlaylistCover(id, cover),
     deletePlaylist: async (id) => libraryService.deletePlaylist(id),
     addToPlaylist: async (id, track) => libraryService.addToPlaylist(id, track),
     removeFromPlaylist: async (id, trackId) => libraryService.removeFromPlaylist(id, trackId),
@@ -367,12 +366,6 @@ const api: AuralisApi = {
     // the unchanged renderer can call them without feature detection.
     update: async () => {},
     clear: async () => {},
-  },
-
-  recognize: {
-    fromFile: async (path) => recognition.fromFile(path),
-    fromVideoId: async (videoId) => recognition.fromVideoId(videoId),
-    fromPcm: async (pcm) => recognition.fromPcm(pcm),
   },
 
   window: {

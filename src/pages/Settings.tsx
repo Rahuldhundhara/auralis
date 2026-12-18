@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import {
   AudioLines,
   Check,
@@ -43,8 +43,9 @@ import { confirmDialog, toast, useUiStore } from '../stores/ui';
 import { formatBytes, formatDate } from '../lib/format';
 import { TRANSLATION_LANGUAGES } from '../lib/languages';
 import { isAndroidShell } from '../lib/platform';
+import { useBrandIcon } from '../lib/holiday';
 import { nativeBridge } from '../android/store';
-import { Button, IconButton, Range } from '../components/primitives';
+import { Button, IconButton, Modal, Range } from '../components/primitives';
 
 const TABS: Array<{ id: SettingsTab; label: string; icon: ReactNode }> = [
   { id: 'general', label: 'General', icon: <Settings2 size={17} /> },
@@ -120,6 +121,260 @@ const ACCENTS = [
   { value: '#ff8f8f', label: 'Coral' },
   { value: '#b8e986', label: 'Lime' },
 ];
+
+const CUSTOM_ACCENT_PRESETS = [
+  '#ff5c8a',
+  '#ff7a45',
+  '#ffd166',
+  '#57d68d',
+  '#2dd4bf',
+  '#38bdf8',
+  '#6366f1',
+  '#a855f7',
+];
+
+function normalizeHex(value: string): string | undefined {
+  let hex = value.trim().replace(/^#/, '');
+  if (/^[0-9a-fA-F]{3}$/.test(hex)) {
+    hex = hex
+      .split('')
+      .map((char) => char + char)
+      .join('');
+  }
+  return /^[0-9a-fA-F]{6}$/.test(hex) ? `#${hex.toLowerCase()}` : undefined;
+}
+
+function hexToHsl(value: string): [number, number, number] {
+  const hex = normalizeHex(value) || '#7ee2b8';
+  const r = parseInt(hex.slice(1, 3), 16) / 255;
+  const g = parseInt(hex.slice(3, 5), 16) / 255;
+  const b = parseInt(hex.slice(5, 7), 16) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  const delta = max - min;
+  let h = 0;
+  let s = 0;
+  if (delta > 0) {
+    s = delta / (1 - Math.abs(2 * l - 1));
+    if (max === r) h = ((g - b) / delta) % 6;
+    else if (max === g) h = (b - r) / delta + 2;
+    else h = (r - g) / delta + 4;
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+  return [Math.round(h), Math.round(Math.min(1, s) * 100), Math.round(l * 100)];
+}
+
+function hslToHex(h: number, s: number, l: number): string {
+  const hue = ((h % 360) + 360) % 360;
+  const sat = Math.min(100, Math.max(0, s)) / 100;
+  const light = Math.min(100, Math.max(0, l)) / 100;
+  const c = (1 - Math.abs(2 * light - 1)) * sat;
+  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+  const m = light - c / 2;
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  if (hue < 60) [r, g, b] = [c, x, 0];
+  else if (hue < 120) [r, g, b] = [x, c, 0];
+  else if (hue < 180) [r, g, b] = [0, c, x];
+  else if (hue < 240) [r, g, b] = [0, x, c];
+  else if (hue < 300) [r, g, b] = [x, 0, c];
+  else [r, g, b] = [c, 0, x];
+  const channel = (value: number) => Math.round((value + m) * 255).toString(16).padStart(2, '0');
+  return `#${channel(r)}${channel(g)}${channel(b)}`;
+}
+
+function CustomAccentDialog({
+  open,
+  value,
+  onClose,
+  onApply,
+}: {
+  open: boolean;
+  value: string;
+  onClose: () => void;
+  onApply: (hex: string) => void;
+}) {
+  const [hue, setHue] = useState(0);
+  const [saturation, setSaturation] = useState(70);
+  const [lightness, setLightness] = useState(60);
+  const [hexText, setHexText] = useState(value.toUpperCase());
+  // When the user types an exact hex code, keep showing that exact colour in
+  // the preview instead of the integer-rounded HSL equivalent.
+  const [manualHex, setManualHex] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const normalized = normalizeHex(value);
+    const [h, s, l] = hexToHsl(value);
+    setHue(h);
+    setSaturation(s);
+    setLightness(l);
+    setHexText((normalized || value).toUpperCase());
+    setManualHex(normalized ?? null);
+  }, [open, value]);
+
+  const currentHex = manualHex || hslToHex(hue, saturation, lightness);
+  const setFromHsl = (nextH: number, nextS: number, nextL: number, exactHex?: string) => {
+    setManualHex(exactHex ?? null);
+    setHue(nextH);
+    setSaturation(nextS);
+    setLightness(nextL);
+    setHexText((exactHex || hslToHex(nextH, nextS, nextL)).toUpperCase());
+  };
+  const apply = () => {
+    onApply(normalizeHex(hexText) || currentHex);
+    onClose();
+  };
+
+  return (
+    <Modal
+      open={open}
+      onClose={onClose}
+      className="accent-modal"
+      width={430}
+      title="Custom accent colour"
+      subtitle="Pick any hue, saturation and brightness, or type a hex code."
+      footer={
+        <>
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" onClick={apply}>
+            Apply colour
+          </Button>
+        </>
+      }
+    >
+      <div className="accent-dialog" style={{ ['--preview-accent' as string]: currentHex } as CSSProperties}>
+        <div className="accent-preview">
+          <span className="accent-preview-dot" />
+          <div className="accent-preview-copy">
+            <strong>Preview</strong>
+            <span>Text, icons and highlights</span>
+          </div>
+          <span className="accent-preview-pill">Aa</span>
+        </div>
+
+        <label className="accent-slider-row">
+          <span className="accent-slider-head">
+            <span>Hue</span>
+            <output>{Math.round(hue)}°</output>
+          </span>
+          <input
+            type="range"
+            className="accent-slider"
+            min={0}
+            max={360}
+            step={1}
+            value={hue}
+            onChange={(event) => setFromHsl(Number(event.target.value), saturation, lightness)}
+            style={
+              {
+                ['--accent-track' as string]:
+                  'linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%)',
+              } as CSSProperties
+            }
+          />
+        </label>
+
+        <label className="accent-slider-row">
+          <span className="accent-slider-head">
+            <span>Saturation</span>
+            <output>{Math.round(saturation)}%</output>
+          </span>
+          <input
+            type="range"
+            className="accent-slider"
+            min={0}
+            max={100}
+            step={1}
+            value={saturation}
+            onChange={(event) => setFromHsl(hue, Number(event.target.value), lightness)}
+            style={
+              {
+                ['--accent-track' as string]: `linear-gradient(to right, hsl(${hue} 0% ${lightness}%), hsl(${hue} 100% ${lightness}%))`,
+              } as CSSProperties
+            }
+          />
+        </label>
+
+        <label className="accent-slider-row">
+          <span className="accent-slider-head">
+            <span>Brightness</span>
+            <output>{Math.round(lightness)}%</output>
+          </span>
+          <input
+            type="range"
+            className="accent-slider"
+            min={8}
+            max={92}
+            step={1}
+            value={lightness}
+            onChange={(event) => setFromHsl(hue, saturation, Number(event.target.value))}
+            style={
+              {
+                ['--accent-track' as string]: `linear-gradient(to right, #000, hsl(${hue} ${saturation}% 50%), #fff)`,
+              } as CSSProperties
+            }
+          />
+        </label>
+
+        <div className="accent-hex-field">
+          <label htmlFor="custom-accent-hex">Hex code</label>
+          <div className="accent-hex-control">
+            <span className="accent-hex-swatch" />
+            <input
+              id="custom-accent-hex"
+              type="text"
+              value={hexText}
+              inputMode="text"
+              autoCapitalize="characters"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={7}
+              placeholder="#8AB4F8"
+              onChange={(event) => {
+                const raw = event.target.value;
+                setHexText(raw.toUpperCase());
+                const parsed = normalizeHex(raw);
+                setManualHex(parsed ?? null);
+                if (parsed) {
+                  const [h, s, l] = hexToHsl(parsed);
+                  setHue(h);
+                  setSaturation(s);
+                  setLightness(l);
+                }
+              }}
+              onBlur={() => setHexText((text) => (normalizeHex(text) || currentHex).toUpperCase())}
+            />
+          </div>
+        </div>
+
+        <div className="accent-quick-picks">
+          <span>More colours</span>
+          <div>
+            {CUSTOM_ACCENT_PRESETS.map((color) => (
+              <button
+                type="button"
+                key={color}
+                className={`accent-swatch ${currentHex.toLowerCase() === color ? 'is-active' : ''}`}
+                style={{ background: color }}
+                aria-label={`Use ${color}`}
+                onClick={() => {
+                  const [h, s, l] = hexToHsl(color);
+                  setFromHsl(h, s, l, color);
+                }}
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}
 
 const EQ_PRESETS: Array<{ label: string; bands: number[]; bass: number; preamp: number }> = [
   { label: 'Flat', bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], bass: 0, preamp: 0 },
@@ -282,40 +537,6 @@ function GeneralTab() {
         </SettingRow>
       </SettingsCard>
 
-      <SettingsCard
-        title={isAndroidShell ? 'App & system' : 'Window & system'}
-        description={isAndroidShell ? 'How Auralis fits into Android.' : 'How Auralis behaves with the rest of Windows.'}
-        icon={<Monitor size={19} />}
-      >
-        {!isAndroidShell ? (
-          <>
-            <SettingRow label="System tray icon" description="Keep Auralis within reach from the notification area.">
-              <Toggle checked={settings.trayEnabled} onChange={(value) => void update({ trayEnabled: value })} />
-            </SettingRow>
-            <SettingRow label="Close to tray" description="Closing the window keeps the music playing in the background.">
-              <Toggle
-                checked={settings.closeToTray}
-                disabled={!settings.trayEnabled}
-                onChange={(value) => void update({ closeToTray: value })}
-              />
-            </SettingRow>
-            <SettingRow
-              label="Hardware acceleration"
-              description="Use the GPU for smooth artwork and animations. Requires a restart to take effect."
-            >
-              <Toggle checked={settings.hardwareAcceleration} onChange={(value) => void update({ hardwareAcceleration: value })} />
-            </SettingRow>
-          </>
-        ) : null}
-        {!isAndroidShell ? (
-          <SettingRow label="Restart Auralis" description="Apply graphics changes and reload the interface.">
-            <Button variant="outline" size="sm" icon={<RotateCcw size={15} />} onClick={() => void window.auralis.app.relaunch()}>
-              Restart now
-            </Button>
-          </SettingRow>
-        ) : null}
-      </SettingsCard>
-
       <SettingsCard title="Reset" description="Return every preference to its original value." icon={<Trash2 size={19} />}>
         <SettingRow label="Reset all settings" description="Your library, downloads and account stay untouched.">
           <Button
@@ -370,6 +591,8 @@ function AppearanceTab() {
     };
   }, [glassySpotlight, clearGlassySpotlight]);
 
+  const [customOpen, setCustomOpen] = useState(false);
+  const isPresetAccent = ACCENTS.some((accent) => accent.value === settings.accent.toLowerCase());
   const themes: Array<{ id: ThemeMode; label: string; description: string; icon: ReactNode }> = [
     { id: 'dark', label: 'Dark', description: 'Soft charcoal surfaces', icon: <Moon size={18} /> },
     { id: 'black', label: 'Black', description: 'True black for OLED', icon: <Moon size={18} /> },
@@ -424,23 +647,34 @@ function AppearanceTab() {
               {settings.accent.toLowerCase() === accent.value ? <Check size={15} /> : null}
             </button>
           ))}
-          {!isAndroidShell ? (
-            <label className="accent-custom" title="Choose any colour">
-              <input
-                type="color"
-                value={settings.accent}
-                onChange={(event) => void update({ accent: event.target.value })}
-                aria-label="Custom accent colour"
-              />
-              <span style={{ background: settings.accent }} />
-              <span>Custom</span>
-            </label>
-          ) : null}
+          <button
+            type="button"
+            className={`accent-custom ${!isPresetAccent ? 'is-active' : ''}`}
+            title="Create a custom colour"
+            onClick={() => setCustomOpen(true)}
+          >
+            <span
+              className="accent-custom-swatch"
+              style={{
+                background: !isPresetAccent
+                  ? settings.accent
+                  : 'conic-gradient(#ff5c8a, #ffd166, #57d68d, #38bdf8, #a855f7, #ff5c8a)',
+              }}
+            />
+            <span>Custom</span>
+            {!isPresetAccent ? <Check size={13} /> : null}
+          </button>
         </div>
         <div className="accent-hex">
           <span>Current colour</span>
           <code>{settings.accent.toUpperCase()}</code>
         </div>
+        <CustomAccentDialog
+          open={customOpen}
+          value={settings.accent}
+          onClose={() => setCustomOpen(false)}
+          onApply={(hex) => void update({ accent: hex })}
+        />
       </SettingsCard>
 
       <SettingsCard title="Glassy mode" description="Frosted translucent bars and buttons across the whole app." icon={<Palette size={19} />}>
@@ -1243,10 +1477,6 @@ function AccountTab() {
           </div>
           <div>
             <Check size={15} />
-            <span>Song identification sends only a fingerprint, never the original recording.</span>
-          </div>
-          <div>
-            <Check size={15} />
             <span>Lyrics translation contacts the provider you configure, and only when you request it.</span>
           </div>
         </div>
@@ -1256,6 +1486,7 @@ function AccountTab() {
 }
 
 function AboutTab() {
+  const brandIcon = useBrandIcon();
   const appInfo = useAppStore((state) => state.appInfo);
   const [updating, setUpdating] = useState(false);
 
@@ -1277,7 +1508,7 @@ function AboutTab() {
     <>
       <section className="about-hero">
         <div className="about-logo">
-          <img src="./icon.png" alt="Auralis" />
+          <img src={brandIcon} alt="Auralis" />
         </div>
         <div>
           <span className="eyebrow">{isAndroidShell ? 'Auralis for Android' : 'Auralis for Windows'}</span>
@@ -1339,10 +1570,6 @@ function AboutTab() {
             <span>Audio resolution, downloads, decoding and captions.</span>
           </div>
           <div>
-            <strong>Shazam fingerprinting</strong>
-            <span>On-device song identification from a TypeScript port of the Shazam algorithm.</span>
-          </div>
-          <div>
             <strong>YouTube Music</strong>
             <span>Music catalogue and streaming. Auralis is not affiliated with YouTube or Google.</span>
           </div>
@@ -1382,7 +1609,7 @@ function SettingsTabPanel({ tab }: { tab: SettingsTab }) {
 }
 
 const TAB_DESCRIPTIONS: Record<SettingsTab, string> = {
-  general: 'Language, region, startup and Windows behaviour.',
+  general: 'Language, region, start page and reset.',
   appearance: 'Theme, accent colour and sidebar layout.',
   playback: 'Streaming quality, volume, speed and the ten-band equalizer.',
   lyrics: 'Provider order, translations and lyric keys.',
@@ -1395,7 +1622,7 @@ const TAB_DESCRIPTIONS: Record<SettingsTab, string> = {
 
 function tabDescription(tab: SettingsTab): string {
   if (isAndroidShell) {
-    if (tab === 'general') return 'Language, region, startup and app behaviour.';
+    if (tab === 'general') return 'Language, region, start page and reset.';
     if (tab === 'appearance') return 'Theme and accent colour.';
     if (tab === 'integrations') return 'Last.fm and your YouTube Music session.';
   }

@@ -25,7 +25,7 @@ The application depends on the following components. Their licences apply to tho
 | [yt-dlp](https://github.com/yt-dlp/yt-dlp) | 2026.10.21 | Unlicense | https://github.com/yt-dlp/yt-dlp |
 | [FFmpeg](https://ffmpeg.org/) | 9.0.2 essentials build by Gyan | GPL-3.0-or-later (this build is configured with `--enable-gpl --enable-version3`) | https://www.gyan.dev/ffmpeg/builds/ and https://github.com/FFmpeg/FFmpeg |
 
-The bundled FFmpeg binary is used for audio conversion, caption extraction and decoding audio for Shazam fingerprinting. It is distributed unmodified. Corresponding FFmpeg source is available from the upstream project and the build provider linked above. The GPL-3.0 text in [`LICENSE`](../LICENSE) also covers the GPL terms for this build.
+The bundled FFmpeg binary is used for audio conversion and caption extraction. It is distributed unmodified. Corresponding FFmpeg source is available from the upstream project and the build provider linked above. The GPL-3.0 text in [`LICENSE`](../LICENSE) also covers the GPL terms for this build.
 
 ## Development tools
 

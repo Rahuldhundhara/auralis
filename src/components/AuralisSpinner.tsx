@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { useBrandIcon, useChristmasTheme } from '../lib/holiday';
 
 /** Compact circular Auralis buffering spinner (pure CSS around the logo). */
 export function AuralisSpinner({
@@ -10,6 +11,8 @@ export function AuralisSpinner({
   label?: string;
   className?: string;
 }) {
+  const christmas = useChristmasTheme();
+  const brandIcon = useBrandIcon();
   return (
     <span
       className={`auralis-spinner ${className}`}
@@ -18,6 +21,9 @@ export function AuralisSpinner({
       aria-label={label}
     >
       <span className="auralis-spinner-ring" />
+      {christmas ? (
+        <img className="auralis-spinner-logo auralis-spinner-img" src={brandIcon} alt="" draggable={false} />
+      ) : (
       <svg className="auralis-spinner-logo" viewBox="130 122 356 296" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <path className="al-green" d="M 361.5 191.0 Q 338.0 137.0 307.5 137.5 Q 277.0 138.0 235.0 232.0 Q 193.0 326.0 180.5 327.5 Q 168.0 329.0 163.0 332.5 Q 158.0 336.0 153.0 344.0 Q 148.0 352.0 148.0 364.0 Q 148.0 376.0 150.0 380.5 Q 152.0 385.0 158.0 391.0 Q 164.0 397.0 171.5 400.0 Q 179.0 403.0 187.5 402.5 Q 196.0 402.0 201.5 399.5 Q 207.0 397.0 213.0 391.0 Q 219.0 385.0 243.0 308.0 Q 267.0 231.0 272.0 225.5 Q 277.0 220.0 286.0 221.0 Q 295.0 222.0 301.0 208.0 Q 307.0 194.0 317.5 217.5 Q 328.0 241.0 344.0 250.0 Q 360.0 259.0 364.5 263.5 Q 369.0 268.0 369.5 274.5 Q 370.0 281.0 368.5 284.5 Q 367.0 288.0 359.5 293.0 Q 352.0 298.0 357.0 311.5 Q 362.0 325.0 364.0 325.0 Q 366.0 325.0 372.0 318.5 Q 378.0 312.0 382.5 302.0 Q 387.0 292.0 388.0 285.0 Q 389.0 278.0 387.0 261.5 Q 385.0 245.0 361.5 191.0 Z" />
         <path className="al-green al-arc-1" d="M 390.0 212.5 Q 384.0 207.0 393.0 233.0 Q 402.0 259.0 402.5 273.0 Q 403.0 287.0 397.5 302.0 Q 392.0 317.0 380.5 328.5 Q 369.0 340.0 371.0 345.5 Q 373.0 351.0 378.0 348.5 Q 383.0 346.0 393.0 334.5 Q 403.0 323.0 407.5 313.0 Q 412.0 303.0 414.0 292.0 Q 416.0 281.0 415.5 271.0 Q 415.0 261.0 411.0 248.0 Q 407.0 235.0 401.5 226.5 Q 396.0 218.0 390.0 212.5 Z" />
@@ -26,6 +32,7 @@ export function AuralisSpinner({
         <path className="al-green" d="M 437.5 400.5 Q 452.0 400.0 447.5 391.0 Q 443.0 382.0 433.0 391.5 Q 423.0 401.0 437.5 400.5 Z" />
         <path className="al-white" d="M 291.5 242.0 Q 288.0 241.0 286.0 243.5 Q 284.0 246.0 284.0 277.0 Q 284.0 308.0 287.5 310.0 Q 291.0 312.0 318.5 295.5 Q 346.0 279.0 346.0 276.5 Q 346.0 274.0 320.5 258.5 Q 295.0 243.0 291.5 242.0 Z" />
       </svg>
+      )}
     </span>
   );
 }

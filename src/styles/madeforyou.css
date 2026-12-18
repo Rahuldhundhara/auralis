@@ -60,7 +60,6 @@ html.is-glassy .sidebar {
 
 /* ------------------------------------- every surface: the same glass -- */
 
-html.is-glassy .recognize-pill,
 html.is-glassy .account-chip,
 html.is-glassy .btn:not(.btn-primary),
 html.is-glassy .button:not(.button-primary),
@@ -165,7 +164,6 @@ html.is-glassy[data-theme='light'] .top-bar {
 }
 
 html.is-glassy[data-theme='light'] .search-field,
-html.is-glassy[data-theme='light'] .recognize-pill,
 html.is-glassy[data-theme='light'] .account-chip,
 html.is-glassy[data-theme='light'] .btn:not(.btn-primary),
 html.is-glassy[data-theme='light'] .button:not(.button-primary),

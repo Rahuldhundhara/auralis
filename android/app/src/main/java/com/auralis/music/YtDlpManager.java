@@ -570,32 +570,6 @@ public final class YtDlpManager {
         return "yt-dlp updated to " + version() + ".";
     }
 
-    /** Downloads a short, full audio file used by Shazam-style recognition. */
-    public String sampleVideo(String videoId, String cookie) throws Exception {
-        waitUntilReady();
-        File cookieFile = cookieFile(cookie);
-        File dir = cacheDir("recognition");
-        try {
-            File[] old = dir.listFiles();
-            if (old != null) {
-                for (File file : old) {
-                    if (file.getName().startsWith(videoId + ".")) file.delete();
-                }
-            }
-            YoutubeDLRequest request = baseRequest(videoId, cookieFile, null);
-            request.addOption("-f", "bestaudio[ext=m4a]/bestaudio");
-            request.addOption("--download-sections", "*0:10-0:22");
-            request.addOption("--force-keyframes-at-cuts");
-            request.addOption("-o", new File(dir, videoId + ".%(ext)s").getAbsolutePath());
-            YoutubeDL.getInstance().execute(request, "recognize-" + UUID.randomUUID(), null);
-            File file = findDownloadedFile(dir, videoId);
-            if (file == null) throw new Exception("Could not download a sample for recognition.");
-            return file.getAbsolutePath();
-        } finally {
-            deleteQuietly(cookieFile);
-        }
-    }
-
     public String subtitles(String videoId, String cookie) throws Exception {
         waitUntilReady();
         File cookieFile = cookieFile(cookie);

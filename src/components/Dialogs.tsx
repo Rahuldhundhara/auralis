@@ -1,34 +1,24 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AudioLines,
   Check,
-  CheckCircle2,
-  FileAudio,
   Link2,
-  Loader2,
   LogIn,
-  Mic,
-  MicOff,
-  Music2,
   Plus,
-  Search,
-  Square,
   UserRound,
   CirclePlay,
   Disc3,
   Download,
   Sparkles,
 } from 'lucide-react';
-import type { Card, RecognizeResult } from '@shared/types';
+import type { Card } from '@shared/types';
 import { useAppStore } from '../stores/app';
 import { useAuthStore } from '../stores/auth';
 import { useUpdateStore } from '../stores/update';
 import { useNavStore } from '../stores/nav';
-import { usePlayerStore } from '../stores/player';
 import { useUiStore, type DialogState } from '../stores/ui';
 import { toast } from '../stores/ui';
 import { useUiStore as useUi } from '../stores/ui';
-import { isAndroidShell } from '../lib/platform';
 import { IMPORT_SOURCES, importPlaylistFromSource, type ImportSource } from '../lib/playlistImport';
 import { Artwork, Button, IconButton, Modal, Spinner } from './primitives';
 import { SearchField } from './SearchField';
@@ -61,13 +51,11 @@ function CreatePlaylistDialog({ track, onClose }: { track?: import('@shared/type
     <Modal
       open
       onClose={onClose}
+      className="create-playlist-modal"
       title="New playlist"
       subtitle={track ? `“${track.title}” will be added automatically.` : 'Give your playlist a name and an optional description.'}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
           <Button
             variant="outline"
             icon={<Link2 size={16} />}
@@ -826,400 +814,6 @@ function YouTubePlaylistDialog({ track, onClose }: { track: import('@shared/type
 }
 
 /* ------------------------------------------------------------------ */
-/* Recognition                                                         */
-/* ------------------------------------------------------------------ */
-
-async function pcmFromAudio(arrayBuffer: ArrayBuffer): Promise<Int16Array> {
-  const context = new AudioContext();
-  try {
-    const buffer = await context.decodeAudioData(arrayBuffer.slice(0));
-    const targetRate = 16000;
-    const ratio = buffer.sampleRate / targetRate;
-    const length = Math.max(1, Math.floor(buffer.length / ratio));
-    const output = new Int16Array(length);
-    const channels = Array.from({ length: buffer.numberOfChannels }, (_, index) => buffer.getChannelData(index));
-    for (let index = 0; index < length; index++) {
-      const position = index * ratio;
-      const lower = Math.floor(position);
-      const upper = Math.min(buffer.length - 1, lower + 1);
-      const fraction = position - lower;
-      let sample = 0;
-      for (const channel of channels) {
-        sample += channel[lower] * (1 - fraction) + channel[upper] * fraction;
-      }
-      sample /= channels.length || 1;
-      output[index] = Math.max(-32768, Math.min(32767, Math.round(sample * 32767)));
-    }
-    return output;
-  } finally {
-    void context.close();
-  }
-}
-
-function RecognitionDialog({ onClose }: { onClose: () => void }) {
-  const current = usePlayerStore((state) => state.current);
-  const [mode, setMode] = useState<'mic' | 'file' | 'current'>('mic');
-  const [stage, setStage] = useState<'idle' | 'recording' | 'processing' | 'result' | 'error'>('idle');
-  const [seconds, setSeconds] = useState(0);
-  const [error, setError] = useState('');
-  const [result, setResult] = useState<RecognizeResult | null>(null);
-  const [playing, setPlaying] = useState(false);
-  const recorderRef = useRef<MediaRecorder | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
-  const timerRef = useRef<number | null>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const navigate = useNavStore((state) => state.navigate);
-
-  const cleanupRecording = () => {
-    if (timerRef.current) window.clearInterval(timerRef.current);
-    timerRef.current = null;
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
-    recorderRef.current = null;
-  };
-
-  /** Stop an in-progress recording without processing it (tab switch). */
-  const discardRecording = () => {
-    if (timerRef.current) window.clearInterval(timerRef.current);
-    timerRef.current = null;
-    const recorder = recorderRef.current;
-    if (recorder) {
-      recorder.onstop = null;
-      if (recorder.state === 'recording') {
-        try {
-          recorder.stop();
-        } catch {
-          // Already stopped.
-        }
-      }
-    }
-    recorderRef.current = null;
-    streamRef.current?.getTracks().forEach((track) => track.stop());
-    streamRef.current = null;
-    chunksRef.current = [];
-  };
-
-  const switchMode = (next: 'mic' | 'file' | 'current') => {
-    discardRecording();
-    setMode(next);
-    setStage('idle');
-    setError('');
-    setResult(null);
-  };
-
-  useEffect(() => () => cleanupRecording(), []);
-
-  const recognizePcm = async (pcm: Int16Array) => {
-    setStage('processing');
-    try {
-      const buffer = pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.byteLength) as ArrayBuffer;
-      const match = await window.auralis.recognize.fromPcm(buffer);
-      setResult(match);
-      setStage('result');
-    } catch (err: any) {
-      setError(err?.message || 'No match found.');
-      setStage('error');
-    }
-  };
-
-  const startMic = async () => {
-    setError('');
-    setResult(null);
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-      });
-      streamRef.current = stream;
-      chunksRef.current = [];
-      const recorder = new MediaRecorder(stream);
-      recorderRef.current = recorder;
-      recorder.ondataavailable = (event) => {
-        if (event.data.size) chunksRef.current.push(event.data);
-      };
-      recorder.onstop = async () => {
-        cleanupRecording();
-        setStage('processing');
-        try {
-          const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
-          const pcm = await pcmFromAudio(await blob.arrayBuffer());
-          await recognizePcm(pcm);
-        } catch (err: any) {
-          setError(err?.message || 'Could not read the recording.');
-          setStage('error');
-        }
-      };
-      recorder.start();
-      setStage('recording');
-      setSeconds(0);
-      const started = Date.now();
-      timerRef.current = window.setInterval(() => {
-        const elapsed = Math.floor((Date.now() - started) / 1000);
-        setSeconds(elapsed);
-        if (elapsed >= 12) {
-          if (recorder.state === 'recording') recorder.stop();
-          if (timerRef.current) window.clearInterval(timerRef.current);
-          timerRef.current = null;
-        }
-      }, 250);
-    } catch (err: any) {
-      setError(
-        err?.name === 'NotAllowedError'
-          ? `Microphone access was denied. Allow microphone access in ${isAndroidShell ? 'Android' : 'Windows'} settings and try again.`
-          : err?.message || 'Could not start the microphone.',
-      );
-      setStage('error');
-    }
-  };
-
-  const stopMic = () => {
-    if (recorderRef.current?.state === 'recording') recorderRef.current.stop();
-  };
-
-  const handleFile = async (file: File) => {
-    setError('');
-    setResult(null);
-    setStage('processing');
-    try {
-      const pcm = await pcmFromAudio(await file.arrayBuffer());
-      await recognizePcm(pcm);
-    } catch (err: any) {
-      setError(err?.message || 'Could not read that audio file.');
-      setStage('error');
-    }
-  };
-
-  const recognizeCurrent = async () => {
-    if (!current) return;
-    setError('');
-    setResult(null);
-    setStage('processing');
-    try {
-      const match = await window.auralis.recognize.fromVideoId(current.id);
-      setResult(match);
-      setStage('result');
-    } catch (err: any) {
-      setError(err?.message || 'No match found.');
-      setStage('error');
-    }
-  };
-
-  const playResult = async () => {
-    if (!result) return;
-    setPlaying(true);
-    try {
-      if (result.youtubeVideoId) {
-        const track = {
-          id: result.youtubeVideoId,
-          type: 'song' as const,
-          title: result.title,
-          artists: [{ name: result.artist }],
-          album: result.album ? { name: result.album } : undefined,
-          duration: 0,
-          thumbnail: result.coverArt,
-          source: 'youtube' as const,
-        };
-        usePlayerStore.getState().playQueue([track], 0);
-        onClose();
-        return;
-      }
-      const results = await window.auralis.yt.search(`${result.title} ${result.artist}`, 'songs');
-      if (results.songs.length) {
-        usePlayerStore.getState().playQueue(results.songs, 0);
-        onClose();
-      } else {
-        toast('No matching song was found on YouTube Music.', 'error');
-      }
-    } catch (err: any) {
-      toast(`Could not play the match: ${err?.message || err}`, 'error');
-    } finally {
-      setPlaying(false);
-    }
-  };
-
-  return (
-    <Modal
-      open
-      onClose={() => {
-        cleanupRecording();
-        onClose();
-      }}
-      title="Identify music"
-      subtitle={`Auralis fingerprints a short clip right on ${isAndroidShell ? 'this device' : 'this PC'}, then asks Shazam what it is.`}
-      width={620}
-      className="recognition-modal"
-    >
-      <div className="recognition-dialog">
-        <div className="recognition-tabs" role="tablist">
-          <button type="button" className={mode === 'mic' ? 'is-active' : ''} onClick={() => switchMode('mic')}>
-            <Mic size={16} /> Microphone
-          </button>
-          <button type="button" className={mode === 'file' ? 'is-active' : ''} onClick={() => switchMode('file')}>
-            <FileAudio size={16} /> Audio file
-          </button>
-          <button type="button" className={mode === 'current' ? 'is-active' : ''} onClick={() => switchMode('current')}>
-            <Music2 size={16} /> Now playing
-          </button>
-        </div>
-
-        {stage === 'result' && result ? (
-          <div className="recognize-result">
-            <Artwork src={result.coverArt} alt={result.title} className="recognize-art" />
-            <div className="recognize-info">
-              <span className="recognize-label">
-                <CheckCircle2 size={14} /> Match found
-              </span>
-              <h3>{result.title}</h3>
-              <p>{result.artist}</p>
-              <div className="recognize-meta">
-                {result.album ? <span>{result.album}</span> : null}
-                {result.releaseDate ? <span>{result.releaseDate}</span> : null}
-                {result.genre ? <span>{result.genre}</span> : null}
-              </div>
-              <div className="recognize-actions">
-                <Button variant="primary" icon={playing ? <Spinner size={15} /> : <Mic size={15} />} onClick={() => void playResult()} disabled={playing}>
-                  Play in Auralis
-                </Button>
-                {result.shazamUrl ? (
-                  <Button variant="outline" icon={<Link2 size={15} />} onClick={() => void window.auralis.app.openExternal(result.shazamUrl!)}>
-                    Shazam
-                  </Button>
-                ) : null}
-                <Button
-                  variant="ghost"
-                  icon={<Search size={15} />}
-                  onClick={() => {
-                    navigate({ page: 'search', q: `${result.title} ${result.artist}` });
-                    onClose();
-                  }}
-                >
-                  Search
-                </Button>
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="recognition-stage">
-            {mode === 'mic' ? (
-              <>
-                <div className={`mic-orb ${stage === 'recording' ? 'is-recording' : ''}`}>
-                  {stage === 'recording' ? (
-                    <div className="mic-bars">
-                      {Array.from({ length: 5 }).map((_, index) => (
-                        <i key={index} style={{ animationDelay: `${index * 0.11}s` }} />
-                      ))}
-                    </div>
-                  ) : stage === 'processing' ? (
-                    <Loader2 size={40} className="spin" />
-                  ) : (
-                    <Mic size={40} />
-                  )}
-                </div>
-                <h3>
-                  {stage === 'recording' ? `Listening… ${seconds}s` : stage === 'processing' ? 'Identifying…' : 'Tap to listen'}
-                </h3>
-                <p>
-                  {stage === 'recording'
-                    ? 'Hold your phone or speaker near the microphone. Recording stops after 12 seconds.'
-                    : stage === 'processing'
-                      ? 'Fingerprinting the clip and asking Shazam.'
-                      : 'Play the song nearby and let Auralis listen for up to 12 seconds.'}
-                </p>
-                {stage === 'error' ? <div className="recognize-error">{error}</div> : null}
-                <div className="recognize-controls">
-                  {stage === 'recording' ? (
-                    <Button variant="danger" size="lg" icon={<Square size={16} />} onClick={stopMic}>
-                      Stop and identify
-                    </Button>
-                  ) : (
-                    <Button
-                      variant="primary"
-                      size="lg"
-                      icon={<AudioLines size={18} />}
-                      disabled={stage === 'processing'}
-                      onClick={() => void startMic()}
-                    >
-                      Start listening
-                    </Button>
-                  )}
-                </div>
-                {stage === 'idle' ? (
-                  <p className="privacy-note">
-                    <MicOff size={13} /> Audio is processed locally into a fingerprint; the original recording is never uploaded.
-                  </p>
-                ) : null}
-              </>
-            ) : mode === 'file' ? (
-              <>
-                <div className="mic-orb">
-                  <FileAudio size={40} />
-                </div>
-                <h3>{stage === 'processing' ? 'Identifying…' : 'Choose an audio clip'}</h3>
-                <p>Pick a song or recording. Auralis analyses the first 12 seconds that contain audio.</p>
-                {stage === 'error' ? <div className="recognize-error">{error}</div> : null}
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept="audio/*,video/*"
-                  hidden
-                  onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    if (file) void handleFile(file);
-                    event.target.value = '';
-                  }}
-                />
-                <div className="recognize-controls">
-                  <Button variant="primary" icon={<FileAudio size={17} />} onClick={() => fileRef.current?.click()} disabled={stage === 'processing'}>
-                    Choose file
-                  </Button>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="mic-orb">
-                  {stage === 'processing' ? <Loader2 size={40} className="spin" /> : <Music2 size={40} />}
-                </div>
-                <h3>{stage === 'processing' ? 'Listening to the current track…' : 'Identify the current track'}</h3>
-                <p>{current ? `“${current.title}” by ${current.artists.map((artist) => artist.name).join(', ')}` : 'Nothing is playing right now.'}</p>
-                {stage === 'error' ? <div className="recognize-error">{error}</div> : null}
-                <div className="recognize-controls">
-                  <Button variant="primary" icon={<AudioLines size={17} />} disabled={!current || stage === 'processing'} onClick={() => void recognizeCurrent()}>
-                    Identify this song
-                  </Button>
-                </div>
-                <p className="privacy-note">
-                  <FileAudio size={13} /> Downloads a short clip with yt-dlp. This can take a moment.
-                </p>
-              </>
-            )}
-          </div>
-        )}
-
-        {stage === 'result' ? (
-          <div className="recognition-footer-actions">
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setStage('idle');
-                setResult(null);
-              }}
-            >
-              Try another
-            </Button>
-            {result?.lyrics ? (
-              <details className="recognize-lyrics">
-                <summary>Preview lyrics</summary>
-                <p>{result.lyrics.slice(0, 600)}</p>
-              </details>
-            ) : null}
-          </div>
-        ) : null}
-      </div>
-    </Modal>
-  );
-}
-
-/* ------------------------------------------------------------------ */
 /* Host                                                                */
 /* ------------------------------------------------------------------ */
 
@@ -1233,8 +827,6 @@ function DialogContent({ dialog, onClose }: { dialog: DialogState; onClose: () =
       return <AddToPlaylistDialog track={dialog.track} onClose={onClose} />;
     case 'confirm':
       return <ConfirmDialog dialog={dialog} onClose={onClose} />;
-    case 'recognition':
-      return <RecognitionDialog onClose={onClose} />;
     case 'cookie':
       return <CookieDialog onClose={onClose} />;
     case 'yt-playlist':

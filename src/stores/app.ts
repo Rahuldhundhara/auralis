@@ -62,6 +62,7 @@ interface AppState {
     remoteId?: string,
   ) => Promise<LocalPlaylist>;
   renamePlaylist: (id: string, name: string, description?: string) => Promise<LocalPlaylist>;
+  setPlaylistCover: (id: string, cover: string) => Promise<void>;
   deletePlaylist: (id: string) => Promise<void>;
   addToPlaylist: (id: string, track: Track) => Promise<LocalPlaylist>;
   removeFromPlaylist: (id: string, trackId: string) => Promise<void>;
@@ -359,6 +360,19 @@ export const useAppStore = create<AppState>((set, get) => ({
     }));
     void pushPlaylist(playlist);
     return playlist;
+  },
+
+  setPlaylistCover: async (id, cover) => {
+    const library = window.auralis.library;
+    if (!library.setPlaylistCover) throw new Error('Cover editing is not available in this build.');
+    const playlist = await library.setPlaylistCover(id, cover);
+    set((state) => ({
+      library: {
+        ...state.library,
+        playlists: state.library.playlists.map((item) => (item.id === id ? playlist : item)),
+      },
+    }));
+    void pushPlaylist(playlist);
   },
 
   deletePlaylist: async (id) => {

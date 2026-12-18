@@ -14,6 +14,7 @@ import { useAppStore } from './stores/app';
 import { usePlayerStore } from './stores/player';
 import { useUiStore } from './stores/ui';
 import { isAndroidShell } from './lib/platform';
+import { useBrandIcon } from './lib/holiday';
 import { Button, ContextMenu, Toasts, useScrollStore } from './components/primitives';
 import { TitleBar } from './components/TitleBar';
 import { Sidebar } from './components/Sidebar';
@@ -145,11 +146,12 @@ function routeKey(route: Route): string {
 /* ------------------------------------------------------------------ */
 
 function Splash() {
+  const brandIcon = useBrandIcon();
   return (
     <div className="splash">
       <div className="splash-glow" aria-hidden="true" />
       <div className="splash-brand">
-        <img src="./icon.png" alt="" className="splash-logo" draggable={false} />
+        <img src={brandIcon} alt="" className="splash-logo" draggable={false} />
         <div className="splash-word">
           <span>Auralis</span>
           <small>{isAndroidShell ? 'Music for Android' : 'Music for Windows'}</small>
@@ -182,13 +184,18 @@ export default function App() {
   const route = entries[index] || { page: 'home' as const };
   const scrollRef = useRef<HTMLDivElement>(null);
   const startApplied = useRef(false);
+  const restoringScroll = useRef(false);
+  const restoreToken = useRef(0);
   const key = routeKey(route);
   const authStatus = useAuthStore((state) => state.status);
   const syncReady = useAuthStore((state) => state.syncReady);
+  const profileReady = useAuthStore((state) => state.profileReady);
+  const onboardingPending = useAuthStore((state) => state.user?.onboardingPending === true);
   const [authScreen, setAuthScreen] = useState<'landing' | 'login' | 'signup' | 'forgot'>('landing');
-  // Taste selection is optional now: never block the app (or a Settings tap)
-  // behind the language/artist setup screen.
-  const gate: 'taste' | null = null;
+  // Only brand-new accounts (flagged in Firestore on their first sign-in)
+  // see language + artist setup. Existing accounts and restored old sessions
+  // never get the flag, so their login flow stays exactly the same.
+  const gate: 'taste' | null = authStatus === 'signedIn' && onboardingPending ? 'taste' : null;
   const gateRef = useRef(false);
   gateRef.current = gate !== null || authStatus !== 'signedIn';
 
@@ -333,15 +340,84 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, []);
 
+  // Save the outgoing page's offset the instant the route changes. Waiting for
+  // the scroll event is unreliable: the new page can shrink the scroller and
+  // clamp the old offset before it is ever written to the store.
+  useEffect(() => {
+    const initial = useNavStore.getState();
+    let previous = routeKey(initial.entries[initial.index] || { page: 'home' });
+    return useNavStore.subscribe((state) => {
+      const next = routeKey(state.entries[state.index] || { page: 'home' });
+      if (next === previous) return;
+      const node = scrollRef.current;
+      if (node) useScrollStore.getState().setPosition(previous, node.scrollTop);
+      previous = next;
+    });
+  }, []);
+
   useLayoutEffect(() => {
     const node = scrollRef.current;
     if (!node) return;
-    const saved = useScrollStore.getState().positions[key] ?? 0;
+    const saved = Math.max(0, useScrollStore.getState().positions[key] ?? 0);
+    const token = ++restoreToken.current;
+    const startedAt = performance.now();
+    let lastHeight = -1;
+    let lastChangeAt = startedAt;
+    restoringScroll.current = true;
+
+    const stop = () => {
+      if (token === restoreToken.current) restoringScroll.current = false;
+    };
+
+    // The target page is usually still mounting its async content (Android
+    // routinely shows a short skeleton for a moment), so its scroll height
+    // grows after the first paint. Keep re-applying the saved offset until the
+    // page has been tall enough for the saved position AND the height has
+    // stayed unchanged for a quiet period. Never give up simply because a
+    // skeleton stayed still for a few frames.
+    const apply = () => {
+      if (token !== restoreToken.current) return;
+      const current = scrollRef.current;
+      if (!current) return;
+      const now = performance.now();
+      if (current.scrollHeight !== lastHeight) {
+        lastHeight = current.scrollHeight;
+        lastChangeAt = now;
+      }
+      const max = Math.max(0, current.scrollHeight - current.clientHeight);
+      if (max >= saved) {
+        if (Math.abs(current.scrollTop - saved) > 1) current.scrollTop = saved;
+      } else if (current.scrollTop > max) {
+        current.scrollTop = max;
+      }
+      const aligned = max >= saved && Math.abs(current.scrollTop - saved) <= 1;
+      const quiet = now - lastChangeAt >= 1200;
+      if ((aligned && quiet) || now - startedAt >= 15000) {
+        stop();
+        return;
+      }
+      window.requestAnimationFrame(apply);
+    };
+
     node.scrollTop = saved;
-    const timer = window.setTimeout(() => {
-      if (scrollRef.current) scrollRef.current.scrollTop = useScrollStore.getState().positions[key] ?? 0;
-    }, 90);
-    return () => window.clearTimeout(timer);
+    window.requestAnimationFrame(apply);
+
+    // If the user starts scrolling on their own, stop fighting them.
+    const cancel = () => {
+      if (token !== restoreToken.current) return;
+      restoreToken.current += 1;
+      restoringScroll.current = false;
+    };
+    node.addEventListener('touchstart', cancel, { passive: true });
+    node.addEventListener('wheel', cancel, { passive: true });
+    node.addEventListener('keydown', cancel);
+
+    return () => {
+      node.removeEventListener('touchstart', cancel);
+      node.removeEventListener('wheel', cancel);
+      node.removeEventListener('keydown', cancel);
+      if (token === restoreToken.current) restoringScroll.current = false;
+    };
   }, [key]);
 
   if (authStatus === 'checking') {
@@ -382,7 +458,7 @@ export default function App() {
     );
   }
 
-  if (authStatus === 'signedIn' && !syncReady) {
+  if (authStatus === 'signedIn' && (!syncReady || !profileReady)) {
     return (
       <div className="app-shell is-onboarding">
         <Splash />
@@ -415,6 +491,7 @@ export default function App() {
               className="content-scroll"
               ref={scrollRef}
               onScroll={(event) => {
+                if (restoringScroll.current) return;
                 useScrollStore.getState().setPosition(key, event.currentTarget.scrollTop);
               }}
             >

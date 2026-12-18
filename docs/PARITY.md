@@ -92,7 +92,6 @@ Auralis targets the day-to-day feature set of the reference Android YouTube Musi
 | Last.fm love / unlove | **Ready** | Track menu action maps to the Last.fm love API. |
 | Scrobble threshold | **Ready** | Configurable 25/50/75% threshold and now-playing updates. |
 | Discord Rich Presence | **Ready** | Rich Presence with artwork, title, artist, timestamps and optional buttons; needs a Discord application id. |
-| Shazam recognition | **Ready** | TypeScript fingerprint port with FFmpeg PCM input, live lookup and YouTube match; needs a sample or microphone capture. |
 | Account page | **Ready** | Shows name, avatar, plan badge and local library totals; empty state offers sign-in. |
 | Sign out | **Ready** | Clears encrypted cookies and account metadata without touching local likes, playlists or downloads. |
 
@@ -104,7 +103,6 @@ Auralis targets the day-to-day feature set of the reference Android YouTube Musi
 | Dark / Black / Light / System themes | **Verified** | All four modes checked through the real UI; system mode follows Windows. |
 | Dynamic accent colours | **Verified** | Eight original accents applied across controls, focus rings and highlights. |
 | Start page | **Verified** | Home, Explore or Library. |
-| Hardware acceleration toggle | **Verified** | Applied before Electron ready, with a restart action. |
 | Proxy | **Verified** | Passed to yt-dlp for streams, downloads and captions. |
 | Settings reset | **Verified** | Restores defaults and reapplies theme and tray state. |
 | Error boundary and recovery | **Verified** | Renderer errors show a recoverable screen instead of a blank window. |
@@ -141,8 +139,7 @@ The following features are implemented but cannot be proven end to end without c
 2. Last.fm authentication and scrobbling with a real account.
 3. Discord Rich Presence with a real Discord client.
 4. Lyrics translation with an OpenAI or DeepL key.
-5. Shazam recognition with a known audio sample or microphone input.
-6. yt-dlp caption extraction against a video known to expose captions.
+5. yt-dlp caption extraction against a video known to expose captions.
 
 These are credential-bound, not mocked: the buttons call the real services and surface real errors. A signed-in session is required to finish their live verification.
 

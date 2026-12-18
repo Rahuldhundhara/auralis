@@ -165,13 +165,14 @@ export const libraryService = {
     const existing = remoteId
       ? data.playlists.find((playlist) => playlist.remoteId === remoteId)
       : undefined;
+    const autoCover = clean.find((track) => track.thumbnail)?.thumbnail;
     const playlist: LocalPlaylist = existing
       ? {
           ...existing,
           name: clip(name, 100) || existing.name,
           description: clip(description, 500),
           tracks: clean,
-          cover: clean.find((track) => track.thumbnail)?.thumbnail || existing.cover,
+          cover: existing.coverCustom ? existing.cover : autoCover || existing.cover,
           updatedAt: now,
         }
       : {
@@ -181,7 +182,8 @@ export const libraryService = {
           createdAt: now,
           updatedAt: now,
           tracks: clean,
-          cover: clean.find((track) => track.thumbnail)?.thumbnail,
+          cover: autoCover,
+          coverCustom: false,
           remoteId: remoteId || undefined,
         };
     const playlists = existing
@@ -200,6 +202,25 @@ export const libraryService = {
         ...playlist,
         name: clip(name, 100) || playlist.name,
         description: description === undefined ? playlist.description : clip(description, 500),
+        updatedAt: Date.now(),
+      };
+      return output;
+    });
+    if (!output) throw new Error('Playlist not found.');
+    commit({ ...data, playlists });
+    return output;
+  },
+
+  setPlaylistCover(id: string, cover: string): LocalPlaylist {
+    const data = libraryStore.get();
+    const value = cover.trim();
+    let output: LocalPlaylist | undefined;
+    const playlists = data.playlists.map((playlist) => {
+      if (playlist.id !== id) return playlist;
+      output = {
+        ...playlist,
+        cover: value || playlist.tracks.find((track) => track.thumbnail)?.thumbnail,
+        coverCustom: Boolean(value),
         updatedAt: Date.now(),
       };
       return output;

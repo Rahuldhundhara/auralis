@@ -159,15 +159,20 @@ function YouTubeLibrary() {
             });
             let continuation = page.continuation;
             let pages = 0;
+            let emptyPages = 0;
             while (continuation && pages < 25) {
-              const next = await window.auralis.yt.detailContinuation(continuation);
+              const token = continuation;
+              const next = await window.auralis.yt.detailContinuation(token);
+              const before = tracks.length;
               for (const track of next.tracks) {
                 if (seen.has(track.id)) continue;
                 seen.add(track.id);
                 tracks.push(track);
               }
-              continuation = next.continuation;
               pages += 1;
+              emptyPages = tracks.length > before ? 0 : emptyPages + 1;
+              if (next.continuation === token || emptyPages >= 2) break;
+              continuation = next.continuation;
             }
             if (!tracks.length) {
               failed += 1;

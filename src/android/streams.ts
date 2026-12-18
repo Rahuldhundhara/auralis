@@ -1,12 +1,13 @@
 import type { DownloadItem, DownloadProgress, StreamInfo, Track } from '../../shared/types';
+import { innertube } from './innertube';
 import { localMediaUrl, mediaUrl, nativeJson, nativeJsonGet } from './http';
 import { ensureDownloadsDir, libraryStore, newId, sessionStore, settingsStore } from './store';
 
 const CACHE_TTL_MS = 90 * 60_000;
 const PERSISTED_CACHE_KEY = 'auralis.streams.v1';
 const PERSISTED_CACHE_LIMIT = 18;
-const FAST_RESOLVE_TIMEOUT_MS = 4000;
-const FAST_FALLBACK_DELAY_MS = 1500;
+const FAST_RESOLVE_TIMEOUT_MS = 6000;
+const FAST_FALLBACK_DELAY_MS = 5000;
 const FAST_FAILURE_COOLDOWN_MS = 10 * 60_000;
 
 interface CachedStream {
@@ -76,6 +77,35 @@ function restoreStreamCache() {
 
 restoreStreamCache();
 
+function applyVisitorData(value: string | undefined): void {
+  if (!value || value === sessionStore.visitorData) return;
+  sessionStore.visitorData = value;
+  try {
+    // Keep browse/search requests on the same fresh visitor id.
+    innertube.refreshSession();
+  } catch {
+    // Ignore; the stream cache already has the fresh id.
+  }
+}
+
+let visitorWarmStarted = false;
+
+/**
+ * Launch-time warmup: an old saved visitor id still gets an "OK" player
+ * response, but googlevideo rejects its URLs past the first megabyte with 403.
+ * Refreshing the id while the home screen paints keeps the first tap on the
+ * fast path. If this loses the race, fastResolve refreshes it lazily.
+ */
+function warmVisitorData(): void {
+  if (visitorWarmStarted) return;
+  visitorWarmStarted = true;
+  void nativeJson<{ visitorData?: string }>('/__fast/visitor', {})
+    .then((result) => applyVisitorData(result.visitorData))
+    .catch(() => {});
+}
+
+window.setTimeout(warmVisitorData, 0);
+
 function preferredAudioBitrate(quality: string): number {
   // Matches the Windows app's quality caps (kbps); auto/best are uncapped.
   if (quality === 'low') return 128;
@@ -126,13 +156,14 @@ export class StreamService {
     const cached = streamCache.get(key);
     if (cached && Date.now() - cached.at < CACHE_TTL_MS) return cached.info;
     try {
-      const result = await nativeJson<{ url: string; format: string }>('/__fast/resolve', {
+      const result = await nativeJson<{ url: string; format: string; visitorData?: string }>('/__fast/resolve', {
         videoId: track.id,
         bitrate: 0,
         video: true,
         visitorData: sessionStore.visitorData || '',
       });
       if (result.url) {
+        applyVisitorData(result.visitorData);
         const info: StreamInfo = {
           url: mediaUrl(result.url),
           format: result.format || 'video',
@@ -296,6 +327,13 @@ export class StreamService {
           return;
         }
         fastDone = true;
+        // The direct path has finished failing; no reason to keep waiting for
+        // the fallback delay that only exists to give an in-flight fast
+        // request a head start.
+        if (!slowStarted && !fastOnly && !settled) {
+          window.clearTimeout(slowTimer);
+          startSlow();
+        }
         maybeFail();
       };
 
@@ -313,13 +351,17 @@ export class StreamService {
         }, FAST_RESOLVE_TIMEOUT_MS);
         // Native OkHttp resolves the player response directly. This avoids the
         // JS fetch bridge and its extra serialization on every song change.
-        nativeJson<{ url: string; format: string }>('/__fast/resolve', {
+        nativeJson<{ url: string; format: string; visitorData?: string }>('/__fast/resolve', {
           videoId: track.id,
           bitrate: preferredAudioBitrate(quality) * 1000,
           visitorData: sessionStore.visitorData || '',
         })
           .then(async (result) => {
             if (!result.url) throw new Error('No direct audio format was available.');
+            // Native refreshes the visitor id when an old one only produces
+            // URLs that 403 after the first megabyte. Persist it so the next
+            // song resolves on the first attempt.
+            applyVisitorData(result.visitorData);
             const info: StreamInfo = {
               url: mediaUrl(result.url),
               format: result.format || 'audio',
@@ -349,7 +391,9 @@ export class StreamService {
       // Warms/prefetches are fast-only: spawning a yt-dlp process for a song
       // the user may never tap competed with the song actually starting.
       // For real plays, give the direct request a proper head start; yt-dlp
-      // still joins at 1.5s so a failed fast path stays recoverable.
+      // still joins at 5s while fast is in flight, and starts immediately if
+      // fast fails earlier. This avoids spawning a cold worker while an old
+      // visitor id is being refreshed in the background.
       if (!fastOnly) {
         slowTimer = window.setTimeout(startSlow, tryFast ? FAST_FALLBACK_DELAY_MS : 0);
       }

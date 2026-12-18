@@ -477,6 +477,172 @@
   to { transform: scaleX(1); }
 }
 
+/* New-listener pop blast: same centered welcome spot, bigger celebration. */
+.welcome-overlay.is-new {
+  background-color: var(--bg);
+  background-image: radial-gradient(120% 90% at 50% 30%, rgba(var(--accent-rgb), 0.36), transparent 62%);
+  animation: welcome-fade 3400ms ease forwards;
+}
+
+.welcome-overlay.is-new::before {
+  content: '';
+  position: absolute;
+  inset: -20%;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 42%, rgba(var(--accent-rgb), 0.36), transparent 44%);
+  opacity: 0;
+  animation: welcome-glow 1500ms ease-out both;
+}
+
+.welcome-overlay.is-new .welcome-inner {
+  position: relative;
+  z-index: 1;
+  padding: 0 22px;
+  text-align: center;
+}
+
+.welcome-overlay.is-new .welcome-logo-wrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin-bottom: 22px;
+}
+
+.welcome-overlay.is-new .welcome-logo-wrap .welcome-logo {
+  position: relative;
+  z-index: 1;
+  margin-bottom: 0;
+  animation: welcome-blast-pop 900ms cubic-bezier(.2, .9, .25, 1.35) both;
+}
+
+.welcome-blast {
+  position: absolute;
+  inset: -100px;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.welcome-blast-ring {
+  position: absolute;
+  width: 140px;
+  height: 140px;
+  border: 2px solid rgba(var(--accent-rgb), 0.7);
+  border-radius: 50%;
+  opacity: 0;
+  animation: welcome-blast-ring 1150ms cubic-bezier(.16, .8, .3, 1) both;
+}
+
+.welcome-blast-ring.is-2 {
+  border-color: rgba(255, 255, 255, 0.36);
+  animation-delay: 130ms;
+}
+
+.welcome-spark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 8px;
+  height: 8px;
+  margin: -4px 0 0 -4px;
+  border-radius: 50%;
+  background: var(--accent);
+  opacity: 0;
+  animation: welcome-spark 1150ms cubic-bezier(.15, .75, .25, 1) both;
+  animation-delay: calc(var(--i) * 12ms);
+}
+
+.welcome-spark:nth-child(3n) {
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  background: #fff;
+}
+
+.welcome-spark:nth-child(3n + 1) {
+  background: var(--accent);
+  box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.8);
+}
+
+.welcome-overlay.is-new .welcome-eyebrow,
+.welcome-overlay.is-new h1,
+.welcome-overlay.is-new p {
+  animation: welcome-rise 650ms cubic-bezier(.2, .8, .2, 1) both;
+}
+
+.welcome-overlay.is-new .welcome-eyebrow {
+  animation-delay: 160ms;
+}
+
+.welcome-overlay.is-new h1 {
+  margin-top: 10px;
+  font-size: 30px;
+  line-height: 1.1;
+  animation-delay: 240ms;
+}
+
+.welcome-overlay.is-new p {
+  max-width: 320px;
+  margin: 8px auto 0;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.5;
+  opacity: 0.86;
+  animation-delay: 340ms;
+}
+
+.welcome-blast-tail {
+  display: block;
+}
+
+.welcome-overlay.is-new .welcome-bar {
+  margin-top: 28px;
+}
+
+.welcome-overlay.is-new .welcome-bar i {
+  animation-duration: 3400ms;
+}
+
+@keyframes welcome-glow {
+  0% { opacity: 0; transform: scale(0.5); }
+  35% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.18); }
+}
+
+@keyframes welcome-blast-pop {
+  0% { opacity: 0; transform: scale(0.2) rotate(-25deg); }
+  55% { opacity: 1; transform: scale(1.16) rotate(6deg); }
+  78% { transform: scale(0.96) rotate(-2deg); }
+  100% { opacity: 1; transform: none; }
+}
+
+@keyframes welcome-blast-ring {
+  0% { opacity: 0.85; transform: scale(0.35); }
+  70% { opacity: 0.35; }
+  100% { opacity: 0; transform: scale(2.6); }
+}
+
+@keyframes welcome-spark {
+  0% { opacity: 0; transform: rotate(calc(var(--i) * 30deg)) translateY(-26px) scale(0.3); }
+  18% { opacity: 1; }
+  70% { opacity: 1; transform: rotate(calc(var(--i) * 30deg)) translateY(calc(-1 * var(--dist))) scale(1); }
+  100% { opacity: 0; transform: rotate(calc(var(--i) * 30deg)) translateY(calc(-1 * var(--dist) - 20px)) scale(0.4); }
+}
+
+/* Reduced motion: keep the welcome readable instead of jumping to the
+   animation end state (opacity 0) and flashing past unseen. */
+@media (prefers-reduced-motion: reduce) {
+  .welcome-overlay {
+    opacity: 1 !important;
+    animation: none !important;
+  }
+
+  .welcome-overlay.is-new::before,
+  .welcome-blast {
+    display: none;
+  }
+}
+
 /* -------------------------------------------------------------------------
    Profile photo editor
    ------------------------------------------------------------------------- */

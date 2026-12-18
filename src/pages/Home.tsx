@@ -2,16 +2,77 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type RefOb
 import { Loader2, Play, Radio } from 'lucide-react';
 import type { Card, Shelf as ShelfType, Track } from '@shared/types';
 import { useAppStore } from '../stores/app';
+import { useAuthStore } from '../stores/auth';
 import { useNavStore } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
 import { toast } from '../stores/ui';
 import { shuffleArray } from '../lib/format';
 import { isAndroidShell } from '../lib/platform';
+import { useHomeLogoBg } from '../lib/holiday';
 import { useAsync } from '../lib/useAsync';
 import { tracksFromPage } from '../lib/actions';
 import { currentTasteProfile, personalizedShelves } from '../lib/recommendations';
 import { Artwork, Button, ErrorPanel, IconButton, PageSkeleton } from '../components/primitives';
 import { Shelf } from '../components/MediaCard';
+
+// Keep the continuation-loaded shelves for the lifetime of the current Home
+// feed. Without this, going into a section from deep in Home and pressing Back
+// remounts Home with only the first page of shelves, so the saved scroll offset
+// has nowhere to land and the feed visibly shrinks.
+interface HomeFeedCache {
+  uid?: string;
+  baseKey: string;
+  extraShelves: ShelfType[];
+  continuation?: string;
+}
+let homeFeedCache: HomeFeedCache | undefined;
+
+// Warm the songs visible on Home right after it paints so the first tap
+// already has a resolved URL, and pre-buffer the first few with a real audio
+// element. The rest of the visible row only needs the resolved URL cached.
+const HOME_WARM_COUNT = 6;
+const HOME_PRIME_COUNT = 3;
+const homeWarm = { seen: new Set<string>(), queue: [] as Track[], running: false };
+
+function queueHomeWarm(tracks: Track[]): void {
+  for (const track of tracks) {
+    if (!track?.id || track.localPath || track.type === 'episode') continue;
+    if (homeWarm.seen.size >= 24 || homeWarm.seen.has(track.id)) continue;
+    homeWarm.seen.add(track.id);
+    homeWarm.queue.push(track);
+  }
+  if (homeWarm.running || !homeWarm.queue.length) return;
+  homeWarm.running = true;
+  void (async () => {
+    let primed = 0;
+    try {
+      while (homeWarm.queue.length) {
+        const player = usePlayerStore.getState();
+        if (player.loading || player.playing || player.buffering) {
+          // A tap started playback. Stop warming immediately so background
+          // downloads never compete with the song the listener is hearing.
+          for (const pending of homeWarm.queue) homeWarm.seen.delete(pending.id);
+          homeWarm.queue.length = 0;
+          break;
+        }
+        const track = homeWarm.queue.shift()!;
+        if (player.current?.id === track.id) continue;
+        try {
+          if (primed < HOME_PRIME_COUNT) {
+            if (await player.primeTrack(track)) primed++;
+          } else {
+            await player.warmTrack(track, true);
+          }
+        } catch {
+          // Best-effort only.
+        }
+        await new Promise((resolve) => window.setTimeout(resolve, 220));
+      }
+    } finally {
+      homeWarm.running = false;
+    }
+  })();
+}
 
 /** Three-row cylindrical Made-for-you scroller (playlists, likes, recent, searched). */
 function MadeForYouRows({ seedTracks }: { seedTracks: Track[] }) {
@@ -133,6 +194,7 @@ function MadeForYouRows({ seedTracks }: { seedTracks: Track[] }) {
                       }
                       void usePlayerStore.getState().startRadio(track, { quiet: true });
                     }}
+                    data-track-id={track.id}
                     title={track.title}
                   >
                     <Artwork src={track.thumbnail} alt={track.title} className="mfy-art" />
@@ -281,6 +343,7 @@ function QuickAccess() {
 }
 
 function HomeLogoBackground({ pageRef }: { pageRef: RefObject<HTMLDivElement | null> }) {
+  const homeLogo = useHomeLogoBg();
   const logoRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const page = pageRef.current;
@@ -325,7 +388,7 @@ function HomeLogoBackground({ pageRef }: { pageRef: RefObject<HTMLDivElement | n
 
   return (
     <div className="home-logo-bg" ref={logoRef} aria-hidden="true">
-      <img src="./icon-logo-transparent.png" alt="" draggable={false} />
+      <img src={homeLogo} alt="" draggable={false} />
     </div>
   );
 }
@@ -498,6 +561,8 @@ function RecommendedArtistStations({ shelves }: { shelves: ShelfType[] }) {
 export function HomePage() {
 
   const { data, loading, error, reload } = useAsync(() => window.auralis.yt.home(), []);
+  const uid = useAuthStore((state) => state.user?.uid);
+  const baseKey = `${uid || ''}|${data?.continuation || ''}|${(data?.shelves || []).map((shelf) => shelf.title || '').join('~')}`;
   const [extraShelves, setExtraShelves] = useState<ShelfType[]>([]);
   const [continuation, setContinuation] = useState<string | undefined>();
   const [loadingMore, setLoadingMore] = useState(false);
@@ -546,15 +611,25 @@ export function HomePage() {
   }, [tasteArtists, tasteLanguages, tasteGenres, recentCount, likedCount, playlistSignature, rotation]);
 
   useEffect(() => {
+    if (!data) return;
     homeVersionRef.current += 1;
+    const cached = homeFeedCache;
+    if (cached && cached.uid === uid && cached.baseKey === baseKey) {
+      setExtraShelves(cached.extraShelves);
+      // Seed the cursor from the first page only. After that we strictly follow
+      // the server's continuation token; falling back to the original token
+      // would reload the same shelves forever when the feed ends.
+      setContinuation(cached.continuation);
+      return;
+    }
+    homeFeedCache = { uid, baseKey, extraShelves: [], continuation: data.continuation };
     setExtraShelves([]);
-    // Seed the cursor from the first page only. After that we strictly follow
-    // the server's continuation token; falling back to the original token
-    // would reload the same shelves forever when the feed ends.
-    setContinuation(data?.continuation);
-  }, [data]);
+    setContinuation(data.continuation);
+  }, [data, uid, baseKey]);
 
-  const shelves = [...personalShelves, ...(data?.shelves || []), ...extraShelves];
+  const shelves = [...personalShelves, ...(data?.shelves || []), ...extraShelves].filter(
+    (shelf) => (shelf.title || '').trim().toLowerCase() !== 'popular episodes',
+  );
   // Artist stations follow "Made for you" instead of pushing it below the fold.
   const madeForYouIndex = shelves.findIndex((shelf) => shelf.title === 'Made for you');
   const artistStationsIndex = madeForYouIndex >= 0 ? madeForYouIndex + 1 : 0;
@@ -572,19 +647,30 @@ export function HomePage() {
       setExtraShelves((current) => {
         const base = [...(data?.shelves || []), ...current];
         const titles = new Set(base.map((shelf) => shelf.title).filter(Boolean));
-        return [
+        const next = [
           ...current,
-          ...page.shelves.filter((shelf) => !shelf.title || !titles.has(shelf.title)),
+          ...page.shelves.filter(
+            (shelf) =>
+              (shelf.title || '').trim().toLowerCase() !== 'popular episodes' &&
+              (!shelf.title || !titles.has(shelf.title)),
+          ),
         ];
+        if (homeFeedCache && homeFeedCache.uid === uid && homeFeedCache.baseKey === baseKey) {
+          homeFeedCache.extraShelves = next;
+        }
+        return next;
       });
       setContinuation(page.continuation);
+      if (homeFeedCache && homeFeedCache.uid === uid && homeFeedCache.baseKey === baseKey) {
+        homeFeedCache.continuation = page.continuation;
+      }
     } catch {
       // Keep the current shelves; the sentinel retries when it is visible again.
     } finally {
       loadingMoreRef.current = false;
       if (version === homeVersionRef.current) setLoadingMore(false);
     }
-  }, [continuation, data?.shelves]);
+  }, [continuation, data?.shelves, uid, baseKey]);
 
   useEffect(() => {
     const node = sentinelRef.current;
@@ -599,6 +685,58 @@ export function HomePage() {
     observer.observe(node);
     return () => observer.disconnect();
   }, [hasMore, loadMore]);
+
+  const homeWarmSignatureRef = useRef('');
+  useEffect(() => {
+    if (!data) return;
+    const collect = () => {
+      const byId = new Map<string, Track>();
+      const remember = (track: Track | undefined) => {
+        if (!track?.id || track.localPath || track.type === 'episode') return;
+        byId.set(track.id, track);
+      };
+      const library = useAppStore.getState().library;
+      for (const playlist of library.playlists) for (const track of playlist.tracks || []) remember(track);
+      for (const track of library.liked) remember(track);
+      for (const track of library.recent) remember(track);
+      for (const shelf of personalShelves) for (const item of shelf.items || []) remember(item.track);
+      for (const track of tracksFromPage(data)) remember(track);
+
+      const out: Track[] = [];
+      const seen = new Set<string>();
+      const add = (track: Track | undefined) => {
+        if (!track?.id || seen.has(track.id)) return;
+        seen.add(track.id);
+        out.push(track);
+      };
+      // Real DOM order of the cards on screen, so the primed songs are the
+      // ones the listener can actually tap first.
+      const cards = [...document.querySelectorAll<HTMLElement>('button.mfy-card[data-track-id]')];
+      const width = window.innerWidth || 360;
+      const height = window.innerHeight || 640;
+      const isVisible = (element: HTMLElement) => {
+        const rect = element.getBoundingClientRect();
+        return rect.bottom > 0 && rect.top < height && rect.right > 0 && rect.left < width - 24;
+      };
+      for (const element of cards) {
+        if (isVisible(element)) add(byId.get(element.dataset.trackId || ''));
+      }
+      for (const element of cards) add(byId.get(element.dataset.trackId || ''));
+      for (const track of tracksFromPage(data)) add(track);
+      return out.slice(0, HOME_WARM_COUNT);
+    };
+    const candidates = collect();
+    const signature = candidates.map((track) => track.id).join(',');
+    if (!signature || homeWarmSignatureRef.current === signature) return;
+    // Start immediately after paint; if the personalised shelves settle a
+    // moment later the timer restarts with the same visible cards.
+    const timer = window.setTimeout(() => {
+      if (homeWarmSignatureRef.current === signature) return;
+      homeWarmSignatureRef.current = signature;
+      queueHomeWarm(collect());
+    }, 100);
+    return () => window.clearTimeout(timer);
+  }, [data, personalShelves, likedCount, recentCount, playlistSignature]);
 
   if (loading && !data) return <PageSkeleton />;
   if (error && !data) return <ErrorPanel message={error} retry={reload} />;

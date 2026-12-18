@@ -47,12 +47,17 @@ export async function importYouTubePlaylist(
 
   let continuation = page.continuation;
   let pages = 0;
+  let emptyPages = 0;
   while (continuation && pages < 25) {
-    const next = await window.auralis.yt.detailContinuation(continuation);
+    const token = continuation;
+    const next = await window.auralis.yt.detailContinuation(token);
+    const before = tracks.length;
     for (const track of next.tracks) add(track);
-    continuation = next.continuation;
     pages += 1;
+    emptyPages = tracks.length > before ? 0 : emptyPages + 1;
     onProgress?.(`Reading playlist… ${tracks.length} songs`);
+    if (next.continuation === token || emptyPages >= 2) break;
+    continuation = next.continuation;
   }
   if (!tracks.length) throw new Error('That playlist has no songs to copy.');
 

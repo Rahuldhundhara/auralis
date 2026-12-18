@@ -272,6 +272,8 @@ export interface LocalPlaylist {
   updatedAt: number;
   tracks: Track[];
   cover?: string;
+  /** True when the user picked the cover; false/undefined means the track mosaic. */
+  coverCustom?: boolean;
   /** Optional linked YouTube playlist id. */
   remoteId?: string;
 }
@@ -365,18 +367,6 @@ export interface LastFmState {
 export interface TranslationResult {
   lines: string[];
   provider: string;
-}
-
-export interface RecognizeResult {
-  title: string;
-  artist: string;
-  album?: string;
-  coverArt?: string;
-  genre?: string;
-  releaseDate?: string;
-  shazamUrl?: string;
-  youtubeVideoId?: string;
-  lyrics?: string;
 }
 
 export interface ApiErrorShape {

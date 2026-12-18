@@ -30,6 +30,11 @@ import { streams } from './streams';
 /** Raw cards can carry an artist name where an older build expected an ID. */
 const resolvedArtistIds = new Map<string, string>();
 
+/** Home-only curation: the YouTube feed mixes podcast episodes into Home. */
+function isHomeShelf(shelf: Shelf): boolean {
+  return (shelf.title || '').trim().toLowerCase() !== 'popular episodes';
+}
+
 function isChannelId(value: string | undefined): value is string {
   return Boolean(value && /^UC[\w-]{22}$/.test(value));
 }
@@ -69,17 +74,21 @@ export class YtmService {
   async home(continuation?: string): Promise<BrowsePage> {
     if (continuation) {
       const raw = await this.browse(undefined, undefined, continuation);
-      return parseBrowseContinuation(raw);
+      const page = parseBrowseContinuation(raw);
+      page.shelves = page.shelves.filter(isHomeShelf);
+      return page;
     }
     const cached = this.homeCache;
     if (cached && Date.now() - cached.at < 5 * 60_000) return cached.page;
     const raw = await this.browse('FEmusic_home', undefined, undefined, innertube.hasCookies);
     const page = parseBrowse(raw);
+    page.shelves = page.shelves.filter(isHomeShelf);
     if (page.shelves.length < 4) {
       try {
         const explore = parseBrowse(await this.browse('FEmusic_explore'));
         const titles = new Set(page.shelves.map((s) => s.title));
         for (const shelf of explore.shelves) {
+          if (!isHomeShelf(shelf)) continue;
           if (shelf.title && !titles.has(shelf.title)) page.shelves.push(shelf);
           if (page.shelves.length >= 8) break;
         }
@@ -284,7 +293,9 @@ export class YtmService {
         return track ? { ...item, track, subtitle: track.artists.map((a) => a.name).join(', ') } : item;
       });
     }
-    page.continuation = parsed.continuation || page.continuation;
+    // Use the track shelf's own continuation. Falling back to the section
+    // list's token loaded an unrelated carousel instead of the next tracks.
+    page.continuation = parsed.continuation;
     return page;
   }
 

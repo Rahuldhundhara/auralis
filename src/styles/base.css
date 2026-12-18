@@ -732,28 +732,6 @@ a {
   margin-left: auto;
 }
 
-.recognize-pill {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 7px;
-  height: 36px;
-  padding: 0 15px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface-2);
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 600;
-  transition: background var(--fast), border-color var(--fast), color var(--fast);
-}
-
-.recognize-pill:hover {
-  border-color: rgba(var(--accent-rgb), 0.42);
-  background: rgba(var(--accent-rgb), 0.1);
-  color: var(--accent);
-}
-
 .account-chip {
   display: flex;
   min-width: 0;

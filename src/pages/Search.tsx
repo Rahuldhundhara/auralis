@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AudioLines, Clock3, Loader2, Mic, Play, Search, X } from 'lucide-react';
+import { Clock3, Loader2, Mic, Play, Search, X } from 'lucide-react';
 import type { Card, SearchResults, Shelf as ShelfType } from '@shared/types';
 import { useAppStore } from '../stores/app';
 import { useNavStore } from '../stores/nav';
 import { usePlayerStore } from '../stores/player';
-import { useUiStore } from '../stores/ui';
 import { useAsync } from '../lib/useAsync';
 import { openCard, playCard } from '../lib/actions';
 import { formatDuration } from '../lib/format';
@@ -14,6 +13,7 @@ import { Artwork, Button, Chips, EmptyState, ErrorPanel, IconButton, PageSkeleto
 import { Shelf, MediaCard } from '../components/MediaCard';
 import { TrackList } from '../components/TrackList';
 import { SearchField } from '../components/SearchField';
+import { useBrandIcon } from '../lib/holiday';
 
 const FILTERS = ['All', 'Songs', 'Videos', 'Albums', 'Artists', 'Playlists', 'Podcasts'] as const;
 const FILTER_KEYS: Record<string, string | undefined> = {
@@ -27,10 +27,11 @@ const FILTER_KEYS: Record<string, string | undefined> = {
 };
 
 function SearchLogoBackground() {
+  const brandIcon = useBrandIcon();
   return (
     <div className="search-logo-bg" aria-hidden="true">
       <span className="search-logo-word">AURALIS</span>
-      <img src="./icon.png" alt="" draggable={false} />
+      <img src={brandIcon} alt="" draggable={false} />
     </div>
   );
 }
@@ -69,7 +70,6 @@ function SearchLanding() {
   const removeSearchHistory = useAppStore((state) => state.removeSearchHistory);
   const clearSearchHistory = useAppStore((state) => state.clearSearchHistory);
   const navigate = useNavStore((state) => state.navigate);
-  const openDialog = useUiStore((state) => state.openDialog);
   const canUseVoice = isAndroidShell && voiceSearchAvailable();
   return (
     <div className="search-landing">
@@ -80,17 +80,13 @@ function SearchLanding() {
         <h1>What do you want to hear?</h1>
         <p>Songs, albums, artists, playlists and podcasts from YouTube Music.</p>
         <SearchField autoFocus large />
-        <div className="search-landing-actions">
-          <button type="button" className="search-tool-pill" onClick={() => openDialog({ type: 'recognition' })}>
-            <AudioLines size={16} />
-            Identify a song
-          </button>
-          {canUseVoice ? (
+        {canUseVoice ? (
+          <div className="search-landing-actions">
             <span className="search-tool-hint">
               <Mic size={14} /> Tap the mic to search by voice
             </span>
-          ) : null}
-        </div>
+          </div>
+        ) : null}
       </div>
       {history.length ? (
         <section className="search-history-section">

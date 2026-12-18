@@ -522,16 +522,6 @@ html.is-android .queue-row-actions {
     max-width: none;
   }
 
-  .recognize-pill span {
-    display: none;
-  }
-
-  .recognize-pill {
-    width: 36px;
-    justify-content: center;
-    padding: 0;
-  }
-
   .home-hero-art {
     display: none;
   }
@@ -1763,6 +1753,30 @@ html.is-android .queue-drawer {
 
 html.is-android .modal-layer {
   padding: calc(24px + var(--safe-top)) 18px calc(24px + var(--safe-bottom));
+}
+
+html.is-android .create-playlist-modal .modal-footer {
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 16px;
+}
+
+html.is-android .create-playlist-modal .modal-footer .btn {
+  padding-inline: 12px;
+}
+
+html.is-android .accent-modal .modal-head {
+  padding: 18px 18px 13px;
+}
+
+html.is-android .accent-modal .modal-body {
+  max-height: calc(100vh - 280px);
+  padding: 14px 18px 16px;
+}
+
+html.is-android .accent-modal .modal-footer {
+  gap: 8px;
+  padding: 12px 16px;
 }
 
 /* Keyboard open: the IME covers the nav bar, and a floating dock would hide

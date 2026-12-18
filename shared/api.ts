@@ -11,7 +11,6 @@ import type {
   LyricsResult,
   NavEndpoint,
   NextResult,
-  RecognizeResult,
   SearchResults,
   SearchSuggestion,
   SessionState,
@@ -65,6 +64,7 @@ export interface AuralisApi {
       remoteId?: string,
     ): Promise<LocalPlaylist>;
     renamePlaylist(id: string, name: string, description?: string): Promise<LocalPlaylist>;
+    setPlaylistCover?(id: string, cover: string): Promise<LocalPlaylist>;
     deletePlaylist(id: string): Promise<LibraryData>;
     addToPlaylist(id: string, track: Track): Promise<LocalPlaylist>;
     removeFromPlaylist(id: string, trackId: string): Promise<LocalPlaylist>;
@@ -151,11 +151,6 @@ export interface AuralisApi {
   discord: {
     update(track: Track | null, playing: boolean): Promise<void>;
     clear(): Promise<void>;
-  };
-  recognize: {
-    fromFile(path: string): Promise<RecognizeResult>;
-    fromVideoId(videoId: string): Promise<RecognizeResult>;
-    fromPcm(pcm: ArrayBuffer): Promise<RecognizeResult>;
   };
   window: {
     onStateChange(cb: (state: 'maximized' | 'unmaximized' | 'focused' | 'blurred') => void): () => void;

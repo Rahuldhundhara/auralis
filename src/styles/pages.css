@@ -508,28 +508,6 @@ html.is-android .quick-rail .quick-card {
   margin-top: 14px;
 }
 
-.search-tool-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  height: 34px;
-  padding: 0 14px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface-2);
-  color: var(--text-secondary);
-  font-size: 11.5px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background var(--fast), border-color var(--fast), color var(--fast);
-}
-
-.search-tool-pill:hover {
-  border-color: rgba(var(--accent-rgb), 0.45);
-  background: var(--surface);
-  color: var(--text);
-}
-
 .search-tool-hint {
   display: inline-flex;
   align-items: center;
@@ -1542,7 +1520,24 @@ html.is-android .quick-rail .quick-card {
 }
 
 .local-playlist-cover {
+  position: relative;
+  overflow: hidden;
   background: var(--surface-2);
+}
+
+.local-playlist-cover-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.local-playlist-cover-busy {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.48);
+  color: #fff;
 }
 
 .cover-mosaic {

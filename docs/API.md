@@ -19,7 +19,7 @@ This document describes how Auralis is put together, which services it talks to,
 │  innertube.ts ── HTTP transport, cookies, SAPISIDHASH               │
 │  ytm-parse.ts ── response → shared domain types                     │
 │  streams.ts ── yt-dlp resolve/download, FFmpeg captions             │
-│  lyrics.ts / lastfm.ts / discord.ts / shazam.ts / library.ts        │
+│  lyrics.ts / lastfm.ts / discord.ts / library.ts                    │
 │  store.ts ── JSON persistence + safeStorage cookie encryption       │
 └──────────────────────────────┬──────────────────────────────────────┘
                                │ HTTPS, child processes, local files
@@ -123,14 +123,13 @@ Download progress arrives asynchronously through `events.onDownloadProgress`.
 | `ffmpegAvailable()` | Probes the bundled FFmpeg binary. |
 | `ytdlpUpdate()` | Runs `yt-dlp -U` and returns its output. |
 
-### `lyrics`, `lastfm`, `discord`, `recognize`
+### `lyrics`, `lastfm`, `discord`
 
 | Namespace | Methods |
 | --- | --- |
 | `lyrics` | `fetch(track, providers?)`, `translate(lines, targetLanguage?)` |
 | `lastfm` | `state`, `beginAuth`, `completeAuth`, `disconnect`, `nowPlaying`, `scrobble`, `love` |
 | `discord` | `update(track, playing)`, `clear` |
-| `recognize` | `fromFile(path)`, `fromVideoId(videoId)`, `fromPcm(ArrayBuffer)` |
 
 ### Events
 
@@ -235,18 +234,6 @@ Requests are signed with the user's API secret using the Last.fm MD5 signature s
 ## Discord Rich Presence
 
 `discord.ts` uses `discord-rpc` with a user-supplied application id. The presence includes track title, artist, album, artwork URL, elapsed/remaining timestamps and optionally a YouTube Music button. Presence is cleared on pause/stop when configured.
-
-## Shazam recognition
-
-`shazam.ts` ports the Shazam fingerprint algorithm in TypeScript:
-
-1. FFmpeg decodes an audio file, video or the current PCM buffer to mono 16-bit PCM.
-2. Samples are grouped into overlapping windows; constellations of spectral peaks are generated.
-3. Hashes are packed into Shazam's lookup format.
-4. The lookup is sent to Shazam's public recognition endpoint.
-5. A match is mapped back to title, artist, artwork and a YouTube Music search result.
-
-This is an original implementation, not an embedded third-party binary. It is used by the **Identify** button in the top bar.
 
 ## Persistence
 

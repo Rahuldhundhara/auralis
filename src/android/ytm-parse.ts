@@ -341,22 +341,58 @@ export function parseTwoRowItem(renderer: Raw): Card | undefined {
   if (!id && endpoint?.videoId) id = endpoint.videoId;
   if (!id && endpoint?.playlistId) id = endpoint.playlistId;
   if (!title || !id) return undefined;
-  let type = typeFromPageType(navigationPageType(renderer), typeFromId(id, 'playlist'));
+  const pageType = navigationPageType(renderer);
+  const watchOnly = Boolean(endpoint?.videoId && !endpoint?.browseId);
+  let type = typeFromPageType(pageType, typeFromId(id, 'playlist'));
+  // Music-video cards (for example the Home "New music videos" shelf) carry a
+  // watchEndpoint with only a videoId. The page type metadata attached to
+  // those cards says "playlist", which used to route them to /playlist/<videoId>
+  // and open an empty "Nothing to show" page. They are playable videos.
+  if (watchOnly) {
+    type =
+      pageType === 'MUSIC_PAGE_TYPE_PODCAST_EPISODE' ||
+      pageType === 'MUSIC_PAGE_TYPE_NON_MUSIC_AUDIO_TRACK_PAGE'
+        ? 'episode'
+        : 'video';
+  }
   if (type === 'playlist' && subtitle.startsWith('Album')) type = 'album';
   if (subtitle.startsWith('Single')) type = 'single';
   if (subtitle.startsWith('EP')) type = 'ep';
+  const thumbnail = thumbnailsOf(renderer.thumbnailRenderer || renderer.thumbnail);
+  const parsedSubtitle = parseSubtitleRuns(renderer.subtitle?.runs || []);
+  // Podcast episodes expose an MPED browse ID; the playable video ID follows
+  // the "MPED" prefix (same convention as parseMusicCardShelf).
+  const episodeVideoId =
+    type === 'episode' && id.startsWith('MPED') && id.length === 15 ? id.slice(4) : undefined;
+  const playableId = watchOnly ? id : episodeVideoId;
+  const playableType: Track['type'] = type === 'episode' ? 'episode' : 'video';
+  const playable: Track | undefined =
+    playableId && (type === 'video' || type === 'episode')
+      ? {
+          id: playableId,
+          type: playableType,
+          title,
+          artists: parsedSubtitle.artists,
+          duration: parsedSubtitle.duration || 0,
+          thumbnail,
+          explicit: explicitOf(renderer),
+          isVideo: type === 'video',
+          source: 'youtube' as const,
+        }
+      : undefined;
   return {
     type,
     id,
     title,
     subtitle,
-    thumbnail: thumbnailsOf(renderer.thumbnailRenderer || renderer.thumbnail),
+    thumbnail,
     round: type === 'artist',
     explicit: explicitOf(renderer),
     browseId: endpoint?.browseId,
     params: endpoint?.params,
-    artists: parseSubtitleRuns(renderer.subtitle?.runs || []).artists,
-    year: parseSubtitleRuns(renderer.subtitle?.runs || []).year,
+    artists: parsedSubtitle.artists,
+    year: parsedSubtitle.year,
+    track: playable,
     trackCount: (() => {
       const match = subtitle.match(/(\d+)\s+(songs?|tracks?|episodes?)/i);
       return match ? Number(match[1]) : undefined;
@@ -508,16 +544,48 @@ export function parseGrid(renderer: Raw): Shelf | undefined {
   };
 }
 
+/** Token carried by a modern `continuationItemRenderer` row. */
+function continuationTokenOf(value: Raw): string | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const token =
+    value?.continuationEndpoint?.continuationCommand?.token ||
+    value?.continuationCommand?.token ||
+    value?.button?.buttonRenderer?.command?.continuationCommand?.token ||
+    value?.button?.buttonRenderer?.navigationEndpoint?.continuationCommand?.token ||
+    value?.navigationEndpoint?.continuationCommand?.token;
+  return typeof token === 'string' && token.length > 20 ? token : undefined;
+}
+
 export function continuationOf(value: Raw): string | undefined {
   const cont = value?.continuations;
-  if (!Array.isArray(cont)) return undefined;
-  for (const c of cont) {
-    const token =
-      c?.nextContinuationData?.continuation ||
-      c?.nextRadioContinuationData?.continuation ||
-      c?.reloadContinuationData?.continuation ||
-      c?.nextContinuationData?.clickTrackingParams;
-    if (typeof token === 'string' && token.length > 20) return token;
+  if (Array.isArray(cont)) {
+    for (const c of cont) {
+      const token =
+        c?.nextContinuationData?.continuation ||
+        c?.nextRadioContinuationData?.continuation ||
+        c?.reloadContinuationData?.continuation ||
+        c?.nextContinuationData?.clickTrackingParams ||
+        c?.continuationCommand?.token;
+      if (typeof token === 'string' && token.length > 20) return token;
+    }
+  }
+  // Newer YouTube Music responses append a `continuationItemRenderer` as the
+  // last row of a playlist/album shelf (or grid) instead of putting the token
+  // in `continuations`. Reading it is what lets long playlists load past the
+  // first page (~100 tracks).
+  const items: Raw[] | undefined = Array.isArray(value?.contents)
+    ? value.contents
+    : Array.isArray(value?.items)
+      ? value.items
+      : undefined;
+  if (items) {
+    for (let index = items.length - 1; index >= 0; index -= 1) {
+      const item = items[index];
+      if (item?.continuationItemRenderer) {
+        const token = continuationTokenOf(item.continuationItemRenderer);
+        if (token) return token;
+      }
+    }
   }
   return undefined;
 }
@@ -836,7 +904,7 @@ function parseMusicCardShelf(renderer: Raw): Card | undefined {
 export function parseTracksFromBrowse(json: Raw): { tracks: Track[]; continuation?: string } {
   const { contents, continuation } = collectSectionContents(json);
   const tracks: Track[] = [];
-  let cont = continuation;
+  let cont: string | undefined;
   for (const node of contents) {
     const shelf = node.musicShelfRenderer || node.musicPlaylistShelfRenderer;
     if (!shelf) continue;
@@ -849,8 +917,14 @@ export function parseTracksFromBrowse(json: Raw): { tracks: Track[]; continuatio
         if (track) tracks.push(track);
       }
     }
-    cont = continuationOf(shelf) || cont;
+    // Prefer the shelf's own continuation (legacy `continuations` or the
+    // trailing `continuationItemRenderer`). The section list's continuation
+    // points at unrelated carousel shelves, so using it here skipped every
+    // track after the first 100.
+    const shelfContinuation = continuationOf(shelf);
+    if (shelfContinuation) cont = shelfContinuation;
   }
+  if (!cont && !tracks.length) cont = continuation;
   // Deduplicate while retaining order.
   const seen = new Set<string>();
   return { tracks: tracks.filter((t) => (seen.has(t.id) ? false : (seen.add(t.id), true))), continuation: cont };
@@ -1195,22 +1269,82 @@ export function parseSearchContinuation(json: Raw): SearchResults {
 }
 
 export function parseDetailContinuation(json: Raw): { tracks: Track[]; continuation?: string } {
-  const shelf =
-    json?.continuationContents?.musicPlaylistShelfContinuation ||
-    json?.continuationContents?.musicShelfContinuation ||
-    json?.continuationContents?.sectionListContinuation?.contents?.find(
-      (n: Raw) => n?.musicPlaylistShelfRenderer || n?.musicShelfRenderer,
-    );
-  const target = shelf?.musicPlaylistShelfRenderer || shelf?.musicShelfRenderer || shelf;
   const tracks: Track[] = [];
-  for (const item of target?.contents || []) {
-    if (item?.musicResponsiveListItemRenderer) {
-      const track = parseResponsiveItem(item.musicResponsiveListItemRenderer);
-      if (track) tracks.push(track);
-    } else if (item?.musicMultiRowListItemRenderer) {
-      const track = parseMultiRowItem(item.musicMultiRowListItemRenderer);
-      if (track) tracks.push(track);
+  const continuations: string[] = [];
+
+  function parseItems(items: Raw): void {
+    if (!Array.isArray(items)) return;
+    for (const item of items) {
+      if (!item || typeof item !== 'object') continue;
+      if (item.musicResponsiveListItemRenderer) {
+        const track = parseResponsiveItem(item.musicResponsiveListItemRenderer);
+        if (track) tracks.push(track);
+      } else if (item.musicMultiRowListItemRenderer) {
+        const track = parseMultiRowItem(item.musicMultiRowListItemRenderer);
+        if (track) tracks.push(track);
+      } else if (item.musicPlaylistShelfRenderer || item.musicShelfRenderer) {
+        const shelf = item.musicPlaylistShelfRenderer || item.musicShelfRenderer;
+        parseItems(shelf.contents || shelf.items || []);
+        const token = continuationOf(shelf);
+        if (token) continuations.push(token);
+      } else if (item.sectionListContinuation) {
+        parseSectionList(item.sectionListContinuation);
+      } else if (item.continuationItemRenderer) {
+        const token = continuationTokenOf(item.continuationItemRenderer);
+        if (token) continuations.push(token);
+      }
     }
   }
-  return { tracks, continuation: continuationOf(target) };
+
+  function parseSectionList(sectionList: Raw): void {
+    if (!sectionList || typeof sectionList !== 'object') return;
+    const contents = Array.isArray(sectionList.contents) ? sectionList.contents : [];
+    let handledShelf = false;
+    for (const child of contents) {
+      const shelf = child?.musicPlaylistShelfRenderer || child?.musicShelfRenderer;
+      if (!shelf) continue;
+      handledShelf = true;
+      parseItems(shelf.contents || shelf.items || []);
+      const token = continuationOf(shelf);
+      if (token) continuations.push(token);
+    }
+    if (!handledShelf) parseItems(contents);
+    const token = continuationOf(sectionList);
+    if (token) continuations.push(token);
+  }
+
+  const cc = json?.continuationContents;
+  if (cc) {
+    for (const key of ['musicPlaylistShelfContinuation', 'musicShelfContinuation', 'gridContinuation']) {
+      const node = cc[key];
+      if (!node) continue;
+      parseItems(node.contents || node.items || []);
+      const token = continuationOf(node);
+      if (token) continuations.push(token);
+    }
+    if (cc.sectionListContinuation) parseSectionList(cc.sectionListContinuation);
+  }
+
+  // Modern InnerTube returns playlist continuations as
+  // `onResponseReceivedActions[].appendContinuationItemsAction.continuationItems`
+  // (or the reload command for a refresh) rather than `continuationContents`.
+  for (const key of ['onResponseReceivedActions', 'onResponseReceivedEndpoints']) {
+    const actions = json?.[key];
+    if (!Array.isArray(actions)) continue;
+    for (const action of actions) {
+      if (!action || typeof action !== 'object') continue;
+      for (const commandKey of ['appendContinuationItemsAction', 'reloadContinuationItemsCommand']) {
+        const command = action[commandKey];
+        if (!command) continue;
+        parseItems(command.continuationItems || command.items || []);
+        const token = continuationOf(command);
+        if (token) continuations.push(token);
+      }
+    }
+  }
+
+  const seen = new Set<string>();
+  const unique = tracks.filter((track) => (seen.has(track.id) ? false : (seen.add(track.id), true)));
+  const continuation = continuations.find((token) => typeof token === 'string' && token.length > 20);
+  return { tracks: unique, continuation };
 }

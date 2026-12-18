@@ -34,6 +34,8 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import okhttp3.Headers;
 import okhttp3.MediaType;
@@ -93,6 +95,9 @@ public final class LocalServer extends NanoHTTPD {
                 .followSslRedirects(true)
                 .build();
         this.mediaClient = new OkHttpClient.Builder()
+                // Share the pool with the resolver/probe so the player reuses
+                // the already-warm TLS connection to the googlevideo host.
+                .connectionPool(this.apiClient.connectionPool())
                 .connectTimeout(20, TimeUnit.SECONDS)
                 .readTimeout(0, TimeUnit.MILLISECONDS)
                 .followRedirects(true)
@@ -132,6 +137,12 @@ public final class LocalServer extends NanoHTTPD {
             if (path.equals("/__fast/resolve")) {
                 if (session.getMethod() != Method.POST) return text(Status.METHOD_NOT_ALLOWED, "POST required");
                 return fastResolve(readBody(session));
+            }
+            if (path.equals("/__fast/visitor")) {
+                if (session.getMethod() != Method.POST) return text(Status.METHOD_NOT_ALLOWED, "POST required");
+                // Drain the body so NanoHTTPD's keep-alive stream stays aligned.
+                readBody(session);
+                return fastVisitor();
             }
             if (path.startsWith("/__ytdlp/")) {
                 return ytDlpEndpoint(path.substring("/__ytdlp/".length()), readBody(session));
@@ -435,8 +446,16 @@ public final class LocalServer extends NanoHTTPD {
     /**
      * Direct audio lookup, ported from the Windows app's fast path. VISIONOS,
      * ANDROID_VR and IOS return full, un-ciphered audio URLs without spawning
-     * yt-dlp. Every candidate URL is probed with the exact open-ended range the
-     * media element sends, so a 403 cannot surface after playback starts.
+     * yt-dlp. Every candidate URL is probed with the same bounded chunk the
+     * media proxy requests, so a URL that would 403 after playback starts is
+     * rejected here instead of surfacing as an audio element error.
+     *
+     * An old visitorData still gets an "OK" player response, but googlevideo
+     * then rejects every range past the first megabyte (403). That made the
+     * media element fail and dropped playback into the ~40s yt-dlp cold
+     * fallback. When the probe rejects a VISIONOS URL, refresh the visitor id
+     * from the watch page and retry once; the fresh value is returned to the
+     * renderer so later songs reuse it without refreshing again.
      */
     private Response fastResolve(String rawBody) {
         try {
@@ -479,93 +498,128 @@ public final class LocalServer extends NanoHTTPD {
             int[] order = lastWinningProfile >= 0
                     ? new int[]{lastWinningProfile, (lastWinningProfile + 1) % 3, (lastWinningProfile + 2) % 3}
                     : new int[]{0, 1, 2};
+            String workingVisitor = visitorData;
+            boolean refreshedVisitor = false;
             for (int profile : order) {
-                try {
-                    JSONObject client = new JSONObject(extras[profile].toString());
-                    client.put("clientName", names[profile]);
-                    client.put("clientVersion", versions[profile]);
-                    client.put("hl", "en");
-                    client.put("gl", "US");
-                    if (!visitorData.isEmpty()) client.put("visitorData", visitorData);
-                    JSONObject context = new JSONObject().put("client", client);
-                    JSONObject payload = new JSONObject();
-                    payload.put("context", context);
-                    payload.put("videoId", videoId);
-                    payload.put("playbackContext", new JSONObject().put("contentPlaybackContext",
-                            new JSONObject().put("signatureTimestamp", 20000)
-                                    .put("html5Preference", "HTML5_PREF_WANTS")));
-                    payload.put("contentCheckOk", true);
-                    payload.put("racyCheckOk", true);
-
-                    Request request = new Request.Builder()
-                            .url("https://music.youtube.com/youtubei/v1/player?prettyPrint=false&key=" + keys[profile])
-                            .header("Content-Type", "application/json")
-                            .header("User-Agent", agents[profile])
-                            .header("X-YouTube-Client-Name", ids[profile])
-                            .header("X-YouTube-Client-Version", versions[profile])
-                            .header("Referer", "https://music.youtube.com/")
-                            .header("Origin", "https://music.youtube.com")
-                            .post(RequestBody.create(MediaType.parse("application/json"), payload.toString()))
-                            .build();
-                    JSONObject json;
-                    try (okhttp3.Response upstream = clientHttp.newCall(request).execute()) {
-                        ResponseBody upstreamBody = upstream.body();
-                        json = new JSONObject(upstreamBody == null ? "" : upstreamBody.string());
+                for (int attempt = 0; attempt < 2; attempt += 1) {
+                    if (profile == 0 && attempt == 0 && workingVisitor.isEmpty()) {
+                        refreshedVisitor = true;
+                        String fresh = fetchFreshVisitor(videoId, clientHttp);
+                        if (!fresh.isEmpty()) workingVisitor = fresh;
                     }
-                    JSONObject playability = json.optJSONObject("playabilityStatus");
-                    if (playability == null || !"OK".equals(playability.optString("status"))) continue;
-                    JSONObject streaming = json.optJSONObject("streamingData");
-                    if (streaming == null) continue;
+                    String foundUrl = null;
+                    String foundFormat = null;
+                    try {
+                        JSONObject client = new JSONObject(extras[profile].toString());
+                        client.put("clientName", names[profile]);
+                        client.put("clientVersion", versions[profile]);
+                        client.put("hl", "en");
+                        client.put("gl", "US");
+                        if (!workingVisitor.isEmpty()) client.put("visitorData", workingVisitor);
+                        JSONObject context = new JSONObject().put("client", client);
+                        JSONObject payload = new JSONObject();
+                        payload.put("context", context);
+                        payload.put("videoId", videoId);
+                        payload.put("playbackContext", new JSONObject().put("contentPlaybackContext",
+                                new JSONObject().put("signatureTimestamp", 20000)
+                                        .put("html5Preference", "HTML5_PREF_WANTS")));
+                        payload.put("contentCheckOk", true);
+                        payload.put("racyCheckOk", true);
 
-                    JSONObject best = null;
-                    boolean bestPreferred = false;
-                    int bestScore = -1;
-                    JSONArray[] lists = new JSONArray[]{
-                            streaming.optJSONArray("adaptiveFormats"),
-                            streaming.optJSONArray("formats"),
-                    };
-                    for (JSONArray list : lists) {
-                        if (list == null) continue;
-                        for (int i = 0; i < list.length(); i += 1) {
-                            JSONObject format = list.optJSONObject(i);
-                            if (format == null) continue;
-                            String mime = format.optString("mimeType", "");
-                            String url = format.optString("url", "");
-                            if (url.isEmpty()) continue;
-                            boolean preferred;
-                            int score;
-                            if (video) {
-                                if (!mime.startsWith("video/mp4")) continue;
-                                int height = format.optInt("height", 0);
-                                if (height <= 0 || height > 720) continue;
-                                preferred = true;
-                                score = height;
-                            } else {
-                                if (!mime.startsWith("audio/")) continue;
-                                int bitrate = format.optInt("bitrate", 0);
-                                preferred = mime.toLowerCase(Locale.US).contains("mp4");
-                                score = bitrate;
-                            }
-                            boolean better = best == null
-                                    || (preferred && !bestPreferred)
-                                    || (preferred == bestPreferred && score > bestScore);
-                            if (better) {
-                                best = format;
-                                bestPreferred = preferred;
-                                bestScore = score;
+                        Request request = new Request.Builder()
+                                .url("https://music.youtube.com/youtubei/v1/player?prettyPrint=false&key=" + keys[profile])
+                                .header("Content-Type", "application/json")
+                                .header("User-Agent", agents[profile])
+                                .header("X-YouTube-Client-Name", ids[profile])
+                                .header("X-YouTube-Client-Version", versions[profile])
+                                .header("Referer", "https://music.youtube.com/")
+                                .header("Origin", "https://music.youtube.com")
+                                .post(RequestBody.create(MediaType.parse("application/json"), payload.toString()))
+                                .build();
+                        JSONObject json;
+                        try (okhttp3.Response upstream = clientHttp.newCall(request).execute()) {
+                            ResponseBody upstreamBody = upstream.body();
+                            json = new JSONObject(upstreamBody == null ? "" : upstreamBody.string());
+                        }
+                        JSONObject playability = json.optJSONObject("playabilityStatus");
+                        if (playability != null && "OK".equals(playability.optString("status"))) {
+                            JSONObject streaming = json.optJSONObject("streamingData");
+                            if (streaming != null) {
+                                JSONObject best = null;
+                                boolean bestPreferred = false;
+                                int bestScore = -1;
+                                JSONArray[] lists = new JSONArray[]{
+                                        streaming.optJSONArray("adaptiveFormats"),
+                                        streaming.optJSONArray("formats"),
+                                };
+                                for (JSONArray list : lists) {
+                                    if (list == null) continue;
+                                    for (int i = 0; i < list.length(); i += 1) {
+                                        JSONObject format = list.optJSONObject(i);
+                                        if (format == null) continue;
+                                        String mime = format.optString("mimeType", "");
+                                        String url = format.optString("url", "");
+                                        if (url.isEmpty()) continue;
+                                        boolean preferred;
+                                        int score;
+                                        if (video) {
+                                            if (!mime.startsWith("video/mp4")) continue;
+                                            int height = format.optInt("height", 0);
+                                            if (height <= 0 || height > 720) continue;
+                                            preferred = true;
+                                            score = height;
+                                        } else {
+                                            if (!mime.startsWith("audio/")) continue;
+                                            int bitrate = format.optInt("bitrate", 0);
+                                            preferred = mime.toLowerCase(Locale.US).contains("mp4");
+                                            score = bitrate;
+                                        }
+                                        boolean better = best == null
+                                                || (preferred && !bestPreferred)
+                                                || (preferred == bestPreferred && score > bestScore);
+                                        if (better) {
+                                            best = format;
+                                            bestPreferred = preferred;
+                                            bestScore = score;
+                                        }
+                                    }
+                                }
+                                if (best != null) {
+                                    String candidate = best.optString("url");
+                                    long contentLength = 0;
+                                    try {
+                                        contentLength = Long.parseLong(best.optString("contentLength", "0"));
+                                    } catch (NumberFormatException ignored) {
+                                    }
+                                    if (urlPlayable(candidate, agents[profile], contentLength)) {
+                                        foundUrl = candidate;
+                                        foundFormat = video ? "video" : (bestPreferred ? "m4a" : "audio");
+                                    }
+                                }
                             }
                         }
+                    } catch (Throwable ignored) {
+                        // Try a refreshed visitor or the next player profile.
                     }
-                    if (best == null) continue;
-                    String url = best.optString("url");
-                    if (!urlPlayable(url, agents[profile])) continue;
-                    lastWinningProfile = profile;
-                    JSONObject result = new JSONObject();
-                    result.put("url", url);
-                    result.put("format", video ? "video" : (bestPreferred ? "m4a" : "audio"));
-                    return json(Status.OK, result.toString());
-                } catch (Throwable ignored) {
-                    // Try the next player profile.
+                    if (foundUrl != null) {
+                        lastWinningProfile = profile;
+                        JSONObject result = new JSONObject();
+                        result.put("url", foundUrl);
+                        result.put("format", foundFormat);
+                        if (!workingVisitor.isEmpty()) result.put("visitorData", workingVisitor);
+                        return json(Status.OK, result.toString());
+                    }
+                    // Only VISIONOS uses this visitor id. Refresh once when its
+                    // first candidate is missing or fails the range probe.
+                    if (profile == 0 && !refreshedVisitor) {
+                        refreshedVisitor = true;
+                        String fresh = fetchFreshVisitor(videoId, clientHttp);
+                        if (!fresh.isEmpty() && !fresh.equals(workingVisitor)) {
+                            workingVisitor = fresh;
+                            continue;
+                        }
+                    }
+                    break;
                 }
             }
             return text(Status.INTERNAL_ERROR, "No playable direct audio URL was returned.");
@@ -574,20 +628,92 @@ public final class LocalServer extends NanoHTTPD {
         }
     }
 
+    private static final String WEB_USER_AGENT =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36";
+
+    /**
+     * Used at app launch so the first tap already has a fresh visitor id and
+     * never pays for the stale-probe + refresh + retry inside fastResolve.
+     */
+    private Response fastVisitor() {
+        try {
+            OkHttpClient clientHttp = apiClient.newBuilder().callTimeout(5, TimeUnit.SECONDS).build();
+            String fresh = fetchFreshVisitor("", clientHttp);
+            if (fresh.isEmpty()) return text(Status.INTERNAL_ERROR, "Could not fetch a visitor id.");
+            JSONObject result = new JSONObject();
+            result.put("visitorData", fresh);
+            return json(Status.OK, result.toString());
+        } catch (Throwable error) {
+            return text(Status.INTERNAL_ERROR, readable(error));
+        }
+    }
+
+    /**
+     * Fetches a brand-new visitor id from the public watch page. VISIONOS
+     * player responses made with an expired visitor id still report "OK", but
+     * their googlevideo URLs reject every range past the first megabyte with
+     * 403, which looks like endless buffering before a media format error.
+     */
+    private String fetchFreshVisitor(String videoId, OkHttpClient clientHttp) {
+        String[] pages = videoId.isEmpty()
+                ? new String[]{"https://music.youtube.com/?hl=en&gl=US"}
+                : new String[]{
+                        "https://music.youtube.com/watch?v=" + videoId + "&hl=en&gl=US",
+                        "https://music.youtube.com/?hl=en&gl=US",
+                };
+        for (String page : pages) {
+            try {
+                Request request = new Request.Builder()
+                        .url(page)
+                        .header("User-Agent", WEB_USER_AGENT)
+                        .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+                        .header("Accept-Language", "en-US,en;q=0.9")
+                        .build();
+                try (okhttp3.Response response = clientHttp.newCall(request).execute()) {
+                    if (!response.isSuccessful() || response.body() == null) continue;
+                    String html = response.body().string();
+                    Matcher matcher = Pattern.compile("\"visitorData\":\"([^\"]+)\"").matcher(html);
+                    if (matcher.find()) {
+                        String value = matcher.group(1)
+                                .replace("\\u0026", "&")
+                                .replace("\\/", "/");
+                        if (!value.isEmpty()) return value;
+                    }
+                }
+            } catch (Throwable ignored) {
+                // Try the next page.
+            }
+        }
+        return "";
+    }
+
     private static volatile int lastWinningProfile = -1;
 
-    /** Probes a candidate URL with a bounded range (1 MB is plenty to prove playability). */
-    private boolean urlPlayable(String url, String userAgent) {
+    /**
+     * Probes a candidate URL beyond the first-megabyte boundary that an old
+     * visitor id gets 403 on. A single byte is enough: draining it returns the
+     * connection to the shared pool, so the media proxy can reuse the same TLS
+     * connection for the real playback request instead of opening a cold one.
+     */
+    private boolean urlPlayable(String url, String userAgent, long contentLength) {
+        long offset = 1500000L;
+        if (contentLength > 0) offset = Math.min(1500000L, Math.max(0L, contentLength - 1));
         Request request = new Request.Builder()
                 .url(url)
-                .header("Range", "bytes=0-1048575")
+                .header("Range", "bytes=" + offset + "-" + offset)
                 .header("User-Agent", userAgent)
                 .header("Referer", "https://music.youtube.com/")
                 .header("Origin", "https://music.youtube.com")
                 .build();
         OkHttpClient probe = apiClient.newBuilder().callTimeout(4, TimeUnit.SECONDS).build();
         try (okhttp3.Response response = probe.newCall(request).execute()) {
-            return response.code() == 200 || response.code() == 206;
+            int code = response.code();
+            if (code == 206) {
+                ResponseBody body = response.body();
+                if (body != null && body.contentLength() <= 65536) body.bytes();
+                return true;
+            }
+            return code == 200;
         } catch (Throwable error) {
             return false;
         }
@@ -649,13 +775,6 @@ public final class LocalServer extends NanoHTTPD {
             String message = ytDlp.update();
             JSONObject json = new JSONObject();
             json.put("message", message);
-            return json(Status.OK, json.toString());
-        }
-        if (endpoint.equals("sample")) {
-            JSONObject body = new JSONObject(rawBody);
-            String path = ytDlp.sampleVideo(body.getString("videoId"), body.optString("cookie", ""));
-            JSONObject json = new JSONObject();
-            json.put("path", path);
             return json(Status.OK, json.toString());
         }
         if (endpoint.equals("subtitles")) {

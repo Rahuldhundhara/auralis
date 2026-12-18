@@ -50,6 +50,12 @@
   overflow: visible;
 }
 
+.auralis-spinner-img {
+  object-fit: contain;
+  border-radius: 26%;
+  animation: auralisLogoPulse calc(var(--spin-speed, 0.95s) * 1.4) ease-in-out infinite;
+}
+
 .al-green { fill: #02eb2c; }
 .al-white {
   fill: #fbfcfd;
@@ -95,6 +101,7 @@
   .route-stage,
   .app-shell.is-onboarding > *,
   .auralis-spinner-ring,
+  .auralis-spinner-img,
   .al-white,
   .al-arc-1,
   .al-arc-2,

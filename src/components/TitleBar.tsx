@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Copy, Minus, Square, X } from 'lucide-react';
+import { useBrandIcon } from '../lib/holiday';
 
 export function TitleBar() {
+  const brandIcon = useBrandIcon();
   const [maximized, setMaximized] = useState(false);
 
   useEffect(() => {
@@ -21,7 +23,7 @@ export function TitleBar() {
       }}
     >
       <div className="titlebar-brand">
-        <img src="./icon.png" alt="" className="titlebar-logo" draggable={false} />
+        <img src={brandIcon} alt="" className="titlebar-logo" draggable={false} />
         <span className="titlebar-name">Auralis</span>
         <span className="titlebar-tag">Music</span>
       </div>

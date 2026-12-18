@@ -11,8 +11,9 @@ import {
   refreshUser,
   loadProfile,
   saveProfile,
+  markOnboardingComplete,
   resendVerification,
-  syncCurrentUserDoc,
+  waitForAuthState,
   watchAuth,
   type AuralisUser,
 } from '../lib/firebase';
@@ -20,17 +21,22 @@ import { clearLocalUserData } from '../lib/sync';
 import { toast } from './ui';
 
 export type AuthStatus = 'checking' | 'signedOut' | 'unverified' | 'signedIn';
+export type WelcomeKind = 'back' | 'new';
 
 interface AuthState {
   status: AuthStatus;
   user: AuralisUser | null;
   ready: boolean;
   syncReady: boolean;
+  /** True once the profile has been read from Firestore for the current session. */
+  profileReady: boolean;
   markSyncReady: () => void;
   welcomeName?: string;
+  welcomeKind?: WelcomeKind;
   setProfile: (profile: Partial<AuralisUser>) => void;
   updateProfile: (profile: { name: string; photoUrl?: string; dateOfBirth?: string; gender?: string }) => Promise<void>;
   clearWelcome: () => void;
+  completeOnboarding: () => Promise<void>;
   init: () => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
   signup: (name: string, email: string, password: string) => Promise<void>;
@@ -58,11 +64,20 @@ function message(error: any): string {
   return error?.message || 'Something went wrong. Please try again.';
 }
 
+/** Only existing accounts get the "Welcome back" overlay on sign-in. */
+function backWelcome(user: AuralisUser): { welcomeName?: string; welcomeKind?: WelcomeKind } {
+  if (!user.verified || user.onboardingPending === true) {
+    return { welcomeName: undefined, welcomeKind: undefined };
+  }
+  return { welcomeName: user.name, welcomeKind: 'back' };
+}
+
 export const useAuthStore = create<AuthState>((set, get) => ({
   status: 'checking',
   user: null,
   ready: false,
   syncReady: false,
+  profileReady: false,
   markSyncReady: () => set({ syncReady: true }),
 
   setProfile: (profile) =>
@@ -74,60 +89,99 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     toast('Profile saved to your Auralis account.', 'success');
   },
 
-  clearWelcome: () => set({ welcomeName: undefined }),
+  clearWelcome: () => set({ welcomeName: undefined, welcomeKind: undefined }),
+
+  completeOnboarding: async () => {
+    await markOnboardingComplete().catch(() => undefined);
+    const name = get().user?.name || 'Listener';
+    set((state) => ({
+      user: state.user ? { ...state.user, onboardingPending: false } : state.user,
+      welcomeName: name,
+      welcomeKind: 'new',
+    }));
+  },
 
   init: async () => {
     if (initialized) return;
     initialized = true;
     try {
       if (!isFirebaseConfigured()) {
-        set({ status: 'signedOut', user: null, ready: true });
+        set({ status: 'signedOut', user: null, ready: true, profileReady: true });
         return;
       }
       const redirected = await resumeRedirect().catch(() => null);
-      if (redirected) set({ status: redirected.verified ? 'signedIn' : 'unverified', user: redirected, ready: true });
+      if (!redirected) await waitForAuthState().catch(() => undefined);
+      if (redirected) {
+        set({
+          status: redirected.verified ? 'signedIn' : 'unverified',
+          user: redirected,
+          ready: true,
+          profileReady: true,
+          ...backWelcome(redirected),
+        });
+      }
       unsubscribe = watchAuth((user) => {
-        if (user) void syncCurrentUserDoc().catch(() => {});
         const previous = get().user;
+        const sameUser = Boolean(user && previous?.uid === user.uid);
         const merged =
-          user && previous?.uid === user.uid
+          user && sameUser
             ? {
                 ...user,
-                photoUrl: previous.photoUrl,
-                dateOfBirth: previous.dateOfBirth,
-                gender: previous.gender,
+                name: previous?.name || user.name,
+                photoUrl: previous?.photoUrl,
+                dateOfBirth: previous?.dateOfBirth,
+                gender: previous?.gender,
+                onboardingPending: previous?.onboardingPending,
               }
             : user;
-        set({
+        set((state) => ({
           status: user ? (user.verified ? 'signedIn' : 'unverified') : 'signedOut',
           user: merged,
           ready: true,
-          syncReady: user ? get().syncReady : false,
-        });
-      });
-      const restored = await loadProfile().catch(() => null);
-      if (restored) {
-        set((state) => ({
-          user: state.user?.uid === restored.uid ? { ...state.user, ...restored } : state.user,
+          syncReady: user ? state.syncReady : false,
+          profileReady: user ? (sameUser ? state.profileReady : false) : true,
+          ...(user ? {} : { welcomeName: undefined, welcomeKind: undefined }),
         }));
+      });
+      if (!redirected) {
+        const restored = await loadProfile().catch(() => null);
+        if (restored) {
+          set((state) => ({
+            status: restored.verified ? 'signedIn' : 'unverified',
+            user: state.user?.uid === restored.uid ? { ...state.user, ...restored } : restored,
+            ready: true,
+            profileReady: true,
+          }));
+        } else {
+          set({ profileReady: true });
+        }
       }
       // watchAuth emits the current user immediately.
       await new Promise((resolve) => window.setTimeout(resolve, 350));
-      if (!get().ready) set({ ready: true });
+      if (!get().ready) set({ ready: true, profileReady: true });
     } catch (error: any) {
-      set({ status: 'signedOut', user: null, ready: true });
+      set({ status: 'signedOut', user: null, ready: true, profileReady: true });
       toast(message(error), 'error');
     }
   },
 
   login: async (email, password) => {
     try {
-      const signed = await signInWithEmail(email.trim(), password);
-      const user = (await loadProfile().catch(() => null)) || signed;
-      set({ status: user.verified ? 'signedIn' : 'unverified', user, syncReady: false, welcomeName: user.verified ? user.name : undefined });
+      // signInWithEmail performs the single Firestore check that tells us
+      // whether this account is brand new or an existing listener.
+      const user = await signInWithEmail(email.trim(), password);
+      const welcome = backWelcome(user);
+      set({
+        status: user.verified ? 'signedIn' : 'unverified',
+        user,
+        profileReady: true,
+        ...welcome,
+      });
       toast(
         user.verified
-          ? `Welcome back, ${user.name}.`
+          ? user.onboardingPending === true
+            ? `Welcome to Auralis, ${user.name}.`
+            : `Welcome back, ${user.name}.`
           : `Verify your email (${user.email}) before continuing.`,
         user.verified ? 'success' : 'info',
       );
@@ -140,7 +194,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   signup: async (name, email, password) => {
     try {
       const user = await signUpWithEmail(name, email, password);
-      set({ status: 'unverified', user, welcomeName: undefined });
+      set({
+        status: 'unverified',
+        user,
+        profileReady: true,
+        welcomeName: undefined,
+        welcomeKind: undefined,
+      });
       toast(`Account created. Check ${user.email} for the verification link.`, 'success');
     } catch (error: any) {
       toast(message(error), 'error');
@@ -153,12 +213,22 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       const native = await signInWithGoogleNative().catch(() => null);
       const user = native || (await signInWithGoogle());
       if (user) {
-        const profile = (await loadProfile().catch(() => null)) || user;
-        set({ status: profile.verified ? 'signedIn' : 'unverified', user: profile, syncReady: false, welcomeName: profile.verified ? profile.name : undefined });
-        toast(`Signed in as ${profile.name}.`, 'success');
+        const welcome = backWelcome(user);
+        set({
+          status: user.verified ? 'signedIn' : 'unverified',
+          user,
+          profileReady: true,
+          ...welcome,
+        });
+        toast(
+          user.onboardingPending === true
+            ? `Welcome to Auralis, ${user.name}.`
+            : `Signed in as ${user.name}.`,
+          'success',
+        );
       }
-      // A null result means a redirect is in progress; the auth watcher
-      // will update the status when the WebView returns.
+      // A null result means a redirect is in progress; resumeRedirect() on the
+      // next launch reads the profile and decides new vs existing from Firestore.
     } catch (error: any) {
       toast(message(error), 'error');
       throw error;
@@ -188,12 +258,24 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const user = await refreshUser();
       if (!user) {
-        set({ status: 'signedOut', user: null });
+        set({ status: 'signedOut', user: null, profileReady: true });
         return;
       }
-      set({ status: user.verified ? 'signedIn' : 'unverified', user });
-      if (user.verified) toast('Email verified. Welcome to Auralis.', 'success');
-      else toast('Still not verified. Open the link in your email and try again.', 'info');
+      const welcome = backWelcome(user);
+      set({
+        status: user.verified ? 'signedIn' : 'unverified',
+        user,
+        profileReady: true,
+        ...welcome,
+      });
+      if (user.verified) {
+        toast(
+          user.onboardingPending === true
+            ? `Welcome to Auralis, ${user.name}.`
+            : 'Email verified. Welcome to Auralis.',
+          'success',
+        );
+      } else toast('Still not verified. Open the link in your email and try again.', 'info');
     } catch (error: any) {
       toast(message(error), 'error');
     }
@@ -203,7 +285,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       await signOutFirebase();
       await clearLocalUserData();
-      set({ status: 'signedOut', user: null, welcomeName: undefined, syncReady: false });
+      set({
+        status: 'signedOut',
+        user: null,
+        welcomeName: undefined,
+        welcomeKind: undefined,
+        syncReady: false,
+        profileReady: true,
+      });
       toast('Signed out of your Auralis account.', 'success');
     } catch (error: any) {
       toast(message(error), 'error');

@@ -13,6 +13,12 @@ public class NotificationBootReceiver extends BroadcastReceiver {
         if (Intent.ACTION_BOOT_COMPLETED.equals(action)
                 || Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) {
             NotificationScheduler.scheduleNext(context);
+            HolidayTheme.sync(context);
+        } else if (Intent.ACTION_TIME_CHANGED.equals(action)
+                || Intent.ACTION_TIMEZONE_CHANGED.equals(action)) {
+            // Changing the clock or timezone can cross the Christmas cutoff in
+            // either direction; keep the launcher alias and alarm in sync.
+            HolidayTheme.sync(context);
         }
     }
 }

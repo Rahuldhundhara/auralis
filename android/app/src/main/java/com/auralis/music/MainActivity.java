@@ -101,6 +101,10 @@ public class MainActivity extends AppCompatActivity {
         // area as app background/logo while padding real controls inside it.
         WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         applySystemBars(true);
+        // Temporary Christmas launcher branding: apply today's state and arm
+        // the automatic revert alarm for 11 Jan 2027 00:00 local time.
+        HolidayTheme.setAppInForeground(true);
+        HolidayTheme.sync(this);
 
         server = new LocalServer(this);
         Exception startupError = null;
@@ -771,9 +775,20 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        HolidayTheme.setAppInForeground(true);
+        HolidayTheme.applyLauncherTheme(this);
         // The renderer can lose document focus after the app was backgrounded;
         // refocus it so touch panning resumes with the next swipe.
         if (webView != null) webView.requestFocus();
+    }
+
+    @Override
+    protected void onStop() {
+        super.onStop();
+        // The task is no longer visible, so an alias switch deferred while it
+        // was in the foreground can now disable the old launcher entry without
+        // closing the screen the user is looking at.
+        HolidayTheme.onAppBackgrounded(this);
     }
 
     @Override
@@ -825,6 +840,7 @@ public class MainActivity extends AppCompatActivity {
         }
         if (server != null) server.stop();
         YtDlpManager.get(this).cancelResolves();
+        HolidayTheme.setAppInForeground(false);
         if (webView != null) {
             webView.removeJavascriptInterface("AuralisNative");
             webView.destroy();

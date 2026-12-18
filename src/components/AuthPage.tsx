@@ -3,6 +3,7 @@ import { ArrowLeft, CheckCircle2, Eye, EyeOff, Lock, Mail, RefreshCw, UserRound 
 import { useAuthStore } from '../stores/auth';
 import { toast } from '../stores/ui';
 import { Button } from './primitives';
+import { useBrandIcon } from '../lib/holiday';
 
 type Mode = 'login' | 'signup' | 'forgot';
 
@@ -21,6 +22,7 @@ function GoogleMark() {
 }
 
 export function AuthPage({ initialMode = 'login', onBack }: { initialMode?: Mode; onBack?: () => void }) {
+  const brandIcon = useBrandIcon();
   const login = useAuthStore((state) => state.login);
   const signup = useAuthStore((state) => state.signup);
   const google = useAuthStore((state) => state.google);
@@ -93,7 +95,7 @@ export function AuthPage({ initialMode = 'login', onBack }: { initialMode?: Mode
         <div className="auth-glow" aria-hidden="true" />
         <div className="auth-card">
           <div className="auth-brand">
-            <img src="./icon.png" alt="" draggable={false} />
+            <img src={brandIcon} alt="" draggable={false} />
             <div>
               <strong>AURALIS</strong>
               <span>MADE FOR SUNDAY</span>
@@ -135,7 +137,7 @@ export function AuthPage({ initialMode = 'login', onBack }: { initialMode?: Mode
       <div className="auth-glow" aria-hidden="true" />
       <div className="auth-card">
         <div className="auth-brand">
-          <img src="./icon.png" alt="" draggable={false} />
+          <img src={brandIcon} alt="" draggable={false} />
           <div>
             <strong>AURALIS</strong>
             <span>MADE FOR SUNDAY</span>

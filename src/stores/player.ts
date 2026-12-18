@@ -60,8 +60,10 @@ interface PlayerState {
   setSleepTimer: (minutes: number | 'end' | null) => void;
   clearSleepTimer: () => void;
   stop: () => void;
-  /** Silently resolve and buffer a track so a later tap starts instantly. */
-  warmTrack: (track: Track) => Promise<void>;
+  /** Silently resolve and cache a track's stream URL for a later tap. */
+  warmTrack: (track: Track, cachePrefix?: boolean) => Promise<void>;
+  /** Resolve a visible track and pre-buffer it in an idle audio element. */
+  primeTrack: (track: Track) => Promise<boolean>;
 }
 
 const STORAGE_KEY = 'auralis.player.v1';
@@ -93,7 +95,7 @@ interface WarmedAudio {
 /** Upcoming songs that are already resolved and have buffered their first bytes. */
 const warmedAudio = new Map<string, WarmedAudio>();
 const elementSources = new WeakMap<HTMLAudioElement, MediaElementAudioSourceNode>();
-const MAX_WARMED = 2;
+const MAX_WARMED = 3;
 let sourceNode: MediaElementAudioSourceNode | null = null;
 let preampNode: GainNode | null = null;
 let bassNode: BiquadFilterNode | null = null;
@@ -255,10 +257,23 @@ function activateAudioElement(element: HTMLAudioElement) {
 function forgetWarmed(trackId: string) {
   const warmed = warmedAudio.get(trackId);
   if (!warmed) return;
+  warmedAudio.delete(trackId);
   warmed.element.pause();
   warmed.element.removeAttribute('src');
   warmed.element.load();
-  warmedAudio.delete(trackId);
+  warmed.element.remove();
+}
+
+let prefixFetch: AbortController | null = null;
+
+function cancelPrefixWarm() {
+  prefixFetch?.abort();
+  prefixFetch = null;
+}
+
+function forgetAllWarmed() {
+  for (const id of [...warmedAudio.keys()]) forgetWarmed(id);
+  cancelPrefixWarm();
 }
 
 /**
@@ -268,7 +283,7 @@ function forgetWarmed(trackId: string) {
  * and the resulting decoder underruns are audible as crackle. Resolution is
  * cached separately, so the next track still starts without a network wait.
  */
-async function warmTrack(track: Track): Promise<void> {
+async function warmTrack(track: Track, cachePrefix = false): Promise<void> {
   if (track.localPath || warmedAudio.has(track.id)) return;
   if (usePlayerStore.getState().current?.id === track.id) return;
   try {
@@ -277,10 +292,81 @@ async function warmTrack(track: Track): Promise<void> {
       ? await warmResolve(playableTrack(track))
       : await window.auralis.player.resolve(playableTrack(track));
     if (!stream.url) return;
-    // No element, no preload: only the resolved URL lands in the stream cache.
-    if (usePlayerStore.getState().current?.id === track.id) return;
+    const state = usePlayerStore.getState();
+    if (state.current?.id === track.id || state.playing || state.loading) return;
+    // Cache the first 512 KB in the WebView HTTP cache. A later tap then
+    // starts decoding in ~50 ms from cache while the rest streams normally,
+    // without keeping another audio element downloading in the background.
+    if (cachePrefix && stream.url.startsWith('/media?')) {
+      prefixFetch?.abort();
+      const controller = new AbortController();
+      prefixFetch = controller;
+      try {
+        const response = await fetch(stream.url, {
+          headers: { Range: 'bytes=0-524287' },
+          cache: 'default',
+          signal: controller.signal,
+        });
+        if (response.ok) await response.arrayBuffer();
+      } catch {
+        // A cache miss (or a tap cancelling the warm-up) only means the first
+        // request is a little slower; playback resolves normally on demand.
+      } finally {
+        if (prefixFetch === controller) prefixFetch = null;
+      }
+    }
   } catch {
     // Warming is best-effort; normal playback still resolves on demand.
+  }
+}
+
+/**
+ * Pre-buffer a visible card in a hidden idle audio element. The element is
+ * only created while nothing is playing; load() either adopts it (instant
+ * start) or tears down every other warmed element as soon as a song starts.
+ */
+async function primeTrack(track: Track): Promise<boolean> {
+  if (track.localPath || track.type === 'episode' || !track.id) return false;
+  const state = usePlayerStore.getState();
+  if (state.playing || state.loading || state.buffering) return false;
+  // A paused song already owns the audio pipeline; do not start a second
+  // download beside it.
+  if (audio?.src) return false;
+  if (state.current?.id === track.id) return false;
+  if (warmedAudio.has(track.id)) return true;
+  if (warmedAudio.size >= MAX_WARMED) return false;
+  try {
+    const warmResolve = window.auralis.player.warmResolve;
+    const stream = warmResolve
+      ? await warmResolve(playableTrack(track))
+      : await window.auralis.player.resolve(playableTrack(track));
+    if (!stream.url) return false;
+    const after = usePlayerStore.getState();
+    if (after.playing || after.loading || after.buffering || after.current?.id === track.id) return false;
+    if (audio?.src) return false;
+    if (warmedAudio.has(track.id)) return true;
+    if (warmedAudio.size >= MAX_WARMED) return false;
+    const element = new Audio();
+    element.preload = 'auto';
+    element.crossOrigin = 'anonymous';
+    element.setAttribute('playsinline', 'true');
+    element.muted = true;
+    element.style.display = 'none';
+    document.body?.appendChild(element);
+    element.addEventListener(
+      'error',
+      () => {
+        if (warmedAudio.get(track.id)?.element === element) forgetWarmed(track.id);
+      },
+      { once: true },
+    );
+    warmedAudio.set(track.id, { element, url: stream.url, format: stream.format });
+    element.src = stream.url;
+    element.load();
+    return true;
+  } catch {
+    // Best-effort; the tap itself resolves normally if priming fails.
+    return false;
   }
 }
 
@@ -688,7 +774,17 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       finalizePlayback(false);
       errorRetries = 0;
     }
-    const warmed = warmedAudio.get(track.id);
+    cancelPrefixWarm();
+    let warmed = warmedAudio.get(track.id);
+    if (warmed?.element.error) {
+      forgetWarmed(track.id);
+      warmed = undefined;
+    }
+    // Stop every other pre-buffered card: a background download competing
+    // with the song the listener just started causes audible underruns.
+    for (const id of [...warmedAudio.keys()]) {
+      if (id !== track.id) forgetWarmed(id);
+    }
     if (warmed) activateAudioElement(warmed.element);
     else ensureAudio();
     const el = audio!;
@@ -1075,6 +1171,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         return;
       }
       if (state.current && audio?.src) {
+        forgetAllWarmed();
         if (sourceNode) audioContext?.resume().catch(() => {});
         void audio.play().catch((error) => {
           set({ error: error?.message || 'Playback failed.' });
@@ -1091,6 +1188,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     play: () => {
       const state = get();
       if (state.current && audio?.src) {
+        forgetAllWarmed();
         if (sourceNode) audioContext?.resume().catch(() => {});
         void audio.play().catch(() => {});
       } else {
@@ -1361,11 +1459,13 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
 
     clearSleepTimer: () => set({ sleepTimerEnd: undefined, sleepTimerEndOfTrack: false }),
 
-    warmTrack: (track) => warmTrack(track),
+    warmTrack: (track, cachePrefix) => warmTrack(track, cachePrefix),
+
+    primeTrack: (track) => primeTrack(track),
 
     stop: () => {
       cancelPrefetch();
-      for (const id of [...warmedAudio.keys()]) forgetWarmed(id);
+      forgetAllWarmed();
       finalizePlayback(false);
       if (audio) {
         audio.pause();
