@@ -1,7 +1,7 @@
 # Auralis 1.0.9 for Android — 🎄 Merry Christmas & Happy New Year
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Rahuldhundhara/auralis/v1.0.9-android/docs/holiday/banner-1.0.9.png" alt="Merry Christmas and Happy New Year from Auralis — Auralis 1.0.9 for Android" width="100%" />
+  <img src="https://github.com/Rahuldhundhara/auralis/raw/v1.0.9-android/docs/holiday/banner-1.0.9.png" alt="Merry Christmas and Happy New Year from Auralis — Auralis 1.0.9 for Android" width="100%" />
 </p>
 
 **Wishing everyone a Merry Christmas and a very Happy New Year from Auralis!** 🎁
@@ -64,11 +64,11 @@ becomes mandatory after 24 hours, as before.
 
 | Snowy boot splash | Holiday Home | About with Christmas icon | Settings + spinner |
 | --- | --- | --- | --- |
-| ![Christmas boot splash](https://raw.githubusercontent.com/Rahuldhundhara/auralis/v1.0.9-android/docs/holiday/screenshot-boot-splash.png) | ![Holiday Home](https://raw.githubusercontent.com/Rahuldhundhara/auralis/v1.0.9-android/docs/holiday/screenshot-home.png) | ![About screen](https://raw.githubusercontent.com/Rahuldhundhara/auralis/v1.0.9-android/docs/holiday/screenshot-about.png) | ![Settings screen](https://raw.githubusercontent.com/Rahuldhundhara/auralis/v1.0.9-android/docs/holiday/screenshot-settings.png) |
+| ![Christmas boot splash](https://github.com/Rahuldhundhara/auralis/raw/v1.0.9-android/docs/holiday/screenshot-boot-splash.png) | ![Holiday Home](https://github.com/Rahuldhundhara/auralis/raw/v1.0.9-android/docs/holiday/screenshot-home.png) | ![About screen](https://github.com/Rahuldhundhara/auralis/raw/v1.0.9-android/docs/holiday/screenshot-about.png) | ![Settings screen](https://github.com/Rahuldhundhara/auralis/raw/v1.0.9-android/docs/holiday/screenshot-settings.png) |
 
 | Launcher icon in the app drawer |
 | --- |
-| ![Christmas launcher icon](https://raw.githubusercontent.com/Rahuldhundhara/auralis/v1.0.9-android/docs/holiday/screenshot-launcher.png) |
+| ![Christmas launcher icon](https://github.com/Rahuldhundhara/auralis/raw/v1.0.9-android/docs/holiday/screenshot-launcher.png) |
 
 ## What's new in 1.0.9
 
