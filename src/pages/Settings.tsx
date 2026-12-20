@@ -241,7 +241,7 @@ function GeneralTab() {
 
   return (
     <>
-      <SettingsCard title="App updates" description="Auralis checks GitHub for a newer desktop release when it starts.">
+      <SettingsCard title="App updates" description="Auralis checks GitHub for a newer desktop release on launch and asks you to update before continuing.">
         <div className="account-card-actions">
           <Button
             variant="outline"

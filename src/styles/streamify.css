@@ -315,7 +315,7 @@ h4 {
   font-size: 20px;
   font-weight: 800;
   letter-spacing: -0.02em;
-  color: #f4f4f5;
+  color: var(--text);
   white-space: nowrap;
 }
 
@@ -858,8 +858,8 @@ h4 {
 }
 
 .btn-danger {
-  background: rgba(255, 120, 120, 0.12);
-  color: #ff9a9a;
+  background: var(--danger-bg);
+  color: var(--danger);
 }
 
 .icon-btn {

@@ -37,7 +37,13 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-export function pickAsset(release: ReleaseLike, platform: string): ReleaseAsset | null {
+export type LinuxAssetKind = 'appimage' | 'deb';
+
+export function pickAsset(
+  release: ReleaseLike,
+  platform: string,
+  preferredLinuxAsset?: LinuxAssetKind,
+): ReleaseAsset | null {
   const assets = (release.assets || []).map((asset) => ({
     name: asset.name,
     url: asset.browser_download_url,
@@ -46,10 +52,20 @@ export function pickAsset(release: ReleaseLike, platform: string): ReleaseAsset 
   const byExtension = (extensions: string[]) =>
     assets.find((asset) => extensions.some((ext) => asset.name.toLowerCase().endsWith(ext)));
   if (platform === 'linux') {
+    if (preferredLinuxAsset === 'deb') {
+      return byExtension(['.deb']) || byExtension(['.appimage']) || null;
+    }
     return byExtension(['.appimage']) || byExtension(['.deb']) || null;
   }
   if (platform === 'win32') {
-    return byExtension(['.exe']) || null;
+    const setup = assets.find(
+      (asset) => /\.exe$/i.test(asset.name) && /setup|installer/i.test(asset.name),
+    );
+    if (setup) return setup;
+    const nonPortable = assets.find(
+      (asset) => /\.exe$/i.test(asset.name) && !/portable/i.test(asset.name),
+    );
+    return nonPortable || byExtension(['.exe']) || null;
   }
   if (platform === 'darwin') {
     return byExtension(['.dmg']) || byExtension(['.zip']) || null;
@@ -63,13 +79,14 @@ export function findUpdate(
   releases: ReleaseLike[],
   currentVersion: string,
   platform: string,
+  preferredLinuxAsset?: LinuxAssetKind,
 ): UpdateCandidate | null {
   for (const release of releases || []) {
     if (release.prerelease) continue;
     const tag = String(release.tag_name || '');
     if (!parseVersion(tag).length) continue;
     if (compareVersions(tag, currentVersion) <= 0) continue;
-    const asset = pickAsset(release, platform);
+    const asset = pickAsset(release, platform, preferredLinuxAsset);
     if (!asset) continue;
     return {
       version: parseVersion(tag).join('.'),

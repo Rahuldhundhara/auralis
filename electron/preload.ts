@@ -97,6 +97,7 @@ const api: AuralisApi = {
     resolve: (track) => invoke('player:resolve', track),
     prefetch: (track) => invoke('player:prefetch', track),
     cache: (track) => invoke('player:cache', track),
+    cancelCache: () => invoke('player:cancel-cache'),
     download: (track) => invoke('player:download', track),
     cancelDownload: (id) => invoke('player:cancel-download', id),
     pauseDownload: (id) => invoke('player:pause-download', id),

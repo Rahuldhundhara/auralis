@@ -503,10 +503,15 @@ function markBuffering() {
   if (bufferingUiTimer) return;
   const state = usePlayerStore.getState();
   if (!state.playing || !audio || audio.paused) return;
+  const startPosition = audio.currentTime || 0;
   bufferingUiTimer = window.setTimeout(() => {
     bufferingUiTimer = undefined;
     const current = usePlayerStore.getState();
     if (!current.playing || !audio || audio.paused) return;
+    // `stalled` can fire while plenty of audio is still buffered. If the
+    // clock kept moving, playback is not stalled — do not show the spinner
+    // or arm a reload that would cut the song mid-play.
+    if ((audio.currentTime || 0) > startPosition + 0.25 && audio.readyState >= 2) return;
     usePlayerStore.setState({ buffering: true });
     armBufferWatch();
   }, 900);
@@ -514,12 +519,19 @@ function markBuffering() {
 
 function armBufferWatch() {
   clearBufferWatch();
+  const watchPosition = audio?.currentTime || 0;
   bufferWatchTimer = window.setTimeout(() => {
     bufferWatchTimer = undefined;
     const state = usePlayerStore.getState();
     // Ignore the short wait that happens while the initial stream is being
     // opened. Only recover when playback has actually stalled.
     if (!state.buffering || !state.playing || !state.current || !audio || audio.paused) return;
+    // The network may have resumed and playback may still be running from
+    // buffer. Never reload a song whose position is still advancing.
+    if ((audio.currentTime || 0) > watchPosition + 0.25) {
+      clearBufferingUi();
+      return;
+    }
     if (bufferRetries >= 3) return;
     bufferRetries += 1;
     const position = Math.max(0, audio.currentTime || state.position);
@@ -529,7 +541,7 @@ function armBufferWatch() {
       attempt: bufferRetries,
     });
     retryCurrent?.(true);
-  }, 6_000);
+  }, 10_000);
 }
 
 function attachAudioListeners() {
@@ -581,6 +593,11 @@ function attachAudioListeners() {
     const state = usePlayerStore.getState();
     const position = audio.currentTime || 0;
     const duration = Number.isFinite(audio.duration) ? audio.duration : state.duration;
+    if (state.buffering && !audio.paused && audio.readyState >= 3) {
+      // Playback is visibly moving again after a brief network stall.
+      clearBufferWatch();
+      clearBufferingUi();
+    }
     // While a seek/load is still travelling to its target (`positionHold`),
     // the element reports stale timestamps — most notably 0 right after a
     // reload clears `el.src` mid-resolve. Never let those reports overwrite
@@ -904,6 +921,9 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
     }
     window.clearTimeout(prefetchTimer);
     prefetchTimer = undefined;
+    // A new load owns the network now. Stop any previous next-track prefetch
+    // so its yt-dlp process cannot compete with the current song.
+    void window.auralis.player.cancelCache().catch(() => {});
     // A fresh load supersedes any in-flight seek: cancel its verification
     // timer so a stale drag position can never force a reload of this track.
     window.clearTimeout(seekCheckTimer);
@@ -1013,15 +1033,20 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       const nextTrack = get().queue[nextIndex];
       if (nextTrack) {
         prefetchTimer = window.setTimeout(() => {
+          window.clearTimeout(prefetchTimer);
+          prefetchTimer = undefined;
           const current = usePlayerStore.getState();
-          if (current.queue[current.index + 1]?.id === nextTrack.id) {
-            const next = playableTrack(nextTrack);
-            // One background task only. A full local cache makes the next
-            // transition offline-fast; a separate URL resolve would race it
-            // and hit the same remote twice on slower connections.
-            void window.auralis.player.cache(next).catch(() => {});
-          }
-        }, 250);
+          if (current.current?.id !== track.id) return;
+          // Wait until the current stream is steady, and never start a
+          // background download while it is still loading or buffering.
+          if (!current.playing || current.loading || current.buffering) return;
+          if (current.queue[current.index + 1]?.id !== nextTrack.id) return;
+          const next = playableTrack(nextTrack);
+          // One background task only. A full local cache makes the next
+          // transition offline-fast; a separate URL resolve would race it
+          // and hit the same remote twice on slower connections.
+          void window.auralis.player.cache(next).catch(() => {});
+        }, 6_000);
       }
     } catch (error: any) {
       if (token !== loadToken) return;
@@ -1304,9 +1329,12 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
           window.clearTimeout(radioPrefetchTimer);
           radioPrefetchTimer = window.setTimeout(() => {
             radioPrefetchTimer = undefined;
+            const current = usePlayerStore.getState();
+            if (!current.playing || current.loading || current.buffering) return;
+            if (current.queue[current.index + 1]?.id !== nextTrack.id) return;
             const next = playableTrack(nextTrack);
             void window.auralis.player.cache(next).catch(() => {});
-          }, 1200);
+          }, 6_000);
         }
       } catch (error: any) {
         set({ radioLoading: false });
@@ -1758,6 +1786,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       retryTimer = undefined;
       window.clearTimeout(radioPrefetchTimer);
       radioPrefetchTimer = undefined;
+      void window.auralis.player.cancelCache().catch(() => {});
       activeSrc = '';
       clearPositionHold();
       seekInFlight = false;

@@ -1,0 +1,746 @@
+/* ==========================================================================
+   Auralis — Light appearance polish
+   Scoped to data-theme="light" so Dark and Black keep their existing look.
+   ========================================================================== */
+
+[data-theme='light'] {
+  /* Slightly deeper muted tokens keep helper text and sidebar labels readable
+     on pale surfaces without changing the light palette. */
+  --muted: #59675e;
+  --faint: #5f6d64;
+
+  /* Accent variant that stays readable when used as text on light surfaces.
+     Falls back to the palette's darker accent where color-mix is unavailable. */
+  --accent-ink: var(--accent-dark);
+  --accent-ink: color-mix(in srgb, var(--accent) 58%, #06140d);
+}
+
+/* --------------------------------------------------------------------------
+   Sidebar & settings navigation
+   -------------------------------------------------------------------------- */
+
+[data-theme='light'] .sidebar-brand-sub {
+  color: var(--accent-ink);
+}
+
+[data-theme='light'] .window-controls {
+  opacity: 0.82;
+}
+
+[data-theme='light'] .titlebar:hover .window-controls {
+  opacity: 1;
+}
+
+[data-theme='light'] .window-btn:hover {
+  background: rgba(17, 35, 22, 0.08);
+}
+
+[data-theme='light'] .sidebar-section-title {
+  color: #53625a;
+}
+
+[data-theme='light'] .sidebar-item.is-active {
+  background: linear-gradient(90deg, rgba(var(--accent-rgb), 0.16), transparent 88%);
+  color: var(--accent-ink);
+}
+
+[data-theme='light'] .sidebar-item.is-active .sidebar-icon {
+  color: var(--accent-ink);
+}
+
+[data-theme='light'] .sidebar-item.is-active::before {
+  background: var(--accent-ink);
+}
+
+[data-theme='light'] .sidebar-playlist.is-active .sidebar-playlist-name {
+  color: var(--accent-ink);
+}
+
+[data-theme='light'] .sidebar-playlist-meta {
+  color: var(--muted);
+}
+
+[data-theme='light'] .sidebar-settings.is-active {
+  color: var(--accent-ink);
+}
+
+[data-theme='light'] .sidebar-settings.is-active .sidebar-icon,
+[data-theme='light'] .sidebar-settings.is-active svg {
+  color: var(--accent-ink);
+}
+
+[data-theme='light'] .settings-nav-item.is-active {
+  color: var(--accent-ink);
+}
+
+[data-theme='light'] .settings-nav-item.is-active::before {
+  background: var(--accent-ink);
+}
+
+[data-theme='light'] .settings-panel-icon {
+  border-color: rgba(var(--accent-rgb), 0.22);
+  background: rgba(var(--accent-rgb), 0.1);
+  color: var(--accent-ink);
+}
+
+/* --------------------------------------------------------------------------
+   Top search
+   -------------------------------------------------------------------------- */
+
+[data-theme='light'] .top-search .search-field {
+  border-color: rgba(17, 35, 22, 0.12);
+  background: linear-gradient(180deg, #ffffff 0%, #f2f7f1 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 10px 26px -20px rgba(20, 45, 28, 0.38);
+}
+
+[data-theme='light'] .top-search .search-field:hover {
+  border-color: rgba(var(--accent-rgb), 0.38);
+  background: linear-gradient(180deg, #ffffff 0%, #f5faf4 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 0 0 3px rgba(var(--accent-rgb), 0.06),
+    0 10px 26px -18px rgba(var(--accent-rgb), 0.3);
+}
+
+[data-theme='light'] .top-search .search-field:focus-within,
+[data-theme='light'] .top-search .search-field.is-open {
+  border-color: rgba(var(--accent-rgb), 0.58);
+  background: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 0 0 3px rgba(var(--accent-rgb), 0.12),
+    0 10px 28px -18px rgba(var(--accent-rgb), 0.34);
+}
+
+[data-theme='light'] .top-search .search-icon {
+  color: var(--accent-ink);
+}
+
+[data-theme='light'] .top-search .search-field:hover .search-icon,
+[data-theme='light'] .top-search .search-field:focus-within .search-icon {
+  color: var(--accent-ink);
+}
+
+[data-theme='light'] .top-search .search-field input::placeholder {
+  color: var(--muted);
+}
+
+[data-theme='light'] .search-tagline,
+[data-theme='light'] .top-search .search-tagline {
+  color: var(--muted);
+}
+
+[data-theme='light'] .top-search .search-tagline .tagline-out {
+  color: var(--faint);
+}
+
+[data-theme='light'] .search-landing-v2 .search-landing-hero {
+  box-shadow: 0 24px 60px -36px rgba(20, 45, 28, 0.28);
+}
+
+[data-theme='light'] .search-landing-v2 .search-landing-hero .search-field {
+  border-color: rgba(17, 35, 22, 0.12);
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow: 0 16px 34px -22px rgba(20, 45, 28, 0.28);
+}
+
+[data-theme='light'] .search-landing-v2 .search-landing-hero .search-field:focus-within,
+[data-theme='light'] .search-landing-v2 .search-landing-hero .search-field.is-open {
+  background: #ffffff;
+}
+
+[data-theme='light'] .explore-section-head .eyebrow {
+  color: var(--accent-ink);
+}
+
+[data-theme='light'] .search-landing-v2 .search-landing-hero .eyebrow,
+[data-theme='light'] .search-results-hero .eyebrow,
+[data-theme='light'] .search-browse-heading .eyebrow,
+[data-theme='light'] .search-history-heading .eyebrow,
+[data-theme='light'] .search-page .search-shelf .shelf-titles p {
+  color: var(--accent-ink);
+}
+
+[data-theme='light'] .search-filter-pill:not(.is-selected) .search-filter-icon,
+[data-theme='light'] .search-panel-icon,
+[data-theme='light'] .search-history-empty-icon {
+  color: var(--accent-ink);
+}
+
+[data-theme='light'] .search-filter-count {
+  color: var(--muted);
+}
+
+[data-theme='light'] .search-page .search-spotlight {
+  box-shadow: 0 18px 44px -26px rgba(20, 45, 28, 0.35);
+}
+
+[data-theme='light'] .search-spotlight-kicker {
+  color: var(--accent-ink);
+}
+
+[data-theme='light'] .search-page .load-more-row .btn {
+  border-color: rgba(var(--accent-rgb), 0.45);
+  color: var(--accent-ink);
+}
+
+/* --------------------------------------------------------------------------
+   Player bar & range sliders
+   -------------------------------------------------------------------------- */
+
+[data-theme='light'] .player-bar {
+  border-top: 1px solid var(--border);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    0 -18px 44px -32px rgba(20, 45, 28, 0.28);
+}
+
+[data-theme='light'] .player-bar::after {
+  background: radial-gradient(70% 140% at 50% 100%, rgba(var(--accent-rgb), 0.09), transparent 72%);
+}
+
+[data-theme='light'] .range::-webkit-slider-runnable-track {
+  background: linear-gradient(
+    to right,
+    var(--accent) 0%,
+    var(--accent) var(--range-fill, 0%),
+    rgba(17, 35, 22, 0.22) var(--range-fill, 0%),
+    rgba(17, 35, 22, 0.22) var(--range-buffer, var(--range-fill, 0%)),
+    rgba(17, 35, 22, 0.14) var(--range-buffer, var(--range-fill, 0%)),
+    rgba(17, 35, 22, 0.14) 100%
+  );
+}
+
+[data-theme='light'] .volume-range::-webkit-slider-runnable-track {
+  background: linear-gradient(
+    to right,
+    var(--accent) 0%,
+    var(--accent) var(--range-fill, 0%),
+    rgba(var(--accent-rgb), 0.32) var(--range-fill, 0%),
+    rgba(var(--accent-rgb), 0.32) 100%
+  );
+}
+
+[data-theme='light'] .player-bar .range::-webkit-slider-runnable-track {
+  background: linear-gradient(
+    to right,
+    var(--accent) 0%,
+    var(--accent) var(--range-fill, 0%),
+    rgba(17, 35, 22, 0.24) var(--range-fill, 0%),
+    rgba(17, 35, 22, 0.24) var(--range-buffer, var(--range-fill, 0%)),
+    rgba(17, 35, 22, 0.14) var(--range-buffer, var(--range-fill, 0%)),
+    rgba(17, 35, 22, 0.14) 100%
+  );
+  box-shadow:
+    inset 0 0 0 1px rgba(17, 35, 22, 0.04),
+    0 0 10px rgba(var(--accent-rgb), 0.14);
+}
+
+[data-theme='light'] .player-bar .volume-range::-webkit-slider-runnable-track {
+  background: linear-gradient(
+    to right,
+    var(--accent) 0%,
+    var(--accent) var(--range-fill, 0%),
+    rgba(var(--accent-rgb), 0.32) var(--range-fill, 0%),
+    rgba(var(--accent-rgb), 0.32) 100%
+  );
+}
+
+[data-theme='light'] .range::-webkit-slider-thumb,
+[data-theme='light'] .player-bar .range::-webkit-slider-thumb {
+  background: var(--accent);
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.88),
+    0 0 10px rgba(var(--accent-rgb), 0.45);
+}
+
+[data-theme='light'] .player-bar .volume-value {
+  color: var(--muted);
+}
+
+[data-theme='light'] .notification-panel {
+  box-shadow:
+    0 22px 60px -30px rgba(20, 45, 28, 0.34),
+    0 0 0 1px rgba(255, 255, 255, 0.6);
+}
+
+[data-theme='light'] .notification-head .eyebrow,
+[data-theme='light'] .notification-label,
+[data-theme='light'] .notification-mark-all {
+  color: var(--accent-ink);
+}
+
+/* --------------------------------------------------------------------------
+   Podcasts dark hero controls
+   The podcasts hero stays a dark brand panel; its category chips need light
+   text instead of the light-page muted token.
+   -------------------------------------------------------------------------- */
+
+[data-theme='light'] .podcasts-hero .podcasts-category {
+  border-color: rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.78);
+}
+
+[data-theme='light'] .podcasts-hero .podcasts-category:hover {
+  border-color: rgba(var(--accent-rgb), 0.5);
+  background: rgba(var(--accent-rgb), 0.22);
+  color: #ffffff;
+}
+
+[data-theme='light'] .podcasts-hero .podcasts-category.is-active,
+[data-theme='light'] .podcasts-hero .podcasts-category.is-active svg {
+  border-color: rgba(var(--accent-rgb), 0.65);
+  background: rgba(var(--accent-rgb), 0.3);
+  color: #ffffff;
+}
+
+/* --------------------------------------------------------------------------
+   Library content (the dark editorial hero remains an intentional brand panel)
+   -------------------------------------------------------------------------- */
+
+[data-theme='light'] .library-tab-strip,
+[data-theme='light'] .library-quick-filter,
+[data-theme='light'] .library-view-toggle {
+  border-color: var(--border);
+  background: rgba(255, 255, 255, 0.8);
+  box-shadow: 0 10px 26px -24px rgba(20, 45, 28, 0.38);
+}
+
+[data-theme='light'] .library-pill-tab {
+  color: var(--muted);
+}
+
+[data-theme='light'] .library-pill-tab:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+[data-theme='light'] .library-pill-tab.is-active,
+[data-theme='light'] .library-pill-tab.is-active:hover {
+  background: var(--lib-emerald);
+  color: var(--accent-contrast);
+  box-shadow: 0 4px 12px rgba(var(--accent-rgb), 0.25);
+}
+
+[data-theme='light'] .library-quick-filter {
+  color: var(--muted);
+}
+
+[data-theme='light'] .library-quick-filter input {
+  color: var(--text);
+}
+
+[data-theme='light'] .library-quick-filter input::placeholder {
+  color: var(--muted);
+}
+
+[data-theme='light'] .library-view-toggle button {
+  color: var(--muted);
+}
+
+[data-theme='light'] .library-view-toggle button:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+[data-theme='light'] .library-view-toggle button.is-active {
+  background: rgba(var(--accent-rgb), 0.16);
+  color: var(--accent-ink);
+}
+
+[data-theme='light'] .library-content-heading h2 {
+  color: var(--text);
+}
+
+[data-theme='light'] .library-content-heading p {
+  color: var(--muted);
+}
+
+[data-theme='light'] .library-heading-import {
+  color: var(--text-secondary);
+}
+
+[data-theme='light'] .library-heading-import:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+[data-theme='light'] .library-heading-create {
+  border-color: var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+}
+
+[data-theme='light'] .library-heading-create:hover {
+  border-color: rgba(var(--accent-rgb), 0.45);
+  background: var(--surface-2);
+  color: var(--accent-ink);
+}
+
+[data-theme='light'] .library-new-playlist-card {
+  border-color: var(--border-strong);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+[data-theme='light'] .library-new-playlist-card:hover {
+  border-color: rgba(var(--accent-rgb), 0.55);
+  background: var(--surface-2);
+}
+
+[data-theme='light'] .library-new-playlist-icon {
+  border-color: rgba(var(--accent-rgb), 0.24);
+  background: rgba(var(--accent-rgb), 0.12);
+  color: var(--accent-ink);
+}
+
+[data-theme='light'] .library-new-playlist-card strong {
+  color: var(--text);
+}
+
+[data-theme='light'] .library-new-playlist-card > span:last-child {
+  color: var(--muted);
+}
+
+[data-theme='light'] .library-playlist-card {
+  border-color: var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+[data-theme='light'] .library-playlist-card:hover {
+  border-color: rgba(var(--accent-rgb), 0.38);
+  box-shadow:
+    0 18px 34px -22px rgba(20, 45, 28, 0.32),
+    0 0 24px -10px rgba(var(--accent-rgb), 0.22);
+}
+
+[data-theme='light'] .library-playlist-art {
+  border-color: var(--border);
+  background: var(--surface-3);
+}
+
+[data-theme='light'] .library-playlist-text strong {
+  color: var(--text);
+}
+
+[data-theme='light'] .library-playlist-card:hover .library-playlist-text strong {
+  color: var(--accent-ink);
+}
+
+[data-theme='light'] .library-playlist-text span {
+  color: var(--muted);
+}
+
+[data-theme='light'] .library-list-view {
+  border-color: var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+[data-theme='light'] .library-list-create {
+  border-bottom-color: var(--divider);
+  color: var(--accent-ink);
+}
+
+[data-theme='light'] .library-list-create:hover {
+  background: var(--surface-2);
+}
+
+[data-theme='light'] .library-list-row {
+  border-bottom-color: var(--divider);
+}
+
+[data-theme='light'] .library-list-row:hover {
+  background: var(--surface-2);
+}
+
+[data-theme='light'] .library-list-index {
+  color: var(--muted);
+}
+
+[data-theme='light'] .library-list-art {
+  border-color: var(--border);
+}
+
+[data-theme='light'] .library-list-copy strong {
+  color: var(--text);
+}
+
+[data-theme='light'] .library-list-row:hover .library-list-copy strong {
+  color: var(--accent-ink);
+}
+
+[data-theme='light'] .library-list-copy span {
+  color: var(--muted);
+}
+
+[data-theme='light'] .library-list-play {
+  background: rgba(var(--accent-rgb), 0.14);
+  color: var(--accent-ink);
+}
+
+[data-theme='light'] .library-list-row:hover .library-list-play {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+[data-theme='light'] .library-list-more:hover,
+[data-theme='light'] .library-list-more:focus-visible {
+  color: var(--accent-ink);
+}
+
+[data-theme='light'] .library-page .library-table-card {
+  border-color: var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+}
+
+[data-theme='light'] .library-track-table-head {
+  border-bottom-color: var(--divider);
+  color: var(--muted);
+}
+
+[data-theme='light'] .library-track-row {
+  border-bottom-color: var(--divider);
+}
+
+[data-theme='light'] .library-track-row:hover {
+  background: var(--surface-2);
+}
+
+[data-theme='light'] .library-track-index {
+  color: var(--muted);
+}
+
+[data-theme='light'] .library-track-art {
+  border-color: var(--border);
+}
+
+[data-theme='light'] .library-track-copy strong {
+  color: var(--text);
+}
+
+[data-theme='light'] .library-track-row:hover .library-track-copy strong {
+  color: var(--accent-ink);
+}
+
+[data-theme='light'] .library-track-copy span,
+[data-theme='light'] .library-track-album,
+[data-theme='light'] .library-track-duration {
+  color: var(--muted);
+}
+
+[data-theme='light'] .library-track-like {
+  color: var(--muted);
+}
+
+[data-theme='light'] .library-track-like.is-liked {
+  color: var(--accent-ink);
+}
+
+[data-theme='light'] .library-table-empty {
+  color: var(--muted);
+}
+
+[data-theme='light'] .library-page .empty-state {
+  border-color: var(--border-strong);
+  background: rgba(255, 255, 255, 0.66);
+  box-shadow: var(--shadow-sm);
+}
+
+[data-theme='light'] .library-page .empty-icon {
+  border-color: rgba(var(--accent-rgb), 0.22);
+  background: rgba(var(--accent-rgb), 0.1);
+  color: var(--accent-ink);
+}
+
+[data-theme='light'] .library-downloads-content .library-footnote {
+  color: var(--muted);
+}
+
+/* Cloud playlist form */
+[data-theme='light'] .cloud-playlist-form {
+  border-color: var(--border);
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow: var(--shadow-sm);
+}
+
+[data-theme='light'] .cloud-playlist-form input {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+[data-theme='light'] .cloud-playlist-form input::placeholder {
+  color: var(--muted);
+}
+
+[data-theme='light'] .cloud-playlist-form input:focus {
+  border-color: rgba(var(--accent-rgb), 0.52);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.12);
+}
+
+/* --------------------------------------------------------------------------
+   Now Playing / full-screen lyrics
+   -------------------------------------------------------------------------- */
+
+[data-theme='light'] .now-playing .np-tabs {
+  border-color: var(--border);
+  background: rgba(255, 255, 255, 0.68);
+  box-shadow: 0 10px 26px -22px rgba(20, 45, 28, 0.32);
+}
+
+[data-theme='light'] .now-playing .np-tabs .np-tab {
+  color: var(--muted);
+}
+
+[data-theme='light'] .now-playing .np-tabs .np-tab:hover {
+  background: rgba(17, 35, 22, 0.06);
+  color: var(--text);
+}
+
+[data-theme='light'] .now-playing .np-tabs .np-tab.is-active {
+  background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.95), rgba(var(--accent-rgb), 0.82));
+  color: var(--accent-contrast);
+  box-shadow:
+    0 8px 18px -10px rgba(var(--accent-rgb), 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+[data-theme='light'] .now-playing .np-tab-count {
+  background: rgba(17, 35, 22, 0.08);
+  color: var(--muted);
+}
+
+[data-theme='light'] .now-playing .np-tabs .np-tab.is-active .np-tab-count {
+  background: rgba(4, 18, 12, 0.18);
+  color: var(--accent-contrast);
+}
+
+[data-theme='light'] .now-playing .np-tab-body.is-lyrics {
+  border: 1px solid rgba(17, 35, 22, 0.07);
+  background:
+    radial-gradient(100% 80% at 100% 0%, rgba(var(--np-glow-rgb), 0.07), transparent 65%),
+    linear-gradient(160deg, rgba(255, 255, 255, 0.66), rgba(255, 255, 255, 0.34) 55%, rgba(255, 255, 255, 0.18)) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.75),
+    0 18px 40px -32px rgba(20, 45, 28, 0.28);
+}
+
+[data-theme='light'] .now-playing .lyric-line {
+  color: rgba(17, 23, 17, 0.56);
+}
+
+[data-theme='light'] .now-playing .lyrics-scroll.is-plain .lyric-line {
+  color: rgba(17, 23, 17, 0.84);
+}
+
+[data-theme='light'] .now-playing .lyrics-scroll.is-synced .lyric-line.is-past {
+  opacity: 1;
+  color: rgba(17, 23, 17, 0.4);
+}
+
+[data-theme='light'] .now-playing .lyrics-scroll.is-synced .lyric-line.is-upcoming {
+  opacity: 1;
+  color: rgba(17, 23, 17, 0.64);
+}
+
+[data-theme='light'] .now-playing .lyrics-scroll.is-synced .lyric-line.is-current,
+[data-theme='light'] .now-playing .lyrics-scroll.is-synced .lyric-line.is-active {
+  opacity: 1;
+  color: var(--accent-ink);
+  text-shadow: 0 0 18px rgba(var(--accent-rgb), 0.16);
+}
+
+[data-theme='light'] .now-playing .lyric-romanized {
+  color: rgba(17, 23, 17, 0.48);
+}
+
+[data-theme='light'] .now-playing .lyric-translation {
+  color: rgba(17, 23, 17, 0.6);
+  opacity: 1;
+}
+
+[data-theme='light'] .now-playing .lyric-translation.is-primary {
+  color: rgba(17, 23, 17, 0.8);
+  opacity: 1;
+}
+
+[data-theme='light'] .now-playing .lyrics-credit {
+  color: var(--muted);
+}
+
+[data-theme='light'] .now-playing .lyrics-provider {
+  background: rgba(var(--accent-rgb), 0.12);
+  color: var(--accent-ink);
+}
+
+[data-theme='light'] .now-playing .lyrics-provider.is-muted {
+  background: var(--surface-3);
+  color: var(--muted);
+}
+
+[data-theme='light'] .now-playing .np-title-actions .icon-btn:hover {
+  background: rgba(17, 35, 22, 0.07);
+  color: var(--accent-ink);
+}
+
+[data-theme='light'] .now-playing .np-artist-line .text-link:hover {
+  color: var(--accent-ink);
+}
+
+[data-theme='light'] .now-playing .np-dot {
+  color: rgba(17, 35, 22, 0.35);
+}
+
+[data-theme='light'] .now-playing .np-left .seek-bar .time,
+[data-theme='light'] .now-playing .np-transport-row .seek-bar .time {
+  color: rgba(17, 23, 17, 0.6);
+}
+
+[data-theme='light'] .now-playing .volume-control .volume-toggle,
+[data-theme='light'] .now-playing .volume-control .volume-max {
+  color: rgba(17, 23, 17, 0.62);
+}
+
+[data-theme='light'] .now-playing .volume-control .volume-toggle:hover,
+[data-theme='light'] .now-playing .volume-control .volume-max:hover {
+  color: var(--accent-ink);
+}
+
+[data-theme='light'] .now-playing .volume-control .volume-toggle.is-active {
+  color: var(--danger);
+}
+
+[data-theme='light'] .now-playing .volume-value {
+  color: rgba(17, 23, 17, 0.55);
+}
+
+/* Lyrics flow tab / queue accents on light surfaces */
+[data-theme='light'] .lyrics-view-toggle button.is-active {
+  color: var(--accent-ink);
+}
+
+[data-theme='light'] .queue-panel-eyebrow {
+  color: var(--accent-ink);
+}
+
+[data-theme='light'] .queue-row.is-current .queue-title {
+  color: var(--accent-ink);
+}
+
+[data-theme='light'] .queue-list {
+  scrollbar-color: rgba(17, 35, 22, 0.2) transparent;
+}
+
+[data-theme='light'] .queue-list::-webkit-scrollbar-thumb {
+  background: rgba(17, 35, 22, 0.2);
+}
+
+[data-theme='light'] .now-playing .np-quality-line {
+  color: var(--muted);
+}

@@ -212,7 +212,10 @@ The bundled FFmpeg is used read-only and does not need updating at runtime.
   cleanly. If playback fails this way, update yt-dlp and retry later.
 - Copy link shows the app toast and updates Electron's clipboard; pasting into
   a separate native-Wayland application was not verified.
-- The application has no auto-updater. Download a newer package to update.
+- Auralis checks GitHub Releases on launch and asks you to update before
+  continuing. AppImage copies replace themselves in place; `.deb` copies use
+  `pkexec dpkg -i` or can be installed manually from the release page. Library
+  data and offline downloads are untouched.
 - The AppImage desktop launcher uses electron-builder's `--no-sandbox`
   default; AppRun also adds it when unprivileged user namespaces are not
   available. Use the `.deb` if Chromium sandbox isolation is required. The

@@ -1,5 +1,6 @@
 import { app } from 'electron';
 import { spawn, execFile } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -36,6 +37,12 @@ const pendingResolve = new Map<string, Promise<StreamInfo>>();
 const cacheTasks = new Map<string, Promise<string | null>>();
 const active = new Map<string, ReturnType<typeof spawn>>();
 const pausedDownloads = new Set<string>();
+interface ActiveCacheTask {
+  trackId: string;
+  child?: ChildProcess;
+  cancelled: boolean;
+}
+let activeCacheTask: ActiveCacheTask | null = null;
 /** Invalidating a track must stop an older async resolve from re-warming it. */
 let streamGeneration = 0;
 let cachedYtdlpVersion: string | undefined;
@@ -312,19 +319,49 @@ async function fastPlayerUrl(
 
 interface FallbackEntry {
   at: number;
-  task: Promise<string | undefined>;
+  task?: Promise<string | undefined>;
+  url?: string;
+  retry: () => Promise<string | undefined>;
   trackId: string;
   quality: string;
 }
 
 const fallbackStreams = new Map<string, FallbackEntry>();
 
-function rememberFallback(fastUrl: string, task: Promise<string | undefined>, trackId: string, quality: string) {
+function ensureFallbackTask(entry: FallbackEntry): Promise<string | undefined> {
+  if (entry.url) return Promise.resolve(entry.url);
+  if (entry.task) return entry.task;
+  let task: Promise<string | undefined>;
+  task = entry
+    .retry()
+    .then((url) => {
+      if (url && entry.task === task) entry.url = url;
+      return url;
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      if (entry.task === task) entry.task = undefined;
+      entry.at = Date.now();
+    });
+  entry.task = task;
+  return task;
+}
+
+function rememberFallback(
+  fastUrl: string,
+  retry: () => Promise<string | undefined>,
+  trackId: string,
+  quality: string,
+): Promise<string | undefined> {
   const now = Date.now();
   for (const [url, entry] of fallbackStreams) {
-    if (now - entry.at > CACHE_TTL_MS) fallbackStreams.delete(url);
+    if (!entry.task && now - entry.at > CACHE_TTL_MS) fallbackStreams.delete(url);
   }
-  fallbackStreams.set(fastUrl, { at: now, task, trackId, quality });
+  const entry: FallbackEntry = { at: now, retry, trackId, quality };
+  fallbackStreams.set(fastUrl, entry);
+  // Begin extraction immediately so the full-range URL is normally ready
+  // long before the fast URL's first 1 MB chunk runs out.
+  return ensureFallbackTask(entry);
 }
 
 /** Cap how long a media request waits for a background yt-dlp extraction. */
@@ -345,24 +382,95 @@ export function withDeadline<T>(promise: Promise<T>, ms: number): Promise<T | un
 }
 
 /**
- * Fast player URLs are useful for an instant start but some of them only
- * permit the first bounded range. The media protocol uses the yt-dlp URL for
- * later ranges so playback can continue for the whole track.
+ * Fast player URLs are useful for an instant start but YouTube only lets
+ * them serve the first ~1 MB range. The media protocol uses the yt-dlp URL
+ * for later ranges so playback can continue for the whole track.
  */
+export function hasFallbackStream(fastUrl: string): boolean {
+  const entry = fallbackStreams.get(fastUrl);
+  return Boolean(entry && (entry.url || entry.task || Date.now() - entry.at <= CACHE_TTL_MS));
+}
+
 export function fallbackStreamTask(fastUrl: string): Promise<string | undefined> | undefined {
   const entry = fallbackStreams.get(fastUrl);
   if (!entry || Date.now() - entry.at > CACHE_TTL_MS) return undefined;
-  return entry.task;
+  return ensureFallbackTask(entry);
 }
 
 export async function fallbackStreamUrl(fastUrl: string): Promise<string | undefined> {
-  return fallbackStreamTask(fastUrl);
+  const entry = fallbackStreams.get(fastUrl);
+  if (!entry) return undefined;
+  return ensureFallbackTask(entry);
 }
 
-function runYtdlp(args: string[], timeoutMs = 90_000): Promise<{ stdout: string; stderr: string }> {
+export async function refreshFallbackStream(
+  fastUrl: string,
+  timeoutMs: number,
+  shouldStop?: () => boolean,
+): Promise<string | undefined> {
+  const entry = fallbackStreams.get(fastUrl);
+  if (!entry) return undefined;
+  // A 401/403/410 from the signed URL means it rotated or expired. Drop it
+  // and let the next extractor attempt replace it without ending playback.
+  entry.url = undefined;
+  entry.task = undefined;
+  entry.at = Date.now();
+  return waitForFallbackStream(fastUrl, timeoutMs, shouldStop);
+}
+
+/**
+ * Wait for the full-range fallback URL, retrying extraction after transient
+ * network failures. Playback can keep consuming the buffered fast chunk
+ * while this waits, so a slow retry must never tear down the stream early.
+ */
+export async function waitForFallbackStream(
+  fastUrl: string,
+  timeoutMs: number,
+  shouldStop?: () => boolean,
+): Promise<string | undefined> {
+  const entry = fallbackStreams.get(fastUrl);
+  if (!entry) return undefined;
+  const deadline = Date.now() + timeoutMs;
+  let backoff = 300;
+  while (!shouldStop?.()) {
+    if (entry.url) return entry.url;
+    if (Date.now() >= deadline) return undefined;
+    const task = ensureFallbackTask(entry);
+    const result = await Promise.race([
+      task.then((url) => ({ settled: true as const, url })),
+      new Promise<{ settled: false }>((resolve) => setTimeout(() => resolve({ settled: false }), 350)),
+    ]);
+    if (result.settled) {
+      if (result.url) return result.url;
+      const wait = Math.min(backoff, Math.max(0, deadline - Date.now()));
+      if (wait <= 0) return undefined;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      backoff = Math.min(backoff * 1.8, 3_000);
+    }
+  }
+  return entry.url;
+}
+
+function cancelActiveCache(exceptTrackId?: string): void {
+  const current = activeCacheTask;
+  if (!current || (exceptTrackId && current.trackId === exceptTrackId)) return;
+  current.cancelled = true;
+  activeCacheTask = null;
+  try {
+    current.child?.kill('SIGTERM');
+  } catch {
+    // The process may already have exited.
+  }
+}
+
+function runYtdlp(
+  args: string[],
+  timeoutMs = 90_000,
+  onSpawn?: (child: ChildProcess) => void,
+): Promise<{ stdout: string; stderr: string }> {
   const cookie = args.includes('--cookies') ? args[args.indexOf('--cookies') + 1] : null;
   return new Promise((resolve, reject) => {
-    execFile(
+    const child = execFile(
       ytdlpPath(),
       args,
       { timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024, windowsHide: true },
@@ -376,6 +484,7 @@ function runYtdlp(args: string[], timeoutMs = 90_000): Promise<{ stdout: string;
         resolve({ stdout, stderr });
       },
     );
+    onSpawn?.(child);
   });
 }
 
@@ -518,16 +627,15 @@ export class StreamService {
     if (fast) {
       // The proxy switches to this full-range URL after the first fast chunk.
       // Ask yt-dlp for the same format so the codec/container does not change
-      // halfway through playback.
-      // Start the full-range URL early but keep it tightly capped: the media
-      // protocol must never block for minutes waiting on a second yt-dlp probe.
-      const slow = this.extractUrl(
-        track,
-        fast.itag ? String(fast.itag) : qualityFormat(quality),
-        5_000,
-        2,
-      ).catch(() => undefined);
-      rememberFallback(fast.url, slow, track.id, quality);
+      // halfway through playback. Start immediately; weave retries so a slow
+      // network does not turn a buffered track into a mid-song stop.
+      const fallbackFormat = fast.itag ? String(fast.itag) : qualityFormat(quality);
+      rememberFallback(
+        fast.url,
+        () => this.extractUrl(track, fallbackFormat, 7_000, 4).catch(() => undefined),
+        track.id,
+        quality,
+      );
       url = fast.url;
       format = fast.format;
     } else {
@@ -619,6 +727,13 @@ export class StreamService {
     const pending = cacheTasks.get(track.id);
     if (pending) return pending;
 
+    // Only one background prefetch may run at a time. Skipping through tracks
+    // used to leave several old yt-dlp downloads competing with the current
+    // song for bandwidth, which made playback stall mid-track.
+    cancelActiveCache(track.id);
+    const controller: ActiveCacheTask = { trackId: track.id, cancelled: false };
+    activeCacheTask = controller;
+
     const task = (async () => {
       try {
         const dir = streamCacheDir();
@@ -634,15 +749,26 @@ export class StreamService {
           '--fragment-retries',
           '2',
           '--no-progress',
+          '--continue',
           '--limit-rate',
-          '320K',
+          '32K',
           '-f',
           qualityFormat(settingsStore.get().audioQuality),
           '-o',
           output,
           `https://music.youtube.com/watch?v=${encodeURIComponent(playableVideoId(track.id) || track.id)}`,
         ];
-        await runYtdlp(args, 180_000);
+        await runYtdlp(args, 180_000, (child) => {
+          controller.child = child;
+          if (controller.cancelled) {
+            try {
+              child.kill('SIGTERM');
+            } catch {
+              // already exited
+            }
+          }
+        });
+        if (controller.cancelled) return null;
         const file = cachedAudioFile(track.id);
         if (file && process.platform !== 'win32') {
           fs.chmodSync(file, 0o600);
@@ -653,11 +779,16 @@ export class StreamService {
         // A cache miss is harmless: resolve() falls back to the live stream.
         return null;
       } finally {
+        if (activeCacheTask === controller) activeCacheTask = null;
         cacheTasks.delete(track.id);
       }
     })();
     cacheTasks.set(track.id, task);
     return task;
+  }
+
+  cancelCache(): void {
+    cancelActiveCache();
   }
 
   invalidate(trackId: string) {

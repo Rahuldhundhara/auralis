@@ -4,7 +4,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { findUpdate, type UpdateCandidate } from './updateCore';
+import { findUpdate, type LinuxAssetKind, type UpdateCandidate } from './updateCore';
 
 export interface UpdateInfo {
   version: string;
@@ -28,9 +28,24 @@ const UA = 'Auralis-Updater';
 let downloadedPath = '';
 let downloadedInfo: UpdateInfo | null = null;
 
+function preferredLinuxAsset(): LinuxAssetKind | undefined {
+  if (process.platform !== 'linux') return undefined;
+  if (process.env.APPIMAGE) return 'appimage';
+  const execPath = String(process.execPath || '')
+    .replace(/\\/g, '/')
+    .toLowerCase();
+  const resourcesPath = String(process.resourcesPath || '')
+    .replace(/\\/g, '/')
+    .toLowerCase();
+  if (execPath.startsWith('/opt/auralis/') || resourcesPath.includes('/opt/auralis/')) {
+    return 'deb';
+  }
+  return 'appimage';
+}
+
 export async function checkForUpdate(): Promise<UpdateInfo | null> {
   const response = await fetch(
-    `https://api.github.com/repos/${REPO}/releases?per_page=10`,
+    `https://api.github.com/repos/${REPO}/releases?per_page=30`,
     { headers: { 'User-Agent': UA, Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(15_000) },
   );
   if (!response.ok) return null;
@@ -39,6 +54,7 @@ export async function checkForUpdate(): Promise<UpdateInfo | null> {
     releases as never,
     app.getVersion(),
     process.platform,
+    preferredLinuxAsset(),
   );
   if (!candidate) return null;
   return {
@@ -136,7 +152,7 @@ export async function installUpdate(): Promise<string> {
       relaunchAndQuit();
       return 'restarting';
     }
-    throw new Error('This build cannot install .deb automatically. The downloaded file was left in your updates folder.');
+    throw new Error(`Installation was cancelled or failed. Install manually: ${file}`);
   }
 
   if (process.platform === 'win32' && lower.endsWith('.exe')) {

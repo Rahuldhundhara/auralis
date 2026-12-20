@@ -1,61 +1,45 @@
 import { create } from 'zustand';
 import type { UpdateInfo } from '@shared/types';
 
-const SKIP_KEY = 'auralis.update.skip';
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-interface SkipRecord {
-  version: string;
-  at: number;
-}
-
 type Phase = 'idle' | 'downloading' | 'ready' | 'installing' | 'error';
 
 interface UpdateState {
   info: UpdateInfo | null;
   gateOpen: boolean;
-  mandatory: boolean;
   phase: Phase;
   progress: number;
   error?: string;
   checkOnLaunch: () => Promise<void>;
   checkNow: () => Promise<'update-found' | 'no-update'>;
   openGate: () => void;
-  closeGate: () => void;
-  skip: () => void;
   startDownload: () => Promise<void>;
   install: () => Promise<void>;
 }
 
 let subscribed = false;
+let launchChecked = false;
 
-function readSkip(): SkipRecord | null {
-  try {
-    const raw = localStorage.getItem(SKIP_KEY);
-    return raw ? (JSON.parse(raw) as SkipRecord) : null;
-  } catch {
-    return null;
-  }
+function subscribeProgress(): void {
+  if (subscribed || typeof window.auralis?.updates?.onProgress !== 'function') return;
+  subscribed = true;
+  window.auralis.updates.onProgress((progress) => {
+    useUpdateStore.setState({
+      progress: progress.total > 0 ? Math.min(1, progress.received / progress.total) : 0,
+      phase: progress.done ? 'ready' : 'downloading',
+    });
+  });
 }
 
 export const useUpdateStore = create<UpdateState>((set, get) => ({
   info: null,
   gateOpen: false,
-  mandatory: false,
   phase: 'idle',
   progress: 0,
 
   checkOnLaunch: async () => {
-    if (get().info) return;
-    if (!subscribed && typeof window.auralis?.updates?.onProgress === 'function') {
-      subscribed = true;
-      window.auralis.updates.onProgress((progress) => {
-        set({
-          progress: progress.total > 0 ? Math.min(1, progress.received / progress.total) : 0,
-          phase: progress.done ? 'ready' : 'downloading',
-        });
-      });
-    }
+    if (launchChecked || get().info) return;
+    launchChecked = true;
+    subscribeProgress();
     let info: UpdateInfo | null = null;
     try {
       info = await window.auralis.updates.check();
@@ -63,25 +47,17 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
       info = null;
     }
     if (!info) return;
-    const skipped = readSkip();
-    const sameVersionSkipped = skipped && skipped.version === info.version;
-    const graceOver = sameVersionSkipped && Date.now() - skipped.at >= DAY_MS;
-    set({
-      info,
-      mandatory: Boolean(graceOver),
-      gateOpen: !sameVersionSkipped || Boolean(graceOver),
-      phase: 'idle',
-      progress: 0,
-      error: undefined,
-    });
+    // A downloaded copy must be updated before the app is used so fixes to
+    // playback, lyrics or sync reach users immediately.
+    set({ info, gateOpen: true, phase: 'idle', progress: 0, error: undefined });
   },
 
-  openGate: () => set({ gateOpen: true }),
-  closeGate: () => {
-    if (!get().mandatory) set({ gateOpen: false });
+  openGate: () => {
+    if (get().info) set({ gateOpen: true });
   },
 
   checkNow: async () => {
+    subscribeProgress();
     let info: UpdateInfo | null = null;
     try {
       info = await window.auralis.updates.check();
@@ -89,22 +65,13 @@ export const useUpdateStore = create<UpdateState>((set, get) => ({
       info = null;
     }
     if (!info) return 'no-update';
-    set({ info, gateOpen: true, mandatory: false, phase: 'idle', progress: 0, error: undefined });
+    set({ info, gateOpen: true, phase: 'idle', progress: 0, error: undefined });
     return 'update-found';
-  },
-
-  skip: () => {
-    const { info, mandatory } = get();
-    if (mandatory || !info) return;
-    try {
-      localStorage.setItem(SKIP_KEY, JSON.stringify({ version: info.version, at: Date.now() }));
-    } catch {}
-    set({ gateOpen: false });
   },
 
   startDownload: async () => {
     const { info } = get();
-    if (!info || get().phase === 'downloading') return;
+    if (!info || get().phase === 'downloading' || get().phase === 'installing') return;
     set({ phase: 'downloading', progress: 0, error: undefined });
     try {
       await window.auralis.updates.download(info);

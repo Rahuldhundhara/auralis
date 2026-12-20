@@ -6,12 +6,9 @@ import { formatBytes } from '../lib/format';
 export function UpdateGate() {
   const info = useUpdateStore((state) => state.info);
   const gateOpen = useUpdateStore((state) => state.gateOpen);
-  const mandatory = useUpdateStore((state) => state.mandatory);
   const phase = useUpdateStore((state) => state.phase);
   const progress = useUpdateStore((state) => state.progress);
   const error = useUpdateStore((state) => state.error);
-  const closeGate = useUpdateStore((state) => state.closeGate);
-  const skip = useUpdateStore((state) => state.skip);
   const startDownload = useUpdateStore((state) => state.startDownload);
   const install = useUpdateStore((state) => state.install);
 
@@ -22,42 +19,38 @@ export function UpdateGate() {
   return (
     <Modal
       open
-      onClose={closeGate}
-      title={mandatory ? 'Update required' : `Auralis ${info.version} is ready`}
-      subtitle={
-        mandatory
-          ? 'This version is past its grace period. Update now to keep using Auralis.'
-          : 'You can skip this for today — Auralis will remind you again tomorrow.'
-      }
+      onClose={() => {}}
+      dismissible={false}
+      title={`Update Auralis to ${info.version}`}
+      subtitle="Please update first so playback, lyrics and library fixes work reliably before you continue."
       footer={
-        <>
-          {!mandatory && phase !== 'downloading' ? (
-            <Button variant="ghost" onClick={skip} disabled={busy}>
-              Remind me later
-            </Button>
-          ) : null}
-          {phase === 'ready' ? (
-            <Button variant="primary" onClick={() => void install()} icon={<Rocket size={16} />}>
-              Install and restart
-            </Button>
-          ) : (
-            <Button
-              variant="primary"
-              onClick={() => void startDownload()}
-              disabled={busy}
-              icon={<Rocket size={16} />}
-            >
-              {phase === 'downloading' ? 'Downloading…' : phase === 'error' ? 'Try download again' : 'Update now'}
-            </Button>
-          )}
-        </>
+        phase === 'ready' ? (
+          <Button variant="primary" onClick={() => void install()} disabled={busy} icon={<Rocket size={16} />}>
+            Install and restart
+          </Button>
+        ) : (
+          <Button
+            variant="primary"
+            onClick={() => void startDownload()}
+            disabled={busy}
+            icon={<Rocket size={16} />}
+          >
+            {phase === 'downloading'
+              ? 'Downloading…'
+              : phase === 'installing'
+                ? 'Installing…'
+                : phase === 'error'
+                  ? 'Try download again'
+                  : 'Update now'}
+          </Button>
+        )
       }
     >
       <div className="form-stack">
         <p className="dialog-hint">
           Version {info.version} ({info.assetName}
           {info.assetSize ? `, ${formatBytes(info.assetSize)}` : ''}) will be downloaded and installed
-          inside Auralis. Your library and downloads stay untouched.
+          by Auralis. Your library, playlists and offline downloads stay untouched.
         </p>
         {phase === 'downloading' ? (
           <div className="download-progress" role="progressbar" aria-valuenow={Math.round(progress * 100)}>
@@ -65,10 +58,8 @@ export function UpdateGate() {
           </div>
         ) : null}
         {phase === 'downloading' ? <p className="dialog-hint">{Math.round(progress * 100)}% downloaded</p> : null}
+        {phase === 'installing' ? <p className="dialog-hint">Installing the update and restarting Auralis…</p> : null}
         {error ? <p className="form-error">{error}</p> : null}
-        {mandatory && phase !== 'downloading' ? (
-          <p className="dialog-hint">Skipping is no longer available for this version.</p>
-        ) : null}
       </div>
     </Modal>
   );

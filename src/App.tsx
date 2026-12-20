@@ -464,8 +464,10 @@ export default function App() {
   }, [authUser]);
 
   useEffect(() => {
-    if (showApp) void useUpdateStore.getState().checkOnLaunch();
-  }, [showApp]);
+    // Check before the user reaches the app shell (including signed-out and
+    // onboarding screens) so older downloaded copies ask to update first.
+    if (postSplash) void useUpdateStore.getState().checkOnLaunch();
+  }, [postSplash]);
 
   // Warm the sidebar destinations one by one after the shell is visible.
   // Hidden keep-alive pages run their data effects without being painted, so
