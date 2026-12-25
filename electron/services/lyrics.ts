@@ -1461,9 +1461,63 @@ async function fromZemer(track: Track): Promise<ProviderOutput | null> {
   return null;
 }
 
+const CAPTION_ARTISTS: Record<string, string[]> = {
+  pa: ['diljit', 'ap dhillon', 'sidhu moose', 'karan aujla', 'shubh', 'guru randhawa', 'b praak', 'ammy virk', 'jass manak', 'harrdy sandhu', 'mansher', 'khan bhaini'],
+  hi: ['arijit', 'atif aslam', 'sonu nigam', 'shreya ghoshal', 'neha kakkar', 'jubin nautiyal', 'darshan raval', 'badshah', 'pritam', 'amit trivedi', 'tanishk', 'vishal mishra', 'udit narayan', 'alka yagnik', 'kishore kumar', 'mohammed rafi', 'lata mangeshkar', 'asha bhosle', 'armaan malik', 'rahat fateh'],
+  ta: ['anirudh', 'a.r. rahman', 'ar rahman', 'sid sriram', 'ilaiyaraaja', 'yuvan shankar', 'g.v. prakash', 'harris jayaraj', 'saindhavi'],
+  te: ['devi sri prasad', 'dsp', 'thaman', 's. thaman', 'manisharma', 'keeravani', 'sid sriram'],
+  bn: ['arijit', 'anupam roy', 'jeet ganguli', 'shreya ghoshal'],
+  ko: ['bts', 'blackpink', 'stray kids', 'twice', 'newjeans', 'aespa', 'exo', 'iu', 'seventeen', 'txt', 'enhypen', 'ive', 'le sserafim'],
+  ja: ['yoasobi', 'kenshi yonezu', 'ado', 'aimer', 'fujii kaze', 'li sa', 'official hige dandism', 'king gnu', 'eve', 'milet'],
+  es: ['bad bunny', 'j balvin', 'maluma', 'karol g', 'shakira', 'rauw alejandro', 'feid', 'piso 21', 'ozuna', 'daddy yankee', 'anuel', 'becky g', 'quevedo'],
+  pt: ['anitta', 'luan santana', 'jorge & mateus', 'henrique & juliano', 'mc ', 'gusttavo lima', 'marília mendonça'],
+  fr: ['stromae', 'aya nakamura', 'indila', 'soprano', 'dadju', 'gims'],
+  de: ['rammstein', 'mark forster', 'helene fischer', 'apache 207'],
+  ar: ['amr diab', 'tamer hosny', 'nancy ajram', 'fairuz', 'kadim al sahir', 'saad ramzy'],
+  ru: ['morgenshtern', 'basta', 'miyagi', 'egor kreed', 'artik & asti'],
+};
+
+function detectCaptionLanguage(track: Track): string {
+  const haystack = [track.title || '', track.album?.name || '', ...(track.artists || []).map((artist) => artist.name || '')].join(' ');
+  if (/[\u0a00-\u0a7f]/.test(haystack)) return 'pa';
+  if (/[\u0900-\u097f]/.test(haystack)) return 'hi';
+  if (/[\u0980-\u09ff]/.test(haystack)) return 'bn';
+  if (/[\u0b80-\u0bff]/.test(haystack)) return 'ta';
+  if (/[\u0c00-\u0c7f]/.test(haystack)) return 'te';
+  if (/[\u0c80-\u0cff]/.test(haystack)) return 'kn';
+  if (/[\u0d00-\u0d7f]/.test(haystack)) return 'ml';
+  if (/[\u3040-\u30ff]/.test(haystack)) return 'ja';
+  if (/[\uac00-\ud7af]/.test(haystack)) return 'ko';
+  if (/[\u4e00-\u9fff]/.test(haystack)) return 'zh';
+  if (/[\u0400-\u04ff]/.test(haystack)) return 'ru';
+  if (/[\u0600-\u06ff]/.test(haystack)) return 'ar';
+  if (/[\u0e00-\u0e7f]/.test(haystack)) return 'th';
+  if (/[\u0370-\u03ff]/.test(haystack)) return 'el';
+  const lower = haystack.toLowerCase();
+  for (const [code, artists] of Object.entries(CAPTION_ARTISTS)) {
+    if (artists.some((artist) => lower.includes(artist))) return code;
+  }
+  return '';
+}
+
+function captionLanguagesFor(track: Track): string[] {
+  const ordered: string[] = [];
+  const add = (value: string) => {
+    const code = String(value || '').trim().toLowerCase().split(/[-_]/)[0];
+    if (code && !ordered.includes(code)) ordered.push(code);
+  };
+  add(detectCaptionLanguage(track));
+  const prefs = settingsStore.get().personalization?.preferredLanguages || [];
+  for (const language of prefs) add(language);
+  add('en');
+  add('hi');
+  return ordered;
+}
+
 async function fromYouTubeSubtitle(track: Track): Promise<ProviderOutput | null> {
   // JSON3 keeps per-word `tOffsetMs`; the VTT fallback is line-level only.
-  const wordLines = sanitizeProviderLines(await streams.fetchWordCaptions(track.id, 15_000));
+  const languages = captionLanguagesFor(track);
+  const wordLines = sanitizeProviderLines(await streams.fetchWordCaptions(track.id, 15_000, languages));
   if (wordLines.length) {
     return {
       provider: 'YouTubeSubtitle',
@@ -1472,7 +1526,7 @@ async function fromYouTubeSubtitle(track: Track): Promise<ProviderOutput | null>
       lines: wordLines,
     };
   }
-  const raw = await streams.fetchSubtitles(track.id, 10_000);
+  const raw = await streams.fetchSubtitles(track.id, 10_000, languages);
   if (!raw) return null;
   const lines = sanitizeProviderLines(parseLrc(raw));
   if (!lines.length) return null;

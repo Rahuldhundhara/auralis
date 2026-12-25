@@ -459,6 +459,8 @@ export interface UpdateInfo {
   assetName: string;
   assetUrl: string;
   assetSize: number;
+  /** SHA-256 digest published by GitHub for the release asset, when present. */
+  digest?: string;
 }
 
 export interface UpdateProgress {

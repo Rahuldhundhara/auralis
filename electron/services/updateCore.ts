@@ -2,6 +2,7 @@ export interface ReleaseAsset {
   name: string;
   url: string;
   size: number;
+  digest?: string;
 }
 
 export interface ReleaseLike {
@@ -9,7 +10,7 @@ export interface ReleaseLike {
   name?: string;
   body?: string;
   prerelease?: boolean;
-  assets?: Array<{ name: string; browser_download_url: string; size: number }>;
+  assets?: Array<{ name: string; browser_download_url: string; size: number; digest?: string | null }>;
 }
 
 export interface UpdateCandidate {
@@ -48,6 +49,7 @@ export function pickAsset(
     name: asset.name,
     url: asset.browser_download_url,
     size: asset.size || 0,
+    digest: typeof asset.digest === 'string' ? asset.digest : undefined,
   }));
   const byExtension = (extensions: string[]) =>
     assets.find((asset) => extensions.some((ext) => asset.name.toLowerCase().endsWith(ext)));

@@ -516,6 +516,32 @@ function cachedAudioFile(trackId: string): string | undefined {
   }
 }
 
+function removeStreamFiles(trackId: string): void {
+  try {
+    const dir = streamCacheDir();
+    const base = safeFileBase(trackId);
+    for (const name of fs.readdirSync(dir)) {
+      if (name.startsWith(`${base}.`)) fs.rmSync(path.join(dir, name), { force: true });
+    }
+  } catch {
+    // The cache folder may not exist yet.
+  }
+}
+
+function removeStreamPartials(trackId: string): void {
+  try {
+    const dir = streamCacheDir();
+    const base = safeFileBase(trackId);
+    for (const name of fs.readdirSync(dir)) {
+      if (name.startsWith(`${base}.`) && name.endsWith('.part')) {
+        fs.rmSync(path.join(dir, name), { force: true });
+      }
+    }
+  } catch {
+    // The cache folder may not exist yet.
+  }
+}
+
 async function trimStreamCache(): Promise<void> {
   try {
     const dir = streamCacheDir();
@@ -531,7 +557,9 @@ async function trimStreamCache(): Promise<void> {
           await fs.promises.rm(file, { force: true });
           continue;
         }
-        if (!name.endsWith('.part')) entries.push({ file, size: stat.size, mtime: stat.mtimeMs });
+        // Partial cache files still consume disk and must count toward the
+        // quota so skipped tracks cannot accumulate unbounded temp data.
+        entries.push({ file, size: stat.size, mtime: stat.mtimeMs });
       } catch {
         // A file can disappear while the cache is being pruned.
       }
@@ -613,7 +641,7 @@ export class StreamService {
         return info;
       })
       .finally(() => {
-        pendingResolve.delete(key);
+        if (pendingResolve.get(key) === task) pendingResolve.delete(key);
       });
     pendingResolve.set(key, task);
     return task;
@@ -777,10 +805,12 @@ export class StreamService {
         return file || null;
       } catch {
         // A cache miss is harmless: resolve() falls back to the live stream.
+        if (controller.cancelled) removeStreamPartials(track.id);
         return null;
       } finally {
+        if (controller.cancelled) removeStreamPartials(track.id);
         if (activeCacheTask === controller) activeCacheTask = null;
-        cacheTasks.delete(track.id);
+        if (cacheTasks.get(track.id) === task) cacheTasks.delete(track.id);
       }
     })();
     cacheTasks.set(track.id, task);
@@ -801,12 +831,14 @@ export class StreamService {
     for (const key of pendingResolve.keys()) {
       if (key.startsWith(`${trackId}:`) || key.startsWith(`video:${trackId}`)) pendingResolve.delete(key);
     }
-    for (const key of cacheTasks.keys()) {
-      if (key === trackId) cacheTasks.delete(key);
-    }
+    if (activeCacheTask?.trackId === trackId) cancelActiveCache();
+    cacheTasks.delete(trackId);
     for (const [url, entry] of fallbackStreams) {
       if (entry.trackId === trackId) fallbackStreams.delete(url);
     }
+    // Invalidation must also discard already-cached audio; otherwise the next
+    // resolve keeps playing the stale file while metadata/auth changed.
+    removeStreamFiles(trackId);
   }
 
   async ffmpegAvailable(): Promise<boolean> {
@@ -839,15 +871,16 @@ export class StreamService {
   }
 
   /** Downloads auto/manual captions and converts the VTT to extended LRC. */
-  async fetchSubtitles(videoId: string, timeoutMs = 120_000): Promise<string | null> {
+  async fetchSubtitles(videoId: string, timeoutMs = 120_000, languages?: string[]): Promise<string | null> {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'auralis-subs-'));
+    const order = normalizeCaptionLanguages(languages);
     const args = [
       ...commonArgs(),
       '--skip-download',
       '--write-subs',
       '--write-auto-subs',
       '--sub-langs',
-      'en.*,en,hi.*,hi',
+      order.slice(0, 4).flatMap((lang) => [`${lang}.*`, lang]).join(','),
       '--sub-format',
       'vtt',
       '-o',
@@ -856,9 +889,20 @@ export class StreamService {
     ];
     try {
       await runYtdlp(args, timeoutMs);
-      const file = fs.readdirSync(dir).find((name) => name.endsWith('.vtt'));
-      if (!file) return null;
-      const vtt = fs.readFileSync(path.join(dir, file), 'utf8');
+      const files = fs.readdirSync(dir).filter((name) => name.endsWith('.vtt'));
+      if (!files.length) return null;
+      // yt-dlp writes one file per requested/available language. Pick the
+      // highest-priority language instead of whatever directory order gives.
+      const rankFile = (name: string): number => {
+        const stem = name.replace(/\.vtt$/i, '');
+        const tokens = stem.split('.');
+        for (let index = 0; index < order.length; index += 1) {
+          if (tokens.some((token) => captionLanguageRank(token, [order[index]]) === 0)) return index;
+        }
+        return order.length + 1;
+      };
+      files.sort((a, b) => rankFile(a) - rankFile(b) || a.localeCompare(b));
+      const vtt = fs.readFileSync(path.join(dir, files[0]), 'utf8');
       return vttToLrc(vtt);
     } catch {
       return null;
@@ -871,8 +915,14 @@ export class StreamService {
    * JSON3 captions carry a `tOffsetMs` for every word. VTT discards that
    * information, so read the raw caption URL and keep the real boundaries.
    */
-  async fetchWordCaptions(videoId: string, timeoutMs = 60_000): Promise<LyricsLine[]> {
-    const cached = captionCache.get(videoId);
+  async fetchWordCaptions(
+    videoId: string,
+    timeoutMs = 60_000,
+    languages?: string[],
+  ): Promise<LyricsLine[]> {
+    const order = normalizeCaptionLanguages(languages);
+    const key = captionCacheKey(videoId, order);
+    const cached = captionCache.get(key);
     if (cached && Date.now() - cached.at < CAPTION_CACHE_TTL_MS) {
       return cloneCaptionLines(cached.lines);
     }
@@ -882,9 +932,9 @@ export class StreamService {
     // milliseconds, while spawning yt-dlp costs several seconds — long enough
     // for a fuzzy catalogue match to win the race and highlight the wrong
     // line. Fast path first; yt-dlp remains the compatibility fallback.
-    const fast = await fetchFastWordCaptions(videoId, timeoutMs);
+    const fast = await fetchFastWordCaptions(videoId, timeoutMs, order);
     if (fast !== null) {
-      cacheCaptionLines(videoId, fast);
+      cacheCaptionLines(key, fast);
       return cloneCaptionLines(fast);
     }
 
@@ -902,21 +952,31 @@ export class StreamService {
         subtitles?: Record<string, Array<{ ext?: string; url?: string }>>;
         automatic_captions?: Record<string, Array<{ ext?: string; url?: string }>>;
       };
-      const findJson3 = (map?: Record<string, Array<{ ext?: string; url?: string }>>) => {
-        if (!map) return undefined;
-        const languages = Object.keys(map).sort((a, b) => {
-          const rank = (lang: string) => (/^en\b|^en[-_]/i.test(lang) ? 0 : /^hi\b|^hi[-_]/i.test(lang) ? 1 : 2);
-          return rank(a) - rank(b);
-        });
-        for (const lang of languages) {
-          const url = (map[lang] || []).find((entry) => entry.ext === 'json3' && entry.url)?.url;
-          if (url) return url;
+      const entries: Array<{ lang: string; url: string; manual: boolean }> = [];
+      const collect = (
+        map: Record<string, Array<{ ext?: string; url?: string }>> | undefined,
+        manual: boolean,
+      ) => {
+        if (!map) return;
+        for (const [lang, tracks] of Object.entries(map)) {
+          const url = (tracks || []).find((entry) => entry.ext === 'json3' && entry.url)?.url;
+          if (url) entries.push({ lang, url, manual });
         }
-        return undefined;
       };
-      const captionUrl = findJson3(info.subtitles) || findJson3(info.automatic_captions);
+      collect(info.subtitles, true);
+      collect(info.automatic_captions, false);
+      // Prefer the requested/song language first; for the same language a
+      // manually authored track beats an auto-generated one. Never force an
+      // English translation over the original Hindi/Punjabi/etc. captions.
+      entries.sort((a, b) => {
+        const rankDiff = captionLanguageRank(a.lang, order) - captionLanguageRank(b.lang, order);
+        if (rankDiff) return rankDiff;
+        if (a.manual !== b.manual) return a.manual ? -1 : 1;
+        return a.lang.localeCompare(b.lang);
+      });
+      const captionUrl = entries[0]?.url;
       if (!captionUrl) {
-        cacheCaptionLines(videoId, []);
+        cacheCaptionLines(key, []);
         return [];
       }
       const response = await fetch(captionUrl, {
@@ -925,7 +985,7 @@ export class StreamService {
       });
       if (!response.ok) return [];
       const lines = json3ToLines(await response.json());
-      cacheCaptionLines(videoId, lines);
+      cacheCaptionLines(key, lines);
       return lines;
     } catch {
       return [];
@@ -1104,23 +1164,50 @@ function cloneCaptionLines(lines: LyricsLine[]): LyricsLine[] {
   }));
 }
 
-function cacheCaptionLines(videoId: string, lines: LyricsLine[]): void {
+function normalizeCaptionLanguages(languages?: string[]): string[] {
+  const out: string[] = [];
+  for (const raw of languages || []) {
+    const code = String(raw || '').trim().toLowerCase().replace(/_/g, '-');
+    if (!code) continue;
+    const base = code.split('-')[0];
+    if (!base || out.includes(base)) continue;
+    out.push(base);
+  }
+  if (!out.includes('en')) out.push('en');
+  return out.slice(0, 8);
+}
+
+function captionCacheKey(videoId: string, languages: string[]): string {
+  return `${videoId}:${languages.join(',')}`;
+}
+
+function captionLanguageRank(language: string | undefined, languages: string[]): number {
+  const code = String(language || '').toLowerCase().replace(/_/g, '-');
+  const base = code.split('-')[0];
+  for (let index = 0; index < languages.length; index += 1) {
+    const wanted = languages[index];
+    if (base === wanted || code === wanted || code.startsWith(`${wanted}-`)) return index * 4;
+  }
+  return languages.length * 4 + 10;
+}
+
+function cacheCaptionLines(key: string, lines: LyricsLine[]): void {
   const now = Date.now();
-  for (const [key, entry] of captionCache) {
-    if (now - entry.at > CAPTION_CACHE_TTL_MS) captionCache.delete(key);
+  for (const [entryKey, entry] of captionCache) {
+    if (now - entry.at > CAPTION_CACHE_TTL_MS) captionCache.delete(entryKey);
   }
   while (captionCache.size >= CAPTION_CACHE_MAX_ENTRIES) {
     const oldest = captionCache.keys().next().value;
     if (!oldest) break;
     captionCache.delete(oldest);
   }
-  captionCache.set(videoId, { at: now, lines: cloneCaptionLines(lines) });
+  captionCache.set(key, { at: now, lines: cloneCaptionLines(lines) });
 }
 
-function pickFastCaptionTrack(tracks: CaptionTrack[]): CaptionTrack | undefined {
+function pickFastCaptionTrack(tracks: CaptionTrack[], languages: string[]): CaptionTrack | undefined {
   const rank = (track: CaptionTrack): [number, number, string] => {
     const lang = String(track.languageCode || '').toLowerCase();
-    const langRank = /^en(?:[-_]|$)/.test(lang) ? 0 : /^hi(?:[-_]|$)/.test(lang) ? 1 : 2;
+    const langRank = captionLanguageRank(lang, languages);
     // For the same language a human-authored track is usually cleaner than
     // an auto-generated one. Language still wins so translated auto tracks
     // never replace the song's own script when a native track exists.
@@ -1136,7 +1223,11 @@ function pickFastCaptionTrack(tracks: CaptionTrack[]): CaptionTrack | undefined 
     })[0];
 }
 
-async function fetchFastWordCaptions(videoId: string, timeoutMs: number): Promise<LyricsLine[] | null> {
+async function fetchFastWordCaptions(
+  videoId: string,
+  timeoutMs: number,
+  languages: string[],
+): Promise<LyricsLine[] | null> {
   const started = Date.now();
   let player: any;
   try {
@@ -1156,7 +1247,7 @@ async function fetchFastWordCaptions(videoId: string, timeoutMs: number): Promis
   const rawTracks = player?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
   const tracks: CaptionTrack[] = Array.isArray(rawTracks) ? rawTracks : [];
   if (!tracks.length) return [];
-  const track = pickFastCaptionTrack(tracks);
+  const track = pickFastCaptionTrack(tracks, languages);
   if (!track?.baseUrl) return null;
   try {
     const url = new URL(track.baseUrl);

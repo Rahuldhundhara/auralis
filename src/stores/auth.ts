@@ -248,6 +248,31 @@ async function ensureProfile(user: User, explicitName?: string): Promise<Profile
   return { profile: profileData, isNewAccount: false, onboardingCompleted, verified: true };
 }
 
+function fallbackProfileInfo(user: User, name?: string, newAccount = false): ProfileInfo {
+  return {
+    profile: cleanProfile(profileFrom(user, name)),
+    isNewAccount: newAccount,
+    onboardingCompleted: newAccount ? false : localOnboardingFallback(user.uid),
+    verified: false,
+  };
+}
+
+async function safeEnsureProfile(
+  user: User,
+  explicitName?: string,
+  newAccount = false,
+): Promise<ProfileInfo> {
+  try {
+    return await ensureProfile(user, explicitName);
+  } catch (error) {
+    // Firebase auth has already succeeded; a Firestore/profile write failure
+    // must keep the authenticated session usable locally instead of leaving
+    // auth.currentUser set while the store stays logged out.
+    console.warn('[auth] profile sync failed; using local profile', error);
+    return fallbackProfileInfo(user, explicitName, newAccount);
+  }
+}
+
 function message(error: unknown): string {
   const code = (error as { code?: string })?.code || '';
   const known: Record<string, string> = {
@@ -355,11 +380,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   signIn: async (email, password, remember = true) => {
     if (!auth) throw new Error('Firebase is not configured.');
     explicitAuthInFlight = true;
+    explicitAuthUid = '';
+    let signedInUser: User | undefined;
     try {
       set({ error: undefined });
-      await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence)
-        .catch(() => undefined);
+      await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence).catch(() => undefined);
       const { user } = await signInWithEmailAndPassword(auth, email.trim(), password);
+      signedInUser = user;
       let linkedGoogle = false;
       try {
         linkedGoogle = await linkPendingGoogle(user);
@@ -367,14 +394,18 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         // Never fail an otherwise successful password sign-in because linking
         // the pending Google credential could not complete.
       }
-      const info = await ensureProfile(user);
+      const info = await safeEnsureProfile(user);
       explicitAuthUid = user.uid;
       if (shouldShowReturningWelcome(info, user.uid)) {
-        useUiStore.getState().showWelcome({
-          kind: 'returning',
-          name: info.profile.name,
-          uid: user.uid,
-        });
+        try {
+          useUiStore.getState().showWelcome({
+            kind: 'returning',
+            name: info.profile.name,
+            uid: user.uid,
+          });
+        } catch {
+          // Welcome is cosmetic; the signed-in state is what matters.
+        }
       }
       set({
         user,
@@ -390,6 +421,22 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           .toast('Google account linked. You can use Continue with Google next time.', 'success');
       }
     } catch (error) {
+      // If Firebase created the session but a later step failed, publish the
+      // authenticated user so auth.currentUser and the UI cannot diverge.
+      const currentUser = auth.currentUser || signedInUser;
+      if (currentUser) {
+        explicitAuthUid = currentUser.uid;
+        const fallback = fallbackProfileInfo(currentUser);
+        set({
+          user: currentUser,
+          profile: fallback.profile,
+          initializing: false,
+          error: undefined,
+          returningWelcomePending: false,
+        });
+        return;
+      }
+      explicitAuthUid = '';
       set({ error: message(error) });
       throw new Error(message(error));
     } finally {
@@ -400,26 +447,45 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   signUp: async (name, email, password, remember = true) => {
     if (!auth) throw new Error('Firebase is not configured.');
     explicitAuthInFlight = true;
+    explicitAuthUid = '';
+    let signedInUser: User | undefined;
     try {
       await setPersistence(auth, remember ? browserLocalPersistence : browserSessionPersistence)
         .catch(() => undefined);
       const { user } = await createUserWithEmailAndPassword(auth, email.trim(), password);
-      if (name.trim() && name.trim() !== user.displayName) {
-        await updateProfile(user, { displayName: name.trim() });
+      signedInUser = user;
+      const displayName = name.trim();
+      if (displayName && displayName !== user.displayName) {
+        await updateProfile(user, { displayName }).catch(() => undefined);
       }
-      const profile = await ensureProfile(
-        { ...user, displayName: name.trim() },
-        name.trim(),
+      const info = await safeEnsureProfile(
+        { ...user, displayName: displayName || user.displayName },
+        displayName,
+        true,
       );
       explicitAuthUid = user.uid;
       set({
-        user: { ...user, displayName: name.trim() },
-        profile: profile.profile,
+        user: { ...user, displayName: displayName || user.displayName },
+        profile: info.profile,
         initializing: false,
         error: undefined,
         returningWelcomePending: false,
       });
     } catch (error) {
+      const currentUser = auth.currentUser || signedInUser;
+      if (currentUser) {
+        explicitAuthUid = currentUser.uid;
+        const fallback = fallbackProfileInfo(currentUser, name.trim(), true);
+        set({
+          user: { ...currentUser, displayName: name.trim() || currentUser.displayName },
+          profile: fallback.profile,
+          initializing: false,
+          error: undefined,
+          returningWelcomePending: false,
+        });
+        return;
+      }
+      explicitAuthUid = '';
       set({ error: message(error) });
       throw new Error(message(error));
     } finally {

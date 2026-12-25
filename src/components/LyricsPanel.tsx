@@ -158,12 +158,23 @@ export function LyricsPanel({ track, active = true }: { track?: Track; active?: 
   const [highlight, setHighlight] = useState({ line: -1, gap: false, finished: false });
   const syncRef = useRef({ position: Number.NaN, line: -1, gap: false, finished: false });
   const autoTranslatedRef = useRef('');
+  const translationAppliedRef = useRef('');
   const loadRequestRef = useRef(0);
   const translateRequestRef = useRef(0);
+
+  const cancelTranslation = () => {
+    translateRequestRef.current += 1;
+    setTranslating(false);
+    setTranslations([]);
+    setTranslationError(undefined);
+    autoTranslatedRef.current = '';
+    translationAppliedRef.current = '';
+  };
 
   const load = async (force = false) => {
     if (!track) return;
     const requestId = ++loadRequestRef.current;
+    cancelTranslation();
     if (!force) {
       const cached = peekLyrics(track);
       if (cached) {
@@ -176,9 +187,6 @@ export function LyricsPanel({ track, active = true }: { track?: Track; active?: 
     }
     setLoading(true);
     setError(undefined);
-    setTranslationError(undefined);
-    setTranslations([]);
-    autoTranslatedRef.current = '';
     try {
       const data = await fetchLyrics(track, force);
       if (requestId !== loadRequestRef.current) return;
@@ -195,11 +203,9 @@ export function LyricsPanel({ track, active = true }: { track?: Track; active?: 
   useEffect(() => {
     if (!active || !track) return;
     loadRequestRef.current += 1;
+    cancelTranslation();
     const cached = peekLyrics(track);
     setError(undefined);
-    setTranslations([]);
-    setTranslationError(undefined);
-    autoTranslatedRef.current = '';
     if (cached) {
       setResult(cached.result);
       setLoading(false);
@@ -220,8 +226,7 @@ export function LyricsPanel({ track, active = true }: { track?: Track; active?: 
       // Never swap captions for a different song mid-play, and never carry
       // translations indexed against the old line layout into the new result.
       if (overlapRatio(resultRef.current, upgraded) < 0.6) return;
-      setTranslations([]);
-      autoTranslatedRef.current = '';
+      cancelTranslation();
       setResult(upgraded);
       if (!usePlayerStore.getState().playing) setFollow(true);
     });
@@ -339,22 +344,26 @@ export function LyricsPanel({ track, active = true }: { track?: Track; active?: 
   );
 
   const translate = async () => {
-    if (!result || translating) return;
+    if (!result) return;
+    const sourceResult = result;
     const requestId = ++translateRequestRef.current;
+    const marker = `${track?.id || ''}:${settings.translation.provider}:${settings.translation.targetLanguage}`;
     setTranslating(true);
     setTranslationError(undefined);
     try {
       const response = await window.auralis.lyrics.translate(
-        result.lines.map((line) => line.text),
+        sourceResult.lines.map((line) => line.text),
         settings.translation.targetLanguage,
       );
-      if (requestId !== translateRequestRef.current) return;
+      if (requestId !== translateRequestRef.current || resultRef.current !== sourceResult) return;
       if (!response.lines.length) throw new Error('The translator returned no lyrics.');
       setTranslations(response.lines);
+      autoTranslatedRef.current = marker;
+      translationAppliedRef.current = marker;
       setView('both');
       toast(`Translated with ${response.provider}.`, 'success');
     } catch (err: any) {
-      if (requestId !== translateRequestRef.current) return;
+      if (requestId !== translateRequestRef.current || resultRef.current !== sourceResult) return;
       const message = err?.message || String(err);
       setTranslationError(message);
       toast(`Translation failed: ${message}`, 'error');
@@ -374,18 +383,27 @@ export function LyricsPanel({ track, active = true }: { track?: Track; active?: 
   useEffect(() => {
     if (!result?.lines.length || !translationReady) return;
     const marker = `${track?.id || ''}:${settings.translation.provider}:${settings.translation.targetLanguage}`;
-    if (translations.length) {
+    if (translationAppliedRef.current === marker && translations.length) {
       autoTranslatedRef.current = marker;
       return;
     }
-    if (translating || autoTranslatedRef.current === marker) return;
+    if (translations.length && translationAppliedRef.current !== marker) {
+      // The translation provider or target language changed. Drop the old
+      // translations immediately and let the current language take over.
+      translateRequestRef.current += 1;
+      setTranslations([]);
+      setTranslating(false);
+      setTranslationError(undefined);
+      autoTranslatedRef.current = '';
+      translationAppliedRef.current = '';
+    }
+    if (autoTranslatedRef.current === marker) return;
     autoTranslatedRef.current = marker;
     void translate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     result,
     translations.length,
-    translating,
     translationReady,
     settings.translation.provider,
     settings.translation.targetLanguage,

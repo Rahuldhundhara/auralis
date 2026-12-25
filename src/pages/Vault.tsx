@@ -90,8 +90,9 @@ export function VaultPage() {
   const openMenu = useUiStore((state) => state.openMenu);
 
   const done = useMemo(() => downloads.filter((item) => item.status === 'done'), [downloads]);
-  // Only the downloaded library is listed below the header.
-  const visible = done;
+  // Show every download state so active, paused, failed and cancelled jobs
+  // remain manageable from the Downloads page instead of disappearing.
+  const visible = downloads;
 
   const play = (item: DownloadItem, shuffle = false) => {
     if (item.status !== 'done') return;

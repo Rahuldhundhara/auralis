@@ -35,11 +35,27 @@ export function NowPlaying() {
   useEffect(() => {
     if (!currentArt) return;
     let alive = true;
-    extractPalette(currentArt).then((next) => {
-      if (alive && next) setArtPalette(next);
-    });
+    let attempts = 0;
+    let retryTimer: number | undefined;
+    const loadPalette = () => {
+      extractPalette(currentArt).then((next) => {
+        if (!alive) return;
+        if (next) {
+          setArtPalette(next);
+          return;
+        }
+        // A transient CDN failure must not leave this track stuck on the
+        // previous cover's (or fallback green) atmosphere for the whole song.
+        attempts += 1;
+        if (attempts < 4) {
+          retryTimer = window.setTimeout(loadPalette, attempts * 2200);
+        }
+      });
+    };
+    loadPalette();
     return () => {
       alive = false;
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
     };
   }, [current?.id, currentArt]);
 

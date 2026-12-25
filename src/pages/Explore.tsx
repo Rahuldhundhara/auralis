@@ -291,24 +291,27 @@ export function ExplorePage(_props: { tab?: 'explore' | 'charts' | 'new' | 'mood
         return undefined;
       }
     };
-    const gems = await fetchPersonalizedTracks(
-      personalization.preferredGenres,
-      personalization.favoriteArtists,
-      personalization.preferredLanguages,
-    ).catch(() => [] as Track[]);
-    const personalizedAlbums = await fetchPersonalizedAlbums(
-      personalization.preferredGenres,
-      personalization.favoriteArtists,
-      personalization.preferredLanguages,
-    ).catch(() => [] as Card[]);
-    // YouTube Music's episodes search filter is misrouted server-side (it
-    // returns profiles), so episode cards are drawn from ordinary searches,
-    // which are reliable and always carry real artwork.
     const EPISODE_QUERIES = ['the daily', 'podcast', 'lex fridman podcast', 'true crime podcast'];
-    const [newPage, moodsPage, albumSearch, ...episodeSearches] = await Promise.all([
+    // Start every independent Explore request immediately. Awaiting the
+    // personalized rows before starting the browse/search calls serialized
+    // several network round-trips behind each other.
+    const [gems, personalizedAlbums, newPage, moodsPage, albumSearch, ...episodeSearches] = await Promise.all([
+      fetchPersonalizedTracks(
+        personalization.preferredGenres,
+        personalization.favoriteArtists,
+        personalization.preferredLanguages,
+      ).catch(() => [] as Track[]),
+      fetchPersonalizedAlbums(
+        personalization.preferredGenres,
+        personalization.favoriteArtists,
+        personalization.preferredLanguages,
+      ).catch(() => [] as Card[]),
       settle(() => window.auralis.yt.newReleases()),
       settle(() => window.auralis.yt.moods()),
       settle(() => window.auralis.yt.search('trending albums', 'albums')),
+      // YouTube Music's episodes search filter is misrouted server-side (it
+      // returns profiles), so episode cards are drawn from ordinary searches,
+      // which are reliable and always carry real artwork.
       ...EPISODE_QUERIES.map((query) => settle(() => window.auralis.yt.search(query))),
     ]);
     return {

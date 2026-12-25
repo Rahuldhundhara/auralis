@@ -16,6 +16,7 @@ export interface TrendingNow {
 }
 
 let cache: { at: number; value: TrendingNow } | null = null;
+let pending: Promise<TrendingNow> | null = null;
 
 function chartTracks(page: Awaited<ReturnType<typeof window.auralis.yt.playlist>>): Track[] {
   const seen = new Set<string>();
@@ -53,14 +54,23 @@ function weave(global: Track[], india: Track[]): Track[] {
  */
 export async function fetchTrendingNow(): Promise<TrendingNow> {
   if (cache && Date.now() - cache.at < CACHE_TTL) return cache.value;
-  const [globalPage, indiaPage] = await Promise.all([
-    window.auralis.yt.playlist(GLOBAL_CHART),
-    window.auralis.yt.playlist(INDIA_CHART),
-  ]);
-  const value: TrendingNow = {
-    tracks: weave(chartTracks(globalPage), chartTracks(indiaPage)),
-    endpoint: { playlistId: GLOBAL_CHART.replace(/^VL/, "") },
-  };
-  cache = { at: Date.now(), value };
-  return value;
+  if (pending) return pending;
+  const request = (async () => {
+    const [globalPage, indiaPage] = await Promise.all([
+      window.auralis.yt.playlist(GLOBAL_CHART),
+      window.auralis.yt.playlist(INDIA_CHART),
+    ]);
+    const value: TrendingNow = {
+      tracks: weave(chartTracks(globalPage), chartTracks(indiaPage)),
+      endpoint: { playlistId: GLOBAL_CHART.replace(/^VL/, "") },
+    };
+    cache = { at: Date.now(), value };
+    return value;
+  })();
+  pending = request;
+  try {
+    return await request;
+  } finally {
+    if (pending === request) pending = null;
+  }
 }

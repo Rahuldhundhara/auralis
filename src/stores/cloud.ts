@@ -304,6 +304,11 @@ function localCoverWrite(fields: PlaylistCoverFields | null | undefined): Record
   };
 }
 
+/** Each subscription owns a generation; stale snapshots from a previous account are ignored. */
+let cloudGeneration = 0;
+/** Serialize taste writes so an older Firestore request cannot finish last. */
+let tasteWriteQueue: Promise<void> = Promise.resolve();
+
 export const useCloudStore = create<CloudState>((set, get) => ({
   uid: null,
   liked: [],
@@ -324,6 +329,7 @@ export const useCloudStore = create<CloudState>((set, get) => ({
     // live listeners in that case; tearing them down mid-stream can miss the
     // authoritative server snapshot.
     if (user && db && get().uid === user.uid && unsubscribers.length) return;
+    const generation = ++cloudGeneration;
     unsubscribers.forEach((stop) => stop());
     unsubscribers = [];
     songUnsubscribers.forEach((stop) => stop());
@@ -348,6 +354,7 @@ export const useCloudStore = create<CloudState>((set, get) => ({
     }
     // users/{uid} is a document; subcollections hang off that document.
     const root = doc(db, 'users', user.uid);
+    const isCurrent = () => generation === cloudGeneration && get().uid === user.uid;
     set({
       uid: user.uid,
       liked: [],
@@ -368,6 +375,7 @@ export const useCloudStore = create<CloudState>((set, get) => ({
     let rootFallback: number | undefined;
 
     const applyRoot = (snapshot: DocumentSnapshot) => {
+      if (!isCurrent()) return;
       const data = snapshot.data();
       set({
         personalization: data ? personalizationFromData(data) : null,
@@ -387,6 +395,7 @@ export const useCloudStore = create<CloudState>((set, get) => ({
     const stopRoot = onSnapshot(
       root,
       (snapshot) => {
+        if (!isCurrent()) return;
         // A cache-only snapshot can arrive before the server document (for
         // example an empty cache for a returning user on a new device). Do
         // not treat that as authoritative until the server responds, or the
@@ -396,7 +405,7 @@ export const useCloudStore = create<CloudState>((set, get) => ({
           if (!rootLoaded && rootFallback === undefined) {
             rootFallback = window.setTimeout(() => {
               rootFallback = undefined;
-              if (rootLoaded) return;
+              if (!isCurrent() || rootLoaded) return;
               rootLoaded = true;
               if (cachedSnapshot) {
                 applyRoot(cachedSnapshot);
@@ -418,6 +427,7 @@ export const useCloudStore = create<CloudState>((set, get) => ({
         applyRoot(snapshot);
       },
       () => {
+        if (!isCurrent()) return;
         // Offline or denied: let the app fall back to this account's local
         // cached preferences instead of blocking first-run onboarding.
         rootLoaded = true;
@@ -436,18 +446,23 @@ export const useCloudStore = create<CloudState>((set, get) => ({
 
     unsubscribers.push(
       onSnapshot(collection(root, 'likedSongs'), (snapshot) => {
+        if (!isCurrent()) return;
         set({ liked: snapshot.docs.map((item) => trackFromData(item.id, item.data())) });
       }),
       onSnapshot(query(collection(root, 'history'), orderBy('playedAt', 'desc'), limit(100)), (snapshot) => {
+        if (!isCurrent()) return;
         set({ history: snapshot.docs.map((item) => trackFromData(item.id, item.data())) });
       }),
       onSnapshot(query(collection(root, 'recentSongs'), orderBy('playedAt', 'desc'), limit(20)), (snapshot) => {
+        if (!isCurrent()) return;
         set({ recent: snapshot.docs.map((item) => trackFromData(item.id, item.data())) });
       }),
       onSnapshot(query(collection(root, 'skippedSongs'), orderBy('timestamp', 'desc'), limit(50)), (snapshot) => {
+        if (!isCurrent()) return;
         set({ skipped: snapshot.docs.map((item) => item.id) });
       }),
       onSnapshot(doc(root, 'taste', 'profile'), (snapshot) => {
+        if (!isCurrent()) return;
         const data = snapshot.data();
         if (!data) {
           set({ taste: null });
@@ -465,6 +480,7 @@ export const useCloudStore = create<CloudState>((set, get) => ({
       onSnapshot(
         collection(root, 'playlists'),
         (snapshot) => {
+          if (!isCurrent()) return;
           const docs = snapshot.docs;
           const activeIds = new Set(docs.map((item) => item.id));
           for (const [id, stop] of [...songUnsubscribers.entries()]) {
@@ -494,6 +510,7 @@ export const useCloudStore = create<CloudState>((set, get) => ({
             const stop = onSnapshot(
               collection(root, 'playlists', playlistId, 'songs'),
               (songsSnapshot) => {
+                if (!isCurrent()) return;
                 const songs = songsSnapshot.docs
                   .map((songDoc, index) => ({ songDoc, index }))
                   .sort((a, b) => {
@@ -516,6 +533,7 @@ export const useCloudStore = create<CloudState>((set, get) => ({
                 }));
               },
               () => {
+                if (!isCurrent()) return;
                 set((state) => ({
                   playlists: state.playlists.map((playlist) =>
                     playlist.id === playlistId ? { ...playlist, songsLoaded: true } : playlist,
@@ -527,6 +545,7 @@ export const useCloudStore = create<CloudState>((set, get) => ({
           }
         },
         () => {
+          if (!isCurrent()) return;
           set({ playlistsLoaded: true });
         },
       ),
@@ -535,7 +554,7 @@ export const useCloudStore = create<CloudState>((set, get) => ({
 
   setLike: async (track, liked) => {
     const { uid } = get();
-    if (!uid || !db) return;
+    if (!uid || !db) throw new Error('Sign in to update liked songs.');
     const ref = doc(db, 'users', uid, 'likedSongs', track.id);
     if (!liked) {
       await deleteDoc(ref);
@@ -567,18 +586,27 @@ export const useCloudStore = create<CloudState>((set, get) => ({
   noteTaste: async (track, kind) => {
     const { uid, taste } = get();
     if (!uid || !db) return;
+    const database = db;
+    const generation = cloudGeneration;
     const next = bumpTaste(taste || emptyTaste(), track, kind);
     set({ taste: next });
-    await setDoc(
-      doc(db, 'users', uid, 'taste', 'profile'),
-      {
-        artists: next.artists,
-        languages: next.languages,
-        plays: next.plays,
-        updatedAt: serverTimestamp(),
-      },
-      { merge: true },
-    );
+    const data = {
+      artists: next.artists,
+      languages: next.languages,
+      plays: next.plays,
+      updatedAt: serverTimestamp(),
+    };
+    // Multiple play/like/skip events can fire back-to-back. Firestore does
+    // not guarantee cross-request completion order, so serialize writes for
+    // this account and skip work that belongs to a signed-out/switched user.
+    const write = tasteWriteQueue
+      .catch(() => {})
+      .then(async () => {
+        if (generation !== cloudGeneration || get().uid !== uid) return;
+        await setDoc(doc(database, 'users', uid, 'taste', 'profile'), data, { merge: true });
+      });
+    tasteWriteQueue = write;
+    await write;
   },
 
   syncPersonalization: async (prefs, options = {}) => {
@@ -599,6 +627,7 @@ export const useCloudStore = create<CloudState>((set, get) => ({
     };
     if (firstWelcome) data.newUserWelcomePending = true;
     await setDoc(doc(database, 'users', uid), data, { merge: true });
+    if (get().uid !== uid) return;
     set({
       personalization: clean,
       personalizationLoaded: true,
@@ -610,16 +639,30 @@ export const useCloudStore = create<CloudState>((set, get) => ({
   acknowledgeNewUserWelcome: async () => {
     const { uid } = get();
     if (!uid || !db) return;
+    const previous = {
+      newUserWelcomePending: get().newUserWelcomePending,
+      newUserWelcomeShown: get().newUserWelcomeShown,
+    };
     set({ newUserWelcomePending: false, newUserWelcomeShown: true });
-    await setDoc(
-      doc(db, 'users', uid),
-      {
-        newUserWelcomePending: false,
-        newUserWelcomeShown: true,
-        newUserWelcomeAcknowledgedAt: serverTimestamp(),
-      },
-      { merge: true },
-    );
+    try {
+      await setDoc(
+        doc(db, 'users', uid),
+        {
+          newUserWelcomePending: false,
+          newUserWelcomeShown: true,
+          newUserWelcomeAcknowledgedAt: serverTimestamp(),
+        },
+        { merge: true },
+      );
+    } catch (error) {
+      if (get().uid === uid) {
+        set({
+          newUserWelcomePending: previous.newUserWelcomePending,
+          newUserWelcomeShown: previous.newUserWelcomeShown,
+        });
+      }
+      throw error;
+    }
   },
 
   syncLocalPlaylistMetadata: async (playlist, previousCoverPath) => {
@@ -662,8 +705,10 @@ export const useCloudStore = create<CloudState>((set, get) => ({
     const database = db;
     if (playlist.ownerUid && playlist.ownerUid !== uid) return;
     await get().syncLocalPlaylistMetadata(playlist, previousCoverPath);
+    if (get().uid !== uid) return;
     const songsRef = collection(database, 'users', uid, 'playlists', playlist.id, 'songs');
     const existingSnapshot = await getDocs(songsRef);
+    if (get().uid !== uid) return;
     const existing = new Map<string, Record<string, unknown>>(
       existingSnapshot.docs.map((item) => [item.id, item.data() as Record<string, unknown>]),
     );
@@ -671,12 +716,20 @@ export const useCloudStore = create<CloudState>((set, get) => ({
     let ops = 0;
     const flush = async () => {
       if (!ops) return;
+      if (get().uid !== uid) {
+        // The account changed while this playlist sync was queued. Drop the
+        // pending batch instead of writing stale state after the switch.
+        batch = writeBatch(database);
+        ops = 0;
+        return;
+      }
       await batch.commit();
       batch = writeBatch(database);
       ops = 0;
     };
     const seen = new Set<string>();
     for (let index = 0; index < playlist.tracks.length; index++) {
+      if (get().uid !== uid) return;
       const track = playlist.tracks[index];
       if (!track?.id || seen.has(track.id)) continue;
       seen.add(track.id);
@@ -693,8 +746,10 @@ export const useCloudStore = create<CloudState>((set, get) => ({
       ops++;
       if (ops >= 400) await flush();
     }
+    if (get().uid !== uid) return;
     for (const id of existing.keys()) {
       if (seen.has(id)) continue;
+      if (get().uid !== uid) return;
       batch.delete(doc(songsRef, id));
       ops++;
       if (ops >= 400) await flush();
@@ -770,6 +825,7 @@ export const useCloudStore = create<CloudState>((set, get) => ({
       ...localCoverWrite(fields),
     };
     await setDoc(ref, data, { merge: true });
+    if (get().uid !== uid) return;
     set((state) => ({
       playlists: state.playlists.map((item) => {
         if (item.id !== playlistId) return item;

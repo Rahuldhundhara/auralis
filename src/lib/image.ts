@@ -37,6 +37,27 @@ export function normalizeArtworkUrl(url?: string): string | undefined {
  * record was saved before we started persisting thumbnails (older Firestore
  * likes, local history rows, imported playlists).
  */
+export function youtubeVideoId(url?: string): string | undefined {
+  if (!url) return undefined;
+  try {
+    const parsed = new URL(url, typeof window !== 'undefined' ? window.location.href : 'https://localhost/');
+    if (
+      parsed.hostname !== 'i.ytimg.com' &&
+      parsed.hostname !== 'img.youtube.com' &&
+      parsed.hostname !== 'youtube.com' &&
+      parsed.hostname !== 'www.youtube.com'
+    ) {
+      return undefined;
+    }
+    const parts = parsed.pathname.split('/').filter(Boolean);
+    const index = parts.findIndex((part) => part === 'vi' || part === 'vi_webp');
+    const id = index >= 0 ? parts[index + 1] : undefined;
+    return id && /^[A-Za-z0-9_-]{11}$/.test(id) ? id : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function youtubeThumbnail(videoId?: string): string | undefined {
   if (!videoId || !/^[A-Za-z0-9_-]{11}$/.test(videoId)) return undefined;
   return `https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`;
@@ -102,18 +123,63 @@ export function artworkBackground(url?: string): string | undefined {
   return fallback ? `${safe(primary)}, ${safe(fallback)}` : safe(primary);
 }
 
+function proxyArtworkExact(url: string): string {
+  if (/^(auralis-media|data|blob|file):/i.test(url)) return url;
+  try {
+    const base64 = window.btoa(unescape(encodeURIComponent(url)));
+    return `auralis-media://image/${base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
+  } catch {
+    return url;
+  }
+}
+
+/** All quality variants for artwork, highest resolution first. */
+export function artworkVariants(url?: string): string[] {
+  if (!url) return [];
+  if (/^(auralis-media|data|blob|file):/i.test(url)) return [url];
+  const list: string[] = [];
+  let current: string | undefined = normalizeArtworkUrl(url) || url;
+  while (current && !list.includes(current)) {
+    list.push(current);
+    const next = artworkFallback(current);
+    if (!next || next === current) break;
+    current = next;
+  }
+  return list;
+}
+
+/**
+ * Small, reliable renditions for colour sampling. A 320-480px JPEG has the
+ * same colours as the 1280px hero and avoids downloading (or failing on) the
+ * large rendition while the song is starting.
+ */
+export function proxiedPaletteCandidates(url?: string): string[] {
+  if (!url) return [];
+  if (/^(data|blob|file|auralis-media):/i.test(url)) return [url];
+  const videoId = youtubeVideoId(url);
+  if (videoId) {
+    return [
+      `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+      `https://i.ytimg.com/vi/${videoId}/mqdefault.jpg`,
+      `https://i.ytimg.com/vi/${videoId}/hq720.jpg`,
+      `https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`,
+      `https://i.ytimg.com/vi/${videoId}/sddefault.jpg`,
+    ].map(proxyArtworkExact);
+  }
+  const normalized = normalizeArtworkUrl(url) || url;
+  const list = [proxyArtworkExact(normalized)];
+  const fallback = artworkFallback(normalized);
+  if (fallback) list.push(proxyArtworkExact(fallback));
+  return list;
+}
+
 /**
  * Canvas-based colour extraction still needs a same-origin response, so that
  * one image is routed through the local proxy with CORS headers.
  */
 export function proxiedArtwork(url?: string): string | undefined {
   if (!url) return undefined;
-  if (/^(auralis-media|data|blob|file):/.test(url)) return url;
+  if (/^(auralis-media|data|blob|file):/i.test(url)) return url;
   const normalized = normalizeArtworkUrl(url) || url;
-  try {
-    const base64 = window.btoa(unescape(encodeURIComponent(normalized)));
-    return `auralis-media://image/${base64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}`;
-  } catch {
-    return url;
-  }
+  return proxyArtworkExact(normalized);
 }

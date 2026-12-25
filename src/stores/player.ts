@@ -1655,6 +1655,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       const state = get();
       if (!state.shuffle) {
         if (!state.queue.length) {
+          shuffleBackup = null;
           set({ shuffle: true });
           return;
         }
@@ -1680,6 +1681,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
         get().playQueue([...state.queue, track], state.queue.length, { radio: state.radio, seed: state.radioSeed });
         return;
       }
+      if (shuffleBackup) shuffleBackup.queue = [...shuffleBackup.queue, track];
       set({ queue: [...state.queue, track] });
       if (!quiet) useUiStore.getState().toast(`Added “${track.title}” to the queue.`, 'success');
       schedulePersist();
@@ -1689,7 +1691,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       const state = get();
       const queue = [...state.queue];
       queue.splice(state.index + 1, 0, track);
-      if (shuffleBackup) shuffleBackup.queue = [...shuffleBackup.queue, track];
+      if (shuffleBackup) {
+        const backupQueue = [...shuffleBackup.queue];
+        const anchorId = state.current?.id || state.queue[state.index]?.id;
+        const anchor = backupQueue.findIndex((item) => item.id === anchorId);
+        backupQueue.splice(anchor >= 0 ? anchor + 1 : Math.min(shuffleBackup.index + 1, backupQueue.length), 0, track);
+        shuffleBackup.queue = backupQueue;
+        shuffleBackup.index = Math.min(shuffleBackup.index, backupQueue.length - 1);
+      }
       set({ queue });
       if (!quiet) useUiStore.getState().toast(`“${track.title}” will play next.`, 'success');
       schedulePersist();
@@ -1699,8 +1708,21 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       const state = get();
       if (index < 0 || index >= state.queue.length) return;
       const removingCurrent = index === state.index;
+      const removed = state.queue[index];
       const queue = state.queue.filter((_, itemIndex) => itemIndex !== index);
+      if (shuffleBackup) {
+        const backupIndex = shuffleBackup.queue.findIndex((track) => track.id === removed.id);
+        if (backupIndex >= 0) {
+          const backupQueue = shuffleBackup.queue.filter((_, itemIndex) => itemIndex !== backupIndex);
+          shuffleBackup.queue = backupQueue;
+          shuffleBackup.index = Math.min(
+            backupIndex < shuffleBackup.index ? Math.max(0, shuffleBackup.index - 1) : shuffleBackup.index,
+            Math.max(0, backupQueue.length - 1),
+          );
+        }
+      }
       if (!queue.length) {
+        shuffleBackup = null;
         audio?.pause();
         if (audio) audio.removeAttribute('src');
         activeSrc = '';
@@ -1753,6 +1775,13 @@ export const usePlayerStore = create<PlayerState>((set, get) => {
       const state = get();
       if (!state.queue.length) return;
       const queue = state.queue.slice(0, state.index + 1);
+      if (shuffleBackup) {
+        const kept = new Set(queue.map((track) => track.id));
+        shuffleBackup.queue = shuffleBackup.queue.filter((track) => kept.has(track.id));
+        if (shuffleBackup.index >= shuffleBackup.queue.length) {
+          shuffleBackup.index = Math.max(0, shuffleBackup.queue.length - 1);
+        }
+      }
       set({ queue, radio: false, radioSeed: undefined, radioContinuation: undefined, radioLoading: false });
       schedulePersist();
       useUiStore.getState().toast('Upcoming tracks cleared.');

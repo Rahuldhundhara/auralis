@@ -285,8 +285,15 @@ export const useAppStore = create<AppState>((set, get) => ({
     if (cloud.uid) {
       // Signed-in likes live only in the account, never in the shared
       // on-device library — otherwise they leak to the next account here.
+      const targetUid = cloud.uid;
       await cloud.setLike(track, true);
       void cloud.noteTaste(track, 'liked').catch(() => {});
+      if (get().settings.autoDownloadLiked && useCloudStore.getState().uid === targetUid) {
+        void window.auralis.player
+          .download(track)
+          .then(() => get().refreshLibrary())
+          .catch((error: any) => console.warn('[downloads] liked auto-download failed:', error?.message || error));
+      }
       return;
     }
     if (get().isLiked(track.id)) return;
@@ -327,16 +334,26 @@ export const useAppStore = create<AppState>((set, get) => ({
       return;
     }
     const cloud = useCloudStore.getState();
+    if (cloud.uid !== uid) return;
+    let failures = 0;
     for (const track of local) {
-      await cloud.setLike(track, true).catch(() => {});
-    }
-    for (const track of local) {
-      await window.auralis.library.unlike(track.id).catch(() => {});
+      if (useCloudStore.getState().uid !== uid) return;
+      try {
+        await cloud.setLike(track, true);
+        // Only remove the local copy after the cloud write succeeded. Failed
+        // tracks stay in library.liked so the next sign-in can migrate them
+        // instead of silently losing those likes.
+        await window.auralis.library.unlike(track.id);
+      } catch {
+        failures += 1;
+      }
     }
     await get().refreshLibrary();
-    try {
-      localStorage.setItem(flag, '1');
-    } catch {}
+    if (failures === 0 && useCloudStore.getState().uid === uid) {
+      try {
+        localStorage.setItem(flag, '1');
+      } catch {}
+    }
   },
 
   toggleLike: async (track) => {

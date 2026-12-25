@@ -20,6 +20,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
 import type {
   PlaylistCoverFields,
@@ -271,15 +272,41 @@ const MIME_TYPES: Record<string, string> = {
  * Firebase forget the signed-in session and ask for login again each time.
  */
 const RENDERER_PORT_CANDIDATES = [47821, 47822, 47823, 47824, 47825];
+const RENDERER_ROOT = path.resolve(__dirname, '..', 'dist');
+const HASHED_ASSET = /^assets\/.+-[A-Za-z0-9_-]{6,}\.[A-Za-z0-9]+$/;
+
 async function startRendererServer(): Promise<string> {
   if (rendererServer && rendererUrl) return rendererUrl;
-  const root = path.join(__dirname, '..', 'dist');
+  const root = RENDERER_ROOT;
   const server = http.createServer((request, response) => {
-    const rawPath = decodeURIComponent((request.url || '/').split('?')[0]);
-    let filePath = path.join(root, rawPath === '/' ? 'index.html' : rawPath);
-    if (!filePath.startsWith(root)) filePath = path.join(root, 'index.html');
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      response.writeHead(405, { Allow: 'GET, HEAD', 'Content-Type': 'text/plain' });
+      response.end('Method not allowed');
+      return;
+    }
+    let rawPath: string;
+    try {
+      const pathname = new URL(request.url || '/', 'http://localhost').pathname;
+      rawPath = decodeURIComponent(pathname);
+    } catch {
+      response.writeHead(400, { 'Content-Type': 'text/plain' });
+      response.end('Bad request');
+      return;
+    }
+    if (rawPath.includes('\0')) {
+      response.writeHead(400, { 'Content-Type': 'text/plain' });
+      response.end('Bad request');
+      return;
+    }
+    const relative = rawPath.replace(/^\/+/, '');
+    const filePath = path.resolve(root, relative || 'index.html');
+    if (filePath !== root && !filePath.startsWith(`${root}${path.sep}`)) {
+      response.writeHead(403, { 'Content-Type': 'text/plain' });
+      response.end('Forbidden');
+      return;
+    }
 
-    const send = (target: string) => {
+    const send = (target: string, cacheControl: string) => {
       fs.readFile(target, (error, data) => {
         if (error) {
           response.writeHead(404, { 'Content-Type': 'text/plain' });
@@ -289,15 +316,32 @@ async function startRendererServer(): Promise<string> {
         const ext = path.extname(target).toLowerCase();
         response.writeHead(200, {
           'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-          'Cache-Control': 'no-cache',
+          'Content-Length': String(data.length),
+          'Cache-Control': cacheControl,
+          'X-Content-Type-Options': 'nosniff',
         });
-        response.end(data);
+        response.end(request.method === 'HEAD' ? undefined : data);
       });
     };
 
     fs.stat(filePath, (error, stats) => {
-      if (!error && stats.isFile()) send(filePath);
-      else send(path.join(root, 'index.html'));
+      if (!error && stats.isFile()) {
+        const relativeToRoot = path.relative(root, filePath).replace(/\\/g, '/');
+        send(
+          filePath,
+          HASHED_ASSET.test(relativeToRoot) ? 'public, max-age=31536000, immutable' : 'no-cache',
+        );
+        return;
+      }
+      // Unknown files with an extension must 404 instead of silently
+      // returning HTML with the wrong MIME type. Extensionless routes fall
+      // back to the SPA shell.
+      if (path.extname(relative)) {
+        response.writeHead(404, { 'Content-Type': 'text/plain' });
+        response.end('Not found');
+        return;
+      }
+      send(path.join(root, 'index.html'), 'no-cache');
     });
   });
 
@@ -388,9 +432,7 @@ function createWindow() {
     const current = mainWindow?.webContents.getURL() || '';
     const allowed =
       url === current ||
-      url.startsWith(devUrl) ||
-      (rendererUrl && url.startsWith(rendererUrl)) ||
-      url.startsWith('file://') ||
+      isTrustedRendererUrl(url) ||
       isGoogleAuthUrl(url);
     if (!allowed) {
       event.preventDefault();
@@ -462,6 +504,32 @@ function isAllowedStreamUrl(raw: string): boolean {
     return /(^|\.)googlevideo\.com$|(^|\.)youtube\.com$|(^|\.)youtu\.be$|(^|\.)googleusercontent\.com$|(^|\.)ytimg\.com$/i.test(
       url.hostname,
     );
+  } catch {
+    return false;
+  }
+}
+
+function hasExactOrigin(raw: string, originUrl: string): boolean {
+  try {
+    return new URL(raw).origin === new URL(originUrl).origin;
+  } catch {
+    return false;
+  }
+}
+
+/** Only the packaged renderer document or the exact local dev/static origin. */
+function isTrustedRendererUrl(raw: string): boolean {
+  try {
+    const url = new URL(raw);
+    if (url.protocol === 'file:') {
+      if (url.host) return false;
+      const filePath = path.resolve(fileURLToPath(url));
+      const indexPath = path.join(RENDERER_ROOT, 'index.html');
+      return filePath === indexPath;
+    }
+    if (devUrl && hasExactOrigin(raw, devUrl)) return true;
+    if (rendererUrl && hasExactOrigin(raw, rendererUrl)) return true;
+    return false;
   } catch {
     return false;
   }
@@ -585,244 +653,263 @@ async function streamFastThenFallback(
   const contentType = first.headers.get('content-type') || 'audio/webm';
   streamDebug('stream start', { total, firstEnd, contentType });
   let cancelled = false;
-  const stream = new ReadableStream<Uint8Array>({
-    async start(controller) {
+  const activeControllers = new Set<AbortController>();
+  const activeReaders = new Set<ReadableStreamDefaultReader<Uint8Array>>();
+  const fetchStream = (url: string, init: RequestInit) => {
+    const controller = new AbortController();
+    activeControllers.add(controller);
+    return fetchWithIdleTimeout(url, init, controller).finally(() => {
+      activeControllers.delete(controller);
+    });
+  };
+
+  // A pull-driven generator applies real backpressure from Chromium's media
+  // loader to the network. Eagerly enqueueing here read entire long songs
+  // into an unbounded JS queue, wasting memory and causing GC/playback stalls.
+  async function* produce(): AsyncGenerator<Uint8Array, void, void> {
+    let sent = 0;
+    const expectedFast = (() => {
+      const match = /bytes\s+0-(\d+)\//i.exec(first!.headers.get('content-range') || '');
+      return match ? Number(match[1]) + 1 : undefined;
+    })();
+    let fastChunk: Response | null = first;
+    let fastFailures = 0;
+    while (!cancelled && fastChunk) {
+      let failure: unknown;
+      let completed = false;
+      const chunkStarted = Date.now();
+      streamDebug('fast read begin', { fastFailures, sent, expectedFast });
+      let fastReader: ReadableStreamDefaultReader<Uint8Array> | undefined;
       try {
-        let sent = 0;
-        const expectedFast = (() => {
-          const match = /bytes\s+0-(\d+)\//i.exec(first.headers.get('content-range') || '');
-          return match ? Number(match[1]) + 1 : undefined;
-        })();
-        let fastChunk: Response | null = first;
-        let fastFailures = 0;
-        while (!cancelled && fastChunk) {
-          let failure: unknown;
-          let completed = false;
-          const chunkStarted = Date.now();
-          streamDebug('fast read begin', { fastFailures, sent, expectedFast });
-          let fastReader: ReadableStreamDefaultReader<Uint8Array> | undefined;
-          try {
-            fastReader = fastChunk.body!.getReader();
-            // A retried range starts at byte 0 again; skip bytes already sent.
-            let skip = fastFailures > 0 ? sent : 0;
-            while (!cancelled) {
-              const { done, value } = await readWithIdleTimeout(fastReader);
-              if (done) {
-                completed = true;
-                break;
-              }
-              if (!value?.byteLength) continue;
-              let chunk = value;
-              if (skip > 0) {
-                const take = Math.min(skip, chunk.byteLength);
-                skip -= take;
-                chunk = chunk.subarray(take);
-                if (!chunk.byteLength) continue;
-              }
-              sent += chunk.byteLength;
-              controller.enqueue(chunk);
-            }
-          } catch (error: any) {
-            await fastReader?.cancel().catch(() => {});
-            failure = error;
-            streamDebug('fast read error', { fastFailures, sent, elapsed: Date.now() - chunkStarted, message: error?.message || String(error) });
-          }
-          if (cancelled) return;
-          streamDebug('fast read end', { fastFailures, sent, completed, elapsed: Date.now() - chunkStarted });
-          if (total && sent >= total) {
-            controller.close();
-            return;
-          }
-          const shortChunk = expectedFast !== undefined && sent < expectedFast;
-          if (completed && !shortChunk) break;
-          if (failure && (!total || sent >= total)) throw failure;
-          if (fastFailures >= 3) break;
-          fastFailures += 1;
-          await sleep(180 * fastFailures);
-          if (cancelled) return;
-          let retry: Response | null = null;
-          const retryAt = Date.now();
-          try {
-            retry = await fetchWithIdleTimeout(remote, {
-              headers: { ...headers, Range: `bytes=0-${firstEnd}` },
-              method: 'GET',
-            }, new AbortController());
-          } catch (error: any) {
-            streamDebug('fast retry error', Date.now() - retryAt, error?.message || String(error));
-            retry = null;
-          }
-          if (!retry?.ok || !retry.body) {
-            streamDebug('fast retry status', retry?.status, Date.now() - retryAt);
-            await retry?.body?.cancel().catch(() => {});
+        fastReader = fastChunk.body!.getReader();
+        activeReaders.add(fastReader);
+        // A retried range starts at byte 0 again; skip bytes already sent.
+        let skip = fastFailures > 0 ? sent : 0;
+        while (!cancelled) {
+          const { done, value } = await readWithIdleTimeout(fastReader);
+          if (done) {
+            completed = true;
             break;
           }
-          streamDebug('fast retry ok', retry.status, Date.now() - retryAt, retry.headers.get('content-range'));
-          fastChunk = retry;
-        }
-        if (cancelled) return;
-
-        // A range response that delivered the whole file needs no splice.
-        if (total && sent >= total) {
-          controller.close();
-          return;
-        }
-
-        // Never drop a buffered song just because the background yt-dlp
-        // extraction is slow. Keep waiting/retrying while the fast chunk
-        // keeps playing; cancellation (seek/track change) releases us early.
-        const fallbackWaitAt = Date.now();
-        let fallbackUrl = await waitForFallbackStream(remote, STREAM_FALLBACK_WAIT_MS, () => cancelled);
-        streamDebug('fallback wait', { waited: Date.now() - fallbackWaitAt, ok: Boolean(fallbackUrl), sent });
-        if (cancelled) return;
-        if (!fallbackUrl) {
-          if (total && sent < total) {
-            throw new Error('Stream ended before the full track was delivered.');
+          if (!value?.byteLength) continue;
+          let chunk = value;
+          if (skip > 0) {
+            const take = Math.min(skip, chunk.byteLength);
+            skip -= take;
+            chunk = chunk.subarray(take);
+            if (!chunk.byteLength) continue;
           }
-          controller.close();
-          return;
+          sent += chunk.byteLength;
+          yield chunk;
         }
+      } catch (error: any) {
+        await fastReader?.cancel().catch(() => {});
+        failure = error;
+        streamDebug('fast read error', { fastFailures, sent, elapsed: Date.now() - chunkStarted, message: error?.message || String(error) });
+      } finally {
+        if (fastReader) activeReaders.delete(fastReader);
+      }
+      if (cancelled) return;
+      streamDebug('fast read end', { fastFailures, sent, completed, elapsed: Date.now() - chunkStarted });
+      if (total && sent >= total) return;
+      const shortChunk = expectedFast !== undefined && sent < expectedFast;
+      if (completed && !shortChunk) break;
+      if (failure && (!total || sent >= total)) throw failure;
+      if (fastFailures >= 3) break;
+      fastFailures += 1;
+      await sleep(180 * fastFailures);
+      if (cancelled) return;
+      let retry: Response | null = null;
+      const retryAt = Date.now();
+      try {
+        retry = await fetchStream(remote, {
+          headers: { ...headers, Range: `bytes=0-${firstEnd}` },
+          method: 'GET',
+        });
+      } catch (error: any) {
+        streamDebug('fast retry error', Date.now() - retryAt, error?.message || String(error));
+        retry = null;
+      }
+      if (!retry?.ok || !retry.body) {
+        streamDebug('fast retry status', retry?.status, Date.now() - retryAt);
+        await retry?.body?.cancel().catch(() => {});
+        break;
+      }
+      streamDebug('fast retry ok', retry.status, Date.now() - retryAt, retry.headers.get('content-range'));
+      fastChunk = retry;
+    }
+    if (cancelled) return;
 
-        let delivered = sent;
-        let failures = 0;
-        let refreshedFallback = false;
-        let authFailures = 0;
-        streamDebug('continuation begin', { delivered, total });
-        while (!cancelled && (!total || delivered < total)) {
-          let rest: Response | null = null;
-          let nextFallbackUrl: string | undefined;
-          for (let fetchTry = 0; fetchTry < 20 && !cancelled; fetchTry += 1) {
-            const fetchAt = Date.now();
-            try {
-              const response = await fetchWithIdleTimeout(fallbackUrl, {
-                headers: { ...headers, Range: `bytes=${delivered}-` },
-                method: 'GET',
-              }, new AbortController());
-              streamDebug('continuation fetch', { fetchTry, status: response.status, ms: Date.now() - fetchAt, range: response.headers.get('content-range') });
-              if (response.ok && response.body) {
-                rest = response;
+    // A range response that delivered the whole file needs no splice.
+    if (total && sent >= total) return;
+
+    // Never drop a buffered song just because the background yt-dlp
+    // extraction is slow. Keep waiting/retrying while the fast chunk
+    // keeps playing; cancellation (seek/track change) releases us early.
+    const fallbackWaitAt = Date.now();
+    const fallbackUrl = await waitForFallbackStream(remote, STREAM_FALLBACK_WAIT_MS, () => cancelled);
+    streamDebug('fallback wait', { waited: Date.now() - fallbackWaitAt, ok: Boolean(fallbackUrl), sent });
+    if (cancelled) return;
+    if (!fallbackUrl) {
+      if (total && sent < total) throw new Error('Stream ended before the full track was delivered.');
+      return;
+    }
+
+    let currentFallbackUrl = fallbackUrl;
+    let delivered = sent;
+    let failures = 0;
+    let refreshedFallback = false;
+    let authFailures = 0;
+    streamDebug('continuation begin', { delivered, total });
+    while (!cancelled && (!total || delivered < total)) {
+      let rest: Response | null = null;
+      let nextFallbackUrl: string | undefined;
+      for (let fetchTry = 0; fetchTry < 20 && !cancelled; fetchTry += 1) {
+        const fetchAt = Date.now();
+        try {
+          const response = await fetchStream(currentFallbackUrl, {
+            headers: { ...headers, Range: `bytes=${delivered}-` },
+            method: 'GET',
+          });
+          streamDebug('continuation fetch', { fetchTry, status: response.status, ms: Date.now() - fetchAt, range: response.headers.get('content-range') });
+          if (response.ok && response.body) {
+            rest = response;
+            break;
+          }
+          const status = response.status;
+          await response.body?.cancel().catch(() => {});
+          if (status === 416) {
+            rest = response;
+            break;
+          }
+          if (status === 401 || status === 403 || status === 410) {
+            // googlevideo intermittently rejects a freshly requested
+            // range with 403 and then serves the exact same URL a moment
+            // later. Retry the URL a few times before forcing extraction.
+            authFailures += 1;
+            if (authFailures >= 3) {
+              if (refreshedFallback) throw new Error(`Stream continuation rejected (${status})`);
+              refreshedFallback = true;
+              authFailures = 0;
+              const refreshed = await refreshFallbackStream(
+                remote,
+                STREAM_FALLBACK_WAIT_MS,
+                () => cancelled,
+              );
+              if (refreshed) {
+                nextFallbackUrl = refreshed;
                 break;
               }
-              const status = response.status;
-              await response.body?.cancel().catch(() => {});
-              if (status === 416) {
-                rest = response;
-                break;
-              }
-              if (status === 401 || status === 403 || status === 410) {
-                // googlevideo intermittently rejects a freshly requested
-                // range with 403 and then serves the exact same URL a moment
-                // later. Retry the URL a few times before forcing extraction.
-                authFailures += 1;
-                if (authFailures >= 3) {
-                  if (refreshedFallback) throw new Error(`Stream continuation rejected (${status})`);
-                  refreshedFallback = true;
-                  authFailures = 0;
-                  const refreshed = await refreshFallbackStream(
-                    remote,
-                    STREAM_FALLBACK_WAIT_MS,
-                    () => cancelled,
-                  );
-                  if (refreshed) {
-                    nextFallbackUrl = refreshed;
-                    break;
-                  }
-                  throw new Error(`Stream continuation rejected (${status})`);
-                }
-              } else if (status === 400 || status === 404) {
-                throw new Error(`Stream continuation rejected (${status})`);
-              }
-            } catch (error: any) {
-              streamDebug('continuation fetch error', { fetchTry, ms: Date.now() - fetchAt, message: error?.message || String(error) });
-              if (error instanceof Error && /Stream continuation rejected/.test(error.message)) {
-                throw error;
-              }
+              throw new Error(`Stream continuation rejected (${status})`);
             }
-            await sleep(Math.min(300 * (fetchTry + 1), 1_500));
+          } else if (status === 400 || status === 404) {
+            throw new Error(`Stream continuation rejected (${status})`);
           }
-          if (cancelled) return;
-          if (nextFallbackUrl) {
-            fallbackUrl = nextFallbackUrl;
-            continue;
+        } catch (error: any) {
+          streamDebug('continuation fetch error', { fetchTry, ms: Date.now() - fetchAt, message: error?.message || String(error) });
+          if (error instanceof Error && /Stream continuation rejected/.test(error.message)) {
+            throw error;
           }
-          if (!rest) throw new Error('Stream continuation failed.');
-          // 416 means the first body already contained every byte. Some fast
-          // URLs answer a range request with the whole file.
-          if (rest.status === 416) break;
-          if (!rest.body) throw new Error('Stream continuation failed.');
-
-          // Some origins ignore the Range header and answer 200 with the file
-          // from byte 0. Skip the prefix we already sent so playback stays
-          // continuous instead of splicing duplicate audio into the stream.
-          let skip = 0;
-          if (rest.status === 200) {
-            skip = delivered;
-          } else {
-            const restRange = /bytes\s+(\d+)-/i.exec(rest.headers.get('content-range') || '');
-            const restStart = restRange ? Number(restRange[1]) : 0;
-            if (restStart > delivered) {
-              await rest.body.cancel().catch(() => {});
-              throw new Error('Stream continuation has a gap.');
-            }
-            if (restStart < delivered) skip = delivered - restStart;
-          }
-          let skipped = 0;
-          let progressed = false;
-          const restReader = rest.body.getReader();
-          const readStarted = Date.now();
-          let lastProgressLog = readStarted;
-          try {
-            while (!cancelled) {
-              const { done, value } = await readWithIdleTimeout(restReader);
-              if (done) break;
-              if (!value?.byteLength) continue;
-              let chunk = value;
-              if (skipped < skip) {
-                const take = Math.min(skip - skipped, chunk.byteLength);
-                skipped += take;
-                chunk = chunk.subarray(take);
-                if (!chunk.byteLength) continue;
-              }
-              delivered += chunk.byteLength;
-              progressed = true;
-              controller.enqueue(chunk);
-              if (Date.now() - lastProgressLog >= 3_000) {
-                streamDebug('continuation progress', { delivered, total, elapsed: Date.now() - readStarted });
-                lastProgressLog = Date.now();
-              }
-            }
-            streamDebug('continuation read done', { delivered, total, elapsed: Date.now() - readStarted });
-          } catch (error: any) {
-            streamDebug('continuation read error', { delivered, total, elapsed: Date.now() - readStarted, message: error?.message || String(error) });
-            if (cancelled) return;
-            failures += 1;
-            if (failures >= 8) throw error;
-            await restReader.cancel().catch(() => {});
-            await sleep(250 * failures);
-            continue;
-          }
-          if (cancelled) return;
-          if (total && delivered >= total) break;
-          if (!progressed) {
-            failures += 1;
-            if (failures >= 8) throw new Error('Stream continuation made no progress.');
-            await sleep(300 * failures);
-            continue;
-          }
-          // The network ended a range response before the whole file arrived.
-          // Re-open from the next undelivered byte instead of treating it as
-          // the end of the song.
-          if (total && delivered < total) {
-            failures += 1;
-            if (failures >= 12) throw new Error('Stream ended before the full track was delivered.');
-            await sleep(150);
-            continue;
-          }
-          break;
         }
+        await sleep(Math.min(300 * (fetchTry + 1), 1_500));
+      }
+      if (cancelled) return;
+      if (nextFallbackUrl) {
+        currentFallbackUrl = nextFallbackUrl;
+        continue;
+      }
+      if (!rest) throw new Error('Stream continuation failed.');
+      // 416 means the first body already contained every byte. Some fast
+      // URLs answer a range request with the whole file.
+      if (rest.status === 416) break;
+      if (!rest.body) throw new Error('Stream continuation failed.');
+
+      // Some origins ignore the Range header and answer 200 with the file
+      // from byte 0. Skip the prefix we already sent so playback stays
+      // continuous instead of splicing duplicate audio into the stream.
+      let skip = 0;
+      if (rest.status === 200) {
+        skip = delivered;
+      } else {
+        const restRange = /bytes\s+(\d+)-/i.exec(rest.headers.get('content-range') || '');
+        const restStart = restRange ? Number(restRange[1]) : 0;
+        if (restStart > delivered) {
+          await rest.body.cancel().catch(() => {});
+          throw new Error('Stream continuation has a gap.');
+        }
+        if (restStart < delivered) skip = delivered - restStart;
+      }
+      let skipped = 0;
+      let progressed = false;
+      const restReader = rest.body.getReader();
+      activeReaders.add(restReader);
+      const readStarted = Date.now();
+      let lastProgressLog = readStarted;
+      try {
+        while (!cancelled) {
+          const { done, value } = await readWithIdleTimeout(restReader);
+          if (done) break;
+          if (!value?.byteLength) continue;
+          let chunk = value;
+          if (skipped < skip) {
+            const take = Math.min(skip - skipped, chunk.byteLength);
+            skipped += take;
+            chunk = chunk.subarray(take);
+            if (!chunk.byteLength) continue;
+          }
+          delivered += chunk.byteLength;
+          progressed = true;
+          yield chunk;
+          if (Date.now() - lastProgressLog >= 3_000) {
+            streamDebug('continuation progress', { delivered, total, elapsed: Date.now() - readStarted });
+            lastProgressLog = Date.now();
+          }
+        }
+        streamDebug('continuation read done', { delivered, total, elapsed: Date.now() - readStarted });
+      } catch (error: any) {
+        streamDebug('continuation read error', { delivered, total, elapsed: Date.now() - readStarted, message: error?.message || String(error) });
         if (cancelled) return;
-        if (total && delivered < total) throw new Error('Stream ended before the full track was delivered.');
-        streamDebug('stream complete', { delivered, total });
-        controller.close();
+        failures += 1;
+        if (failures >= 8) throw error;
+        await restReader.cancel().catch(() => {});
+        await sleep(250 * failures);
+        continue;
+      } finally {
+        activeReaders.delete(restReader);
+      }
+      if (cancelled) return;
+      if (total && delivered >= total) break;
+      if (!progressed) {
+        failures += 1;
+        if (failures >= 8) throw new Error('Stream continuation made no progress.');
+        await sleep(300 * failures);
+        continue;
+      }
+      // The network ended a range response before the whole file arrived.
+      // Re-open from the next undelivered byte instead of treating it as
+      // the end of the song.
+      if (total && delivered < total) {
+        failures += 1;
+        if (failures >= 12) throw new Error('Stream ended before the full track was delivered.');
+        await sleep(150);
+        continue;
+      }
+      break;
+    }
+    if (cancelled) return;
+    if (total && delivered < total) throw new Error('Stream ended before the full track was delivered.');
+    streamDebug('stream complete', { delivered, total });
+  }
+
+  const iterator = produce();
+  const stream = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      if (cancelled) return;
+      try {
+        const next = await iterator.next();
+        if (cancelled) return;
+        if (next.done) controller.close();
+        else controller.enqueue(next.value);
       } catch (error: any) {
         streamDebug('stream error', error?.message || String(error));
         if (!cancelled) {
@@ -836,6 +923,17 @@ async function streamFastThenFallback(
     },
     cancel() {
       cancelled = true;
+      for (const controller of activeControllers) {
+        try {
+          controller.abort();
+        } catch {
+          // already settled
+        }
+      }
+      for (const reader of activeReaders) {
+        void reader.cancel().catch(() => {});
+      }
+      void iterator.return(undefined).catch(() => {});
     },
   });
   const outputHeaders = new Headers({
@@ -1131,10 +1229,23 @@ function downloadRemoteImage(
   });
 }
 
+function imageFallbackResponse(): Response {
+  return withCors(
+    new Response(new Uint8Array(IMAGE_FALLBACK), {
+      status: 200,
+      headers: {
+        'Content-Type': 'image/svg+xml',
+        'Content-Length': String(IMAGE_FALLBACK.length),
+        'Cache-Control': 'no-store',
+      },
+    }),
+  );
+}
+
 async function serveImage(remote: string, headers: Record<string, string>): Promise<Response> {
   const failedAt = imageFailures.get(remote);
   if (failedAt && Date.now() - failedAt < IMAGE_FAILURE_TTL) {
-    return imageResponse({ at: Date.now(), type: 'image/svg+xml', body: IMAGE_FALLBACK });
+    return imageFallbackResponse();
   }
   const existing = inflightImages.get(remote);
   if (existing) return existing;
@@ -1146,11 +1257,10 @@ async function serveImage(remote: string, headers: Record<string, string>): Prom
       if (cached) return imageResponse(cached);
       // YouTube's CDN is burst-sensitive; a few spaced retries recover most
       // covers without hammering the CDN.
-      let lastStatus = 502;
       for (let attempt = 0; attempt < 3; attempt += 1) {
+        let permanentFailure = false;
         try {
           const image = await downloadRemoteImage(remote, headers);
-          lastStatus = image.status;
           if (image.status >= 200 && image.status < 300 && image.body.length) {
             const entry: CachedImage = { at: Date.now(), type: image.type, body: image.body };
             rememberImage(remote, entry);
@@ -1158,13 +1268,17 @@ async function serveImage(remote: string, headers: Record<string, string>): Prom
             imageFailures.delete(remote);
             return imageResponse(entry);
           }
+          // A missing rendition (404/403) will not appear on retry; palette
+          // probing should reach the next thumbnail size immediately.
+          permanentFailure = image.status >= 400 && image.status < 500 && image.status !== 408 && image.status !== 429;
         } catch {
-          // Fall through to the retry.
+          // Network failure: fall through to the retry.
         }
-        if (attempt < 2) await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
+        if (attempt < 2 && !permanentFailure) await new Promise((resolve) => setTimeout(resolve, 300 * (attempt + 1)));
+        if (permanentFailure) break;
       }
       imageFailures.set(remote, Date.now());
-      return imageResponse({ at: Date.now(), type: 'image/svg+xml', body: IMAGE_FALLBACK });
+      return imageFallbackResponse();
     } finally {
       releaseImageSlot();
       inflightImages.delete(remote);
@@ -1393,10 +1507,17 @@ function settingsPatchHandlers() {
     return merged;
   });
   ipcMain.handle('settings:reset', () => {
-    const merged = settingsStore.set(structuredClone(DEFAULT_SETTINGS));
+    const previous = settingsStore.get();
+    // Reset playback/appearance preferences without ejecting a signed-in user
+    // from their completed onboarding (personalization is account-scoped).
+    const defaults = structuredClone(DEFAULT_SETTINGS);
+    defaults.personalization = previous.personalization;
+    defaults.personalizationOwnerUid = previous.personalizationOwnerUid;
+    const merged = settingsStore.set(defaults);
     applyTheme(merged.theme);
     if (merged.trayEnabled) createTray();
     else destroyTray();
+    innertube.setLocale({ hl: merged.language || 'en', gl: merged.region || 'US' });
     broadcast('settings-change', merged);
     return merged;
   });
@@ -1540,7 +1661,7 @@ function registerIpc() {
     return shell.openPath(target);
   });
 
-  ipcMain.handle('update:check', () => checkForUpdate().catch(() => null));
+  ipcMain.handle('update:check', () => checkForUpdate());
   ipcMain.handle('update:download', (_event, info: UpdateInfo) =>
     downloadUpdate(info, (progress) => broadcast('update-progress', progress)),
   );
@@ -1994,10 +2115,7 @@ async function bootstrap() {
   }
   // Voice search needs microphone access from the app's own renderer only.
   // Deny camera and every other permission request from this bridge.
-  const trustedOrigin = (url: string) =>
-    url.startsWith('file://') ||
-    url.startsWith(devUrl) ||
-    (Boolean(rendererUrl) && url.startsWith(rendererUrl));
+  const trustedOrigin = (url: string) => isTrustedRendererUrl(url);
   session.defaultSession.setPermissionRequestHandler((contents, permission, callback, details) => {
     const mediaTypes = 'mediaTypes' in details && Array.isArray(details.mediaTypes) ? details.mediaTypes : [];
     callback(permission === 'media' && trustedOrigin(contents.getURL()) && !mediaTypes.includes('video'));

@@ -1,4 +1,4 @@
-import { proxiedArtwork } from './image';
+import { proxiedPaletteCandidates } from './image';
 
 export interface Rgb {
   r: number;
@@ -126,133 +126,200 @@ interface Bucket {
   sat: number;
 }
 
+const PALETTE_FAILURE_TTL_MS = 8_000;
+const failedPaletteUntil = new Map<string, number>();
+
+async function decodeImage(
+  url: string,
+  timeoutMs: number,
+): Promise<{ source: CanvasImageSource; close: () => void } | null> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(url, { signal: controller.signal, cache: 'force-cache' });
+    if (!response.ok) return null;
+    const type = (response.headers.get('content-type') || '').toLowerCase();
+    // The local image proxy returns a brand SVG placeholder for failed
+    // upstream requests. Sampling that placeholder produced the signature
+    // green backdrop for every track whose HD thumbnail was missing.
+    if (!type || type.includes('svg')) return null;
+    const blob = await response.blob();
+    if (!blob.size || blob.type.toLowerCase().includes('svg')) return null;
+    if (typeof createImageBitmap === 'function') {
+      const bitmap = await createImageBitmap(blob);
+      return { source: bitmap, close: () => bitmap.close() };
+    }
+    const objectUrl = URL.createObjectURL(blob);
+    try {
+      const img = await new Promise<HTMLImageElement | null>((resolve) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => resolve(null);
+        image.src = objectUrl;
+      });
+      if (!img) {
+        URL.revokeObjectURL(objectUrl);
+        return null;
+      }
+      return { source: img, close: () => URL.revokeObjectURL(objectUrl) };
+    } catch {
+      URL.revokeObjectURL(objectUrl);
+      return null;
+    }
+  } catch {
+    return null;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+function samplePalette(image: CanvasImageSource): ArtPalette | null {
+  const size = 48;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) return null;
+  ctx.drawImage(image, 0, 0, size, size);
+  const pixels = ctx.getImageData(0, 0, size, size).data;
+
+  const saturated = new Map<number, Bucket>();
+  const neutral = new Map<number, Bucket>();
+
+  for (let i = 0; i < pixels.length; i += 4) {
+    if (pixels[i + 3] < 128) continue;
+    const r = pixels[i];
+    const g = pixels[i + 1];
+    const b = pixels[i + 2];
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    if (lum < 18 || lum > 246) continue;
+    const sat = max - min;
+    const target = sat >= 14 ? saturated : neutral;
+    // 5 bits per channel keeps neighbouring shades together without
+    // collapsing genuinely different colours into one bucket.
+    const key = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
+    const bucket = target.get(key);
+    if (bucket) {
+      bucket.count += 1;
+      bucket.r += r;
+      bucket.g += g;
+      bucket.b += b;
+      bucket.sat += sat;
+    } else {
+      target.set(key, { count: 1, r, g, b, sat });
+    }
+  }
+
+  // Prefer colourful artwork, but fall back to neutral artwork (many
+  // covers are black-and-white or monochrome) rather than giving up.
+  const source = saturated.size ? saturated : neutral;
+  const ranked = [...source.values()]
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 12)
+    .map((bucket) => ({
+      r: clampChannel(bucket.r / bucket.count),
+      g: clampChannel(bucket.g / bucket.count),
+      b: clampChannel(bucket.b / bucket.count),
+      count: bucket.count,
+      sat: bucket.sat / bucket.count,
+    }));
+
+  if (!ranked.length) return null;
+
+  const primary = glow(ranked[0]);
+  let secondary: Rgb | null = ranked.find((entry) => distance(entry, primary) > 58) || null;
+  if (!secondary) {
+    // Artwork with one dominant colour: derive a second tone by rotating the
+    // hue slightly so the atmosphere still has depth.
+    secondary = {
+      ...primary,
+      r: clampChannel(primary.r * 0.72 + 26),
+      g: clampChannel(primary.g * 0.86 + 18),
+      b: clampChannel(primary.b * 0.94 + 34),
+    };
+  }
+  const accentEntry =
+    ranked
+      .filter((entry) => entry.sat >= 18)
+      .sort((a, b) => b.sat - a.sat)[0] || ranked[0];
+
+  return {
+    primary,
+    secondary: glow({
+      r: clampChannel(secondary.r),
+      g: clampChannel(secondary.g),
+      b: clampChannel(secondary.b),
+    }),
+    accent: glow(
+      {
+        r: clampChannel(accentEntry.r),
+        g: clampChannel(accentEntry.g),
+        b: clampChannel(accentEntry.b),
+      },
+      70,
+    ),
+    sat: Math.round(ranked[0].sat),
+  };
+}
+
 /**
  * Pull the dominant colours out of an album cover.
  *
- * The image is downscaled to a tiny canvas, near-black / near-white and
- * low-saturation pixels are ignored, and the remaining pixels are grouped
- * into coarse colour buckets. The two most common distinct buckets become
- * the hero's primary and secondary atmosphere colours.
- *
- * Artwork is fetched through the same `auralis-media://` proxy as the
- * visible images, so the canvas is never tainted by the YouTube CDN.
+ * Artwork is sampled through the local `auralis-media://` proxy (with CORS),
+ * trying small reliable renditions before HD variants. Failed requests are
+ * never cached as a palette, so a transient CDN miss cannot pin a track to
+ * the green fallback for the rest of the session.
  */
 export async function extractPalette(imgUrl?: string): Promise<ArtPalette | null> {
   if (!imgUrl) return null;
-  const url = proxiedArtwork(imgUrl);
-  if (!url) return null;
+  const candidates = proxiedPaletteCandidates(imgUrl);
+  if (!candidates.length) return null;
+  const key = candidates[0] || imgUrl;
 
-  const cached = paletteCache.get(url);
+  const failedUntil = failedPaletteUntil.get(key);
+  if (failedUntil && Date.now() < failedUntil) return null;
+
+  const cached = paletteCache.get(key);
   if (cached) return cached;
 
-  const request = new Promise<ArtPalette | null>((resolve) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.decoding = 'async';
-    img.onload = () => {
+  const request = (async (): Promise<ArtPalette | null> => {
+    const deadline = Date.now() + 9_000;
+    for (const candidate of candidates) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) break;
+      const decoded = await decodeImage(candidate, Math.min(4_500, remaining));
+      if (!decoded) continue;
       try {
-        const size = 48;
-        const canvas = document.createElement('canvas');
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext('2d', { willReadFrequently: true });
-        if (!ctx) return resolve(null);
-        ctx.drawImage(img, 0, 0, size, size);
-        const pixels = ctx.getImageData(0, 0, size, size).data;
-
-        const saturated = new Map<number, Bucket>();
-        const neutral = new Map<number, Bucket>();
-
-        for (let i = 0; i < pixels.length; i += 4) {
-          if (pixels[i + 3] < 128) continue;
-          const r = pixels[i];
-          const g = pixels[i + 1];
-          const b = pixels[i + 2];
-          const max = Math.max(r, g, b);
-          const min = Math.min(r, g, b);
-          const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-          if (lum < 18 || lum > 246) continue;
-          const sat = max - min;
-          const target = sat >= 14 ? saturated : neutral;
-          // 5 bits per channel keeps neighbouring shades together without
-          // collapsing genuinely different colours into one bucket.
-          const key = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
-          const bucket = target.get(key);
-          if (bucket) {
-            bucket.count += 1;
-            bucket.r += r;
-            bucket.g += g;
-            bucket.b += b;
-            bucket.sat += sat;
-          } else {
-            target.set(key, { count: 1, r, g, b, sat });
-          }
-        }
-
-        // Prefer colourful artwork, but fall back to neutral artwork (many
-        // covers are black-and-white or monochrome) rather than giving up.
-        const source = saturated.size ? saturated : neutral;
-        const ranked = [...source.values()]
-          .sort((a, b) => b.count - a.count)
-          .slice(0, 12)
-          .map((bucket) => ({
-            r: clampChannel(bucket.r / bucket.count),
-            g: clampChannel(bucket.g / bucket.count),
-            b: clampChannel(bucket.b / bucket.count),
-            count: bucket.count,
-            sat: bucket.sat / bucket.count,
-          }));
-
-        if (!ranked.length) return resolve(FALLBACK);
-
-        const primary = glow(ranked[0]);
-        let secondary: Rgb | null = ranked.find((entry) => distance(entry, primary) > 58) || null;
-        if (!secondary) {
-          // Artwork with one dominant colour: derive a second tone by
-          // rotating the hue slightly so the atmosphere still has depth.
-          secondary = {
-            ...primary,
-            r: clampChannel(primary.r * 0.72 + 26),
-            g: clampChannel(primary.g * 0.86 + 18),
-            b: clampChannel(primary.b * 0.94 + 34),
-          };
-        }
-        const accentEntry =
-          ranked
-            .filter((entry) => entry.sat >= 18)
-            .sort((a, b) => b.sat - a.sat)[0] || ranked[0];
-
-        const palette: ArtPalette = {
-          primary,
-          secondary: glow({
-            r: clampChannel(secondary.r),
-            g: clampChannel(secondary.g),
-            b: clampChannel(secondary.b),
-          }),
-          accent: glow(
-            {
-              r: clampChannel(accentEntry.r),
-              g: clampChannel(accentEntry.g),
-              b: clampChannel(accentEntry.b),
-            },
-            70,
-          ),
-          sat: Math.round(ranked[0].sat),
-        };
-        resolve(palette);
+        const palette = samplePalette(decoded.source);
+        if (palette) return palette;
       } catch {
-        resolve(null);
+        // Try the next rendition; a corrupt one must not pin the fallback.
+      } finally {
+        decoded.close();
       }
-    };
-    img.onerror = () => resolve(null);
-    img.src = url;
-  });
+    }
+    return null;
+  })();
 
   if (paletteCache.size >= MAX_CACHE) {
     const oldest = paletteCache.keys().next().value;
     if (oldest) paletteCache.delete(oldest);
   }
-  paletteCache.set(url, request);
+  paletteCache.set(key, request);
+  void request.then((palette) => {
+    if (palette) {
+      failedPaletteUntil.delete(key);
+      return;
+    }
+    if (paletteCache.get(key) === request) paletteCache.delete(key);
+    failedPaletteUntil.set(key, Date.now() + PALETTE_FAILURE_TTL_MS);
+    if (failedPaletteUntil.size > MAX_CACHE * 2) {
+      const oldest = failedPaletteUntil.keys().next().value;
+      if (oldest) failedPaletteUntil.delete(oldest);
+    }
+  });
   return request;
 }
 

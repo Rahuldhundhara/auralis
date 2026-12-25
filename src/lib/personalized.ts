@@ -14,6 +14,25 @@ const similarArtistCache = new Map<string, { at: number; value: Card[] }>();
 const trendingTrackCache = new Map<string, { at: number; value: Track[] }>();
 const personalizedTrackCache = new Map<string, { at: number; value: Track[] }>();
 const personalizedAlbumCache = new Map<string, { at: number; value: Card[] }>();
+const artistCardPending = new Map<string, Promise<Card[]>>();
+const similarArtistPending = new Map<string, Promise<Card[]>>();
+const trendingTrackPending = new Map<string, Promise<Track[]>>();
+const personalizedTrackPending = new Map<string, Promise<Track[]>>();
+const personalizedAlbumPending = new Map<string, Promise<Card[]>>();
+
+function withPending<T>(
+  pending: Map<string, Promise<T>>,
+  key: string,
+  loader: () => Promise<T>,
+): Promise<T> {
+  const existing = pending.get(key);
+  if (existing) return existing;
+  const request = loader().finally(() => {
+    if (pending.get(key) === request) pending.delete(key);
+  });
+  pending.set(key, request);
+  return request;
+}
 
 type PreferencesHint = Pick<
   PersonalizationPreferences,
@@ -322,6 +341,7 @@ export async function fetchPersonalizedArtists(favoriteArtists: ArtistRef[]): Pr
     return writeCache(artistCardCache, key, directCards.slice(0, PAGE_LIMIT));
   }
 
+  return withPending(artistCardPending, key, async () => {
   const resolved = new Map<string, { id?: string; thumbnail?: string }>();
   await Promise.all(
     favoriteArtists
@@ -371,6 +391,7 @@ export async function fetchPersonalizedArtists(favoriteArtists: ArtistRef[]): Pr
     })
     .filter((card): card is Card => Boolean(card));
   return writeCache(artistCardCache, key, cards.slice(0, PAGE_LIMIT));
+  });
 }
 
 /**
@@ -394,6 +415,7 @@ export async function fetchPersonalizedTracks(
   const cached = readCache(personalizedTrackCache, cacheKey);
   if (cached) return cached;
 
+  return withPending(personalizedTrackPending, cacheKey, async () => {
   const hint: PreferencesHint = {
     preferredGenres: genres,
     preferredLanguages: languages,
@@ -411,6 +433,7 @@ export async function fetchPersonalizedTracks(
   );
   const result = mergeRoundRobin(groups, TRACK_LIMIT);
   return writeCache(personalizedTrackCache, cacheKey, result);
+  });
 }
 
 /**
@@ -436,6 +459,7 @@ export async function fetchSimilarArtists(
   const cached = readCache(similarArtistCache, key);
   if (cached) return cached;
 
+  return withPending(similarArtistPending, key, async () => {
   const results = await Promise.all(
     queries.map(async (query) => {
       try {
@@ -454,6 +478,7 @@ export async function fetchSimilarArtists(
     PAGE_LIMIT,
   ).map((card) => artistCard(card));
   return writeCache(similarArtistCache, key, result);
+  });
 }
 
 /**
@@ -477,6 +502,7 @@ export async function fetchTrendingInGenres(genres: string[], languages: string[
   const key = queries.join('|');
   const cached = readCache(trendingTrackCache, key);
   if (cached) return cached;
+  return withPending(trendingTrackPending, key, async () => {
   const hint: PreferencesHint = {
     preferredGenres: genres,
     preferredLanguages: languages,
@@ -494,6 +520,7 @@ export async function fetchTrendingInGenres(genres: string[], languages: string[
   );
   const result = mergeRoundRobin(results, TRACK_LIMIT);
   return writeCache(trendingTrackCache, key, result);
+  });
 }
 
 /**
@@ -519,6 +546,7 @@ export async function fetchPersonalizedAlbums(
   const cached = readCache(personalizedAlbumCache, key);
   if (cached) return cached;
 
+  return withPending(personalizedAlbumPending, key, async () => {
   const hint: PreferencesHint = {
     preferredGenres: genres,
     preferredLanguages: languages,
@@ -536,6 +564,7 @@ export async function fetchPersonalizedAlbums(
   );
   const result = mergeRoundRobin(results, ALBUM_LIMIT);
   return writeCache(personalizedAlbumCache, key, result);
+  });
 }
 
 export { PAGE_LIMIT, TRACK_LIMIT };

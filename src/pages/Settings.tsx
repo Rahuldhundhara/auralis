@@ -249,9 +249,13 @@ function GeneralTab() {
             icon={<Download size={15} />}
             onClick={() => {
               void (async () => {
-                const result = await useUpdateStore.getState().checkNow();
-                if (result === 'no-update') {
-                  toast('No new desktop version found on GitHub yet.', 'info');
+                try {
+                  const result = await useUpdateStore.getState().checkNow();
+                  if (result === 'no-update') {
+                    toast('No new desktop version found on GitHub yet.', 'info');
+                  }
+                } catch (error: any) {
+                  toast(`Could not check for updates: ${error?.message || String(error)}`, 'error');
                 }
               })();
             }}

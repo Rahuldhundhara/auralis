@@ -103,6 +103,9 @@ function scheduleQualityRefresh(track: Track, key: string, entry: CachedLyrics):
     .fetch(track, QUALITY_PROVIDERS, true)
     .then((result) => {
       if (!result) return;
+      // A manual refresh or newer result replaced this cache entry while the
+      // background upgrade was running; never overwrite the newer lyrics.
+      if (cache.get(key) !== entry) return;
       const current = cache.get(key)?.result;
       const better =
         (result.synced && !current?.synced) || hasWordTimings(result);
@@ -145,25 +148,26 @@ export async function fetchLyrics(track: Track, force = false): Promise<LyricsRe
   // A manual Refresh must start a fresh request instead of joining an older
   // in-flight fetch that is about to repopulate the cache with stale lyrics.
   if (running && !force) return running;
-  if (force) {
-    pending.delete(key);
-    pendingSeq.set(key, ++requestSeq);
-  }
-  const sequence = pendingSeq.get(key) ?? 0;
+  // Every distinct request gets its own sequence. Older responses may still
+  // resolve for their original caller, but only the newest may write cache.
+  const sequence = ++requestSeq;
+  pendingSeq.set(key, sequence);
   const request = window.auralis.lyrics
     .fetch(track, undefined, force)
     .then((result) => {
-      cache.set(key, {
-        at: Date.now(),
-        result: result || null,
-        qualityChecked: !result || !result.synced || hasWordTimings(result),
-      });
+      if (pendingSeq.get(key) === sequence) {
+        cache.set(key, {
+          at: Date.now(),
+          result: result || null,
+          qualityChecked: !result || !result.synced || hasWordTimings(result),
+        });
+      }
       return result;
     })
     .finally(() => {
       if (pendingSeq.get(key) === sequence) {
-        pending.delete(key);
         pendingSeq.delete(key);
+        if (pending.get(key) === request) pending.delete(key);
       }
     });
   pending.set(key, request);
